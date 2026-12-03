@@ -58,28 +58,20 @@ class YouTube:
     def details(self, ids):
         if not ids:
             return []
-        data = self.get("videos", part="snippet,statistics", id=",".join(ids))
+        data = self.get("videos", part="snippet,statistics,contentDetails", id=",".join(ids))
         return analyze(data.get("items", []))
 
 def analyze(items, now=None):
-    now = now or datetime.now(timezone.utc)
     rows = []
     for item in items:
-        snippet = item["snippet"]
-        published = datetime.fromisoformat(snippet["publishedAt"].replace("Z", "+00:00"))
-        days = max(1, (now - published).total_seconds() / 86400)
-        raw = item.get("statistics", {}).get("viewCount")
-        views = int(raw) if raw is not None else None
-        rows.append({"titulo": snippet["title"], "canal": snippet["channelTitle"],
-                     "publicado": snippet["publishedAt"], "vistas": views,
-                     "vistas_dia": round(views / days, 2) if views is not None else None,
+        s = item["snippet"]
+        stats = item.get("statistics", {})
+        rows.append({"id": item["id"], "titulo": s["title"], "canal": s["channelTitle"],
+                     "publicado": s["publishedAt"], "vistas": int(stats["viewCount"]) if "viewCount" in stats else None,
+                     "duracion": item.get("contentDetails", {}).get("duration"),
+                     "imagen": s.get("thumbnails", {}).get("medium", {}).get("url"),
                      "url": "https://www.youtube.com/watch?v=" + item["id"]})
-    rates = [r["vistas_dia"] for r in rows if r["vistas_dia"] is not None]
-    baseline = median(rates) if rates else 0
-    for row in rows:
-        rate = row["vistas_dia"]
-        row["outlier"] = round(rate / baseline, 2) if baseline > 0 and rate is not None else None
-    return sorted(rows, key=lambda r: r["vistas_dia"] if r["vistas_dia"] is not None else -1, reverse=True)
+    return sorted(rows, key=lambda r: r["vistas"] if r["vistas"] is not None else -1, reverse=True)
 
 def channel_reference(query):
     value = query.strip()
