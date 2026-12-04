@@ -224,18 +224,84 @@ Tras la fusión:
   - `api-key.spec.js`: 5 pruebas con los 12 escenarios;
   - `discover.spec.js`: 5 pruebas, una en Pixel 5 emulado.
 - Comprobación de secretos limpia. Las claves de las pruebas son ficticias («FAKE-…»).
-- CI de 18ed525 y 44acdb9: verde (tests, security, web, browser).
+- CI de 18ed525, 44acdb9, 2c7870e, 1a66a5d y 92bc38e: verde (tests, security, web, browser), en `push` y en el PR.
 
-### Estado de publicación
-- Todo está en `security-hardening`. No hay PR abierto ni fusión.
-- Producción sigue en 0.6.1 (02333e9, SW v16).
+### Despliegue (2026-12-04)
+- **Fusión:** el propietario lo pidió expresamente. [PR #3](https://github.com/sp110000/videoscope/pull/3) se fusionó con un commit de fusión (6f1ac32) tras pasar el CI del PR.
+- **Incidencia de GitHub Pages:** el primer intento de despliegue falló sin relación con el código.
+  - `deploy-pages` no encontró el artefacto recién subido (0 artefactos un segundo después de subirlo).
+  - La repetición del trabajo falló porque entonces la ejecución tenía 2 artefactos con el mismo nombre.
+  - Se lanzó una ejecución nueva del mismo flujo con `workflow_dispatch` sobre `main` (6f1ac32): `build` y `external-rss-smoke` en verde, con `production-rss.spec.js` y `production-update.spec.js` contra el dominio.
+  - Nada se publicó a medias: el dominio sirvió 0.6.1 hasta el despliegue correcto.
+- **Verificado en el dominio** (escritorio y Pixel 5 emulado), con una clave ficticia y la API de YouTube simulada; ninguna petición llegó a Google:
+  - versión 0.7.0 y caché `videoscope-shell-v17`;
+  - primera visita con una sola carga de página;
+  - pie de la búsqueda nuevo y filtros plegados;
+  - «Recordar» desmarcado por defecto;
+  - tras guardar y recargar: clave presente, `readOnly`, enmascarada, casilla marcada y «Clave guardada en este dispositivo»;
+  - búsqueda con la clave recordada: la clave va en la cabecera `X-Goog-Api-Key` y nunca en la URL;
+  - investigación creada desde una tarjeta y la tarjeta marcada «Ya en la investigación»;
+  - «Borrar clave»: nada guardado, campo vacío y casilla desmarcada;
+  - sin desbordes ni errores de consola.
 
 ### Bloqueos reales (requieren al propietario)
-1. **Publicar 0.7.0:** autorizar un PR desde `security-hardening` y su fusión.
-2. **Clave restringida del propietario:** comprobar en el dominio, con la clave real, que se recuerda, se bloquea, se usa tras recargar y se borra. También comprobar una búsqueda y «Comparar en su canal» con datos reales.
-3. Siguen vigentes los bloqueos de las fases 4 y 5.
+1. **Clave restringida del propietario:** comprobar en el dominio, con la clave real, que se recuerda, se bloquea, se usa tras recargar y se borra. También comprobar una búsqueda y «Comparar en su canal» con datos reales.
+2. Siguen vigentes los bloqueos de las fases 4 y 5.
 
 ### Siguiente acción exacta
-1. Si el propietario lo autoriza: abrir el PR de 0.7.0, fusionarlo con un commit de fusión y verificar el dominio (`production-update.spec.js` y una visita manual con SW v17).
+1. Propietario: en el dominio, recordar la clave real, recargar, hacer una búsqueda real y probar «Comparar en su canal»; después decidir si la deja recordada.
 2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 
+
+## Fase 7 (2026-12-04): accesibilidad, panel de acceso e importador de Studio (0.7.1, sin desplegar)
+Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `security-hardening` y no se ha publicado.
+
+### Qué se hizo
+- **Roadmap 8 y 3 (4286aa9):**
+  - panel de acceso más ligero;
+  - auditoría automatizada de accesibilidad de las 13 vistas, en claro, oscuro y Pixel 5;
+  - correcciones: tema automático, «Saltar al contenido», foco al cambiar de vista, contraste, foco en las fechas y objetivos de 24 px.
+
+  Detalle en CHANGELOG 0.7.1.
+- **Importador de Studio frente a evidencia externa:**
+  - El propietario señaló una muestra pública (`deepthisreehanumandla/Content-Strategy-Recommender`) y la documentación de `jaimebg/youtube-studio-mcp`.
+  - Se clonaron en un directorio aparte, sólo para leerlos; no se ejecutó nada de ellos.
+  - **Muestra pública:** se analizaron su estructura y su coherencia (ver PRODUCT.md). No tiene licencia y contiene títulos de terceros, así que no entra en el repositorio.
+  - **Uso local:** se pasaron los tres archivos por el importador y por `scripts/check-studio-export.mjs` con resultado compatible y coherente. Las pruebas del repositorio usan fixtures sintéticos con la misma forma.
+  - **Cambios resultantes:**
+    - tipo de archivo deducido de las columnas;
+    - una serie por contenido no se presenta como total del canal;
+    - fechas «MMM D, YYYY» explícitas;
+    - filas frente a Total;
+    - importación de la exportación completa con comprobación cruzada;
+    - script local para el propietario;
+    - contraste del texto de validación en el tema oscuro.
+
+- **Tarea 2 del roadmap: estructura de títulos de las referencias.**
+  - `title-structure.js` (funciones puras) y `fetchRecentUploads` en `youtube.js`.
+  - Tarjeta en Canales y comparación bajo cada variante del Laboratorio.
+
+### Decisiones técnicas
+- **Títulos: sólo descripción.** No se usan vistas ni se dice qué patrón «funciona». Con 50 títulos por canal y sin control de tema, formato o antigüedad, una asociación con vistas sería engañosa. Si se añade, debe ir dentro del canal y con n mínimo, como en «Comparar en su canal».
+- **Títulos en memoria:** igual que las estadísticas de las referencias. Son datos de la API y no se persisten (política de 30 días). El Laboratorio los lee del módulo, no de IndexedDB.
+- **Duración:** «hasta 3 min» y no «Shorts». La API no lo indica y la duración sola clasifica mal; la documentación de terceros revisada en esta fase lo documenta con un canal anterior a 2020.
+- **Estado del formato:** `FORMAT_STATUS` pasa a «coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original». La muestra no prueba su origen (dice estar «limpia») y la documentación de terceros no es una exportación. Por eso la etapa F sigue abierta.
+- **Serie por contenido («Chart data»):** los días se siguen sumando, ahora con la etiqueta «Suma de los N contenidos del archivo, no del canal». Además se guarda la suma del periodo de cada contenido en `contents`, separada de `videos`. Así ni el crecimiento ni las decisiones la toman como la tabla del canal (sus pares serían sólo los contenidos con más vistas).
+- **Comprobación cruzada:** sólo informa. Una discrepancia no impide guardar, porque el propietario puede tener motivos. Sí lo impiden dos archivos del mismo tipo o series de periodos distintos, porque mezclarían exportaciones.
+- **Tolerancias:** los recuentos deben coincidir exactamente. Las horas admiten el redondeo de cada valor (0,0005 por fila).
+- **Script local:** no imprime títulos y enmascara los tokens con forma de ID. Así su salida puede compartirse para informar de una diferencia sin exponer el catálogo.
+
+### Pruebas
+- `npm run test:web`: 149/149 (10 nuevas en `analytics.test.js` y 8 en `title-structure.test.js`).
+- Playwright local: 45/45 (nuevas: exportación completa en `own-analytics.spec.js` y `titles.spec.js`).
+- Comprobación de secretos limpia.
+- La auditoría de accesibilidad de la prueba nueva detectó el contraste de «Discrepancia» en oscuro (2,36:1). Se verificó que falla sin la corrección.
+
+### Bloqueos reales (requieren al propietario)
+1. **Exportación original:** ejecutar `node scripts/check-studio-export.mjs "<carpeta descomprimida de Studio>"` y compartir la salida (no incluye títulos ni IDs). Si sale «Resultado: estructura compatible…» con la configuración regional en español, el formato puede declararse contrastado para ese idioma. Si sale una diferencia, la salida dice cuál.
+2. Siguen vigentes los bloqueos de la fase 6 (clave real en el dominio) y de las fases 4 y 5.
+
+### Siguiente acción exacta
+1. Propietario: ejecutar el script con una exportación propia. Autorizar, si lo desea, el PR y el despliegue de 0.7.1.
+2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
+3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).

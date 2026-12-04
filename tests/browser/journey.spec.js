@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { auditView } from '../helpers/a11y.js';
 
 // Synthetic API responses and files for tests only.
 const VID = 'abcdefghijk';
@@ -81,4 +82,6 @@ test('títulos y miniaturas: variantes evaluadas, hipótesis, imagen propia, leg
   await page.click('#thumb-save');
   await expect(page.locator('#lab-thumbs img')).toHaveCount(1);
   await expect(page.locator('#title-lab')).toContainText('no es una prueba A/B');
+  // Accessibility of the content lab with variants, checks and previews (tests/helpers/a11y.js).
+  expect(await auditView(page)).toEqual([]);
 });

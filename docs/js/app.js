@@ -346,7 +346,6 @@ function setTheme(value) {
   const dark = value === 'dark' || (value === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.body.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  if (value === 'system') delete document.body.dataset.theme;
   $('theme').value = value;
 }
 

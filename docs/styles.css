@@ -102,6 +102,9 @@ body:not([data-active-research="yes"]) .research-add, body[data-active-research=
 .result-card.is-focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
 .result-meta details>summary{cursor:pointer;font-weight:600}
 .result-meta details[open]>summary{margin-bottom:.35rem}
+.access-more{margin-top:10px;color:var(--muted);font-size:11px}
+.access-more>summary{width:fit-content;cursor:pointer}
+.access-more .module-help{margin:4px 0 0}
 .api-filters-box{margin:.75rem 0 0}
 .api-filters-box>summary{width:fit-content;color:var(--text);font-size:12px;font-weight:700;cursor:pointer}
 .api-filters-box>summary span{color:var(--muted);font-weight:500}
@@ -129,3 +132,36 @@ body:not([data-active-research="yes"]) .research-add, body[data-active-research=
 }
 @media(max-width:680px){.channel-card>.channel-avatar{width:50px;font-size:19px}}
 @media(max-width:380px){.result-card.video-card{grid-template-columns:104px minmax(0,1fr)}.channel-card>.channel-avatar{width:42px}}
+
+/* Accessibility audit (0.7.1; see tests/browser/a11y.spec.js). Contrast AA 4.5:1 for text, visible focus, targets of
+   at least 24×24 px (WCAG 2.2, 2.5.8; a checkbox counts together with its clickable label). */
+:root{--muted:#5d6a80;--placeholder:#687488}
+body[data-theme=dark]{--placeholder:#9da9ba}
+::placeholder{color:var(--placeholder);opacity:1}
+.form-grid input::placeholder,.filter-control input::placeholder{color:var(--placeholder)}
+body[data-theme=dark] .button.primary{color:#0d1a2e}
+input[type=date]:focus-within,input[type=month]:focus-within,input[type=time]:focus-within,input[type=datetime-local]:focus-within{outline:3px solid #78a9f5;outline-offset:2px}
+summary:focus-visible{outline:3px solid #78a9f5;outline-offset:2px}
+#view-title:focus{outline:none}
+input[type=checkbox]{width:20px;height:20px;flex:0 0 auto}
+.consent{align-items:center}
+.consent input{width:20px;height:20px;margin:0}
+.consent label{padding:4px 0}
+.check{min-height:24px}
+summary{padding:4px 0}
+.footer-links a{display:inline-block;padding:5px 0}
+.result-card h3 a{display:inline-block;padding:4px 0}
+.advanced-gate>a{display:inline-block;padding:6px 0}
+
+/* Studio export import: one line per file and per cross-check */
+.oa-batch{margin:.4rem 0 .8rem;padding-left:1.2rem;display:grid;gap:.35rem;line-height:1.45}
+.oa-batch li{overflow-wrap:anywhere}
+body[data-theme=dark] .verdict-error{color:#ff9b93}
+body[data-theme=dark] .verdict-warning{color:#f2c46d}
+/* Title structure: numbers never break mid-word; wide tables scroll inside the card on small screens */
+.title-structure .reference-table th,.title-structure .reference-table td{overflow-wrap:normal;word-break:normal}
+.title-structure .reference-table thead th,.title-structure .reference-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.title-structure .reference-table tbody th{min-width:9.5rem;font-weight:600}
+.title-structure h4{margin:16px 0 6px;font-size:12px}
+.title-structure .card-provenance{margin:10px 0 4px}
+.title-structure .check-list{padding-left:1.1rem;display:grid;gap:4px;font-size:11px;line-height:1.5}

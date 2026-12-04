@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { auditView, VIEWS } from '../helpers/a11y.js';
 
 // Main acceptance journey (directive §17) from a channel with zero publications.
 // API responses and CSV files are synthetic and exist only in this test.
@@ -185,6 +186,20 @@ test('aceptación: de un canal sin publicaciones a la revisión de la decisión 
   await expect(page.locator('#view-title')).toHaveText('Analista IA');
   await show(page, 'decisions');
   await expect(page.locator('.decision-card').first()).toContainText('Estado: revisada');
+
+  // Accessibility of every view with the data of the whole journey (see tests/helpers/a11y.js).
+  for (const theme of ['light', 'dark']) {
+    await page.selectOption('#theme', theme);
+    const findings = {};
+    for (const view of VIEWS) {
+      await show(page, view);
+      await expect(page.locator('body')).toHaveAttribute('data-view', view);
+      if (view === 'globe' || view === 'map') await expect(page.locator('#geo-status')).toContainText('Listo');
+      const found = await auditView(page);
+      if (found.length) findings[view] = found;
+    }
+    expect(findings, `tema ${theme}`).toEqual({});
+  }
 });
 
 test('analista con modelo local simulado: herramientas, citas verificadas y propuesta aprobada por una persona', async ({ page }) => {

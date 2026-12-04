@@ -22,7 +22,7 @@ const FIELDS = {
   'growth-goal': ['id', 'type', 'title', 'profileId', 'metric', 'target', 'baseline', 'startDate', 'deadline', 'status', 'resultNote', 'closedAt', 'createdAt', 'updatedAt'],
   recommendation: ['id', 'type', 'title', 'key', 'goalId', 'status', 'reason', 'evidence', 'inference', 'uncertainty', 'action', 'metric', 'reviewDate', 'taskId', 'decisionId', 'createdAt', 'updatedAt'],
   'action-log': ['id', 'type', 'title', 'action', 'actor', 'approvedBy', 'proposalId', 'summary', 'targetId', 'at', 'createdAt', 'updatedAt'],
-  'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'countries', 'totals', 'createdAt', 'updatedAt'],
+  'analytics-import': ['id', 'type', 'source', 'reportType', 'layout', 'contents', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'countries', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
 };
@@ -141,8 +141,10 @@ function validateAnalyticsImport(record) {
     if (!Array.isArray(record.days) || record.days.length > 4000) bad();
     for (const d of record.days) if (!isObject(d) || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '') || !validMetricMap(d.metrics)) bad();
   }
+  if (record.layout !== undefined && !['table', 'content-daily', 'channel-daily'].includes(record.layout)) bad();
   if (!Array.isArray(record.videos) || record.videos.length > 20000) bad();
-  for (const v of record.videos) {
+  if (record.contents !== undefined && (!Array.isArray(record.contents) || record.contents.length > 500)) bad();
+  for (const v of [...record.videos, ...(record.contents || [])]) {
     if (!isObject(v) || typeof v.videoId !== 'string' || v.videoId.length > 64 || !validMetricMap(v.metrics)) bad();
     if (v.title !== undefined && (typeof v.title !== 'string' || v.title.length > 300)) bad();
     if (v.publishedAt !== undefined && (typeof v.publishedAt !== 'string' || v.publishedAt.length > 64)) bad();

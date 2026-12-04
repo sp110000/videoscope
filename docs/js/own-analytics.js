@@ -1,5 +1,5 @@
 import { listRecords, saveRecord, deleteRecord } from './db.js';
-import { analyzeStudioCsv, COLUMNS, comparePeriods, coverage, detectPeriodFromFileName, fingerprint, FORMAT_STATUS, METRIC_KEYS, periodValue } from './analytics.js';
+import { analyzeStudioCsv, COLUMNS, comparePeriods, coverage, crossCheckExport, detectPeriodFromFileName, fingerprint, FORMAT_STATUS, METRIC_KEYS, periodValue, rowsVersusTotal } from './analytics.js';
 import { formatDateTime } from './provenance.js';
 import { lineChart } from './charts.js';
 
@@ -41,7 +41,7 @@ function table(headers, rows, className = 'reference-table') {
 
 export function decidePeriod(current, source, detected) {
   if (detected) {
-    const origin = detected.origin === 'data' ? 'de las fechas del archivo' : 'del nombre del archivo';
+    const origin = { data: 'de las fechas del archivo', export: 'de las fechas de las series de la exportación' }[detected.origin] || 'del nombre del archivo';
     if (source === 'manual' && current.start && current.end && (current.start !== detected.start || current.end !== detected.end)) {
       return { start: current.start, end: current.end, source: 'manual', conflict: true,
         message: `El periodo ${origin} es ${detected.start} a ${detected.end}, pero se mantiene el escrito a mano (${current.start} a ${current.end}). Revísalo antes de guardar.` };
@@ -80,23 +80,81 @@ function renderMapping(analysis) {
   root.append(table(['Columna del archivo', 'Interpretación', 'Valores interpretados (3 primeras filas)', 'Validación'], rows, 'reference-table mapping-table'));
 }
 
+const periodText = a => (a.dataPeriod ? ` (${a.dataPeriod.start} a ${a.dataPeriod.end})` : '');
+/** One line describing what a file is, from its columns (see analytics.js, layout). */
+export function describeAnalysis(a) {
+  const total = ` · fila «Total» ${a.totals ? 'detectada (total oficial)' : 'no encontrada (totales calculados sólo cuando sean válidos)'}`;
+  if (a.layout === 'content-daily') return `Serie por contenido y día: ${a.contents.length} contenido(s), ${a.days.length} días${periodText(a)}; cada día suma sólo esos contenidos, no el canal${total}`;
+  if (a.reportType === 'daily') return `Serie diaria del canal: ${a.days.length} días${periodText(a)}${total}`;
+  return `Tabla por video: ${a.videos.length} publicaciones${total}`;
+}
+
+/** Rows of a per-video table next to Studio's Total row, when they differ (empty string otherwise). */
+export function totalGapText(dataset) {
+  const gaps = rowsVersusTotal(dataset).filter(g => g.difference !== 0);
+  if (!gaps.length) return '';
+  return `Filas frente a la fila «Total»: ${gaps.map(g => `${g.label}, ${formatMetric(g.key, g.rows)} en las filas y ${formatMetric(g.key, g.total)} en Total`).join('; ')}. Los totales del periodo usan la fila Total de Studio; las filas no tienen por qué sumarla (puede haber contenido que no aparece como fila).`;
+}
+
+const single = () => (pending?.parts.length === 1 ? pending.parts[0] : null);
+const canSave = () => Boolean(pending) && pending.parts.every(p => !p.analysis.blocking) && !(pending.cross?.problems.length);
+
 function renderPreview() {
   const root = $('oa-preview');
   root.replaceChildren();
-  $('oa-save').hidden = !pending || pending.analysis.blocking;
+  $('oa-save').hidden = !canSave();
   $('oa-options').hidden = !pending;
-  if (!pending) { $('oa-mapping').replaceChildren(); return; }
-  const a = pending.analysis;
+  $('oa-mapping').replaceChildren();
+  if (!pending) return;
   root.append(el('p', `Comportamiento del importador probado; formato concreto de YouTube Studio: ${FORMAT_STATUS}. Comprueba la interpretación de cada columna antes de guardar.`, 'source-note'));
-  root.append(el('p', `${a.reportType === 'daily' ? `Serie diaria: ${a.days.length} días${a.dataPeriod ? ` (${a.dataPeriod.start} a ${a.dataPeriod.end})` : ''}` : `Tabla por video: ${a.videos.length} publicaciones`} · fila «Total» ${a.totals ? 'detectada (total oficial)' : 'no encontrada (totales calculados sólo cuando sean válidos)'} · separador «${a.delimiter === '\t' ? 'tabulador' : a.delimiter}» · decimal «${a.decimal}» · fechas ${a.dateFormat}.`));
-  renderMapping(a);
-  if (a.issues.length) root.append(el('p', a.issues.slice(0, 10).join(' '), a.blocking ? 'module-status error' : 'module-help'));
+  const one = single();
+  if (one) {
+    const a = one.analysis;
+    root.append(el('p', `${describeAnalysis(a)} · separador «${a.delimiter === '\t' ? 'tabulador' : a.delimiter}» · decimal «${a.decimal}» · fechas ${a.dateFormat}.`));
+    const gap = totalGapText(a);
+    if (gap) root.append(el('p', gap, 'module-help'));
+    renderMapping(a);
+    if (a.issues.length) root.append(el('p', a.issues.slice(0, 10).join(' '), a.blocking ? 'module-status error' : 'module-help'));
+    return;
+  }
+  root.append(el('h4', 'Archivos de la exportación'));
+  const files = el('ul', undefined, 'oa-batch');
+  for (const p of pending.parts) {
+    const li = el('li');
+    li.append(el('strong', p.fileName), ` — ${describeAnalysis(p.analysis)}.`);
+    const notes = [totalGapText(p.analysis), ...p.analysis.issues.slice(0, 5)].filter(Boolean).join(' ');
+    if (notes) li.append(el('span', ` ${notes}`, p.analysis.blocking ? 'verdict-error' : ''));
+    files.append(li);
+  }
+  root.append(files);
+  const { problems, checks } = pending.cross;
+  if (problems.length) root.append(el('p', problems.join(' '), 'module-status error'));
+  if (checks.length) {
+    root.append(el('h4', 'Comprobación cruzada entre archivos'));
+    const list = el('ul', undefined, 'oa-batch');
+    for (const c of checks) {
+      const li = el('li');
+      li.append(el('strong', c.ok === true ? 'Coincide' : c.ok === false ? 'Discrepancia' : 'Sin comprobar', c.ok === false ? 'verdict-error' : c.ok === null ? 'verdict-warning' : ''), ` · ${c.text}`);
+      list.append(li);
+    }
+    root.append(list, el('p', 'Que los archivos coincidan entre sí muestra coherencia interna; no prueba que sean una exportación original sin modificar.', 'module-help'));
+  }
+  root.append(el('p', 'Para ajustar la interpretación de las columnas de un archivo, impórtalo solo.', 'module-help'));
 }
+
+const baseOptions = () => ({ delimiter: delimiterValue(), decimal: $('oa-decimal').value, dateFormat: $('oa-dateformat').value, durationUnit: $('oa-duration-unit').value, watchUnit: $('oa-watch-unit').value });
 
 function reanalyze() {
   if (!pending) return;
-  try { pending.analysis = analyzeStudioCsv(pending.text, readOptions()); status('Interpretación actualizada.'); }
-  catch (error) { status(error.message, true); pending.analysis.blocking = true; }
+  const one = single();
+  try {
+    if (one) one.analysis = analyzeStudioCsv(one.text, readOptions());
+    else {
+      for (const p of pending.parts) p.analysis = analyzeStudioCsv(p.text, baseOptions());
+      pending.cross = crossCheckExport(pending.parts);
+    }
+    status('Interpretación actualizada.');
+  } catch (error) { status(error.message, true); for (const p of pending.parts) p.analysis.blocking = true; }
   renderPreview();
 }
 
@@ -104,45 +162,63 @@ async function onAnalyze(event) {
   event.preventDefault();
   pending = null;
   $('oa-mapping').replaceChildren();
-  const file = $('oa-file').files[0];
+  const files = [...$('oa-file').files];
   try {
-    if (!file) throw new Error('Elige un archivo CSV.');
-    if (file.size > MAX_FILE) throw new Error('El archivo supera 5 MB.');
-    const text = await file.text();
-    const analysis = analyzeStudioCsv(text, { delimiter: delimiterValue(), decimal: $('oa-decimal').value, dateFormat: $('oa-dateformat').value, durationUnit: $('oa-duration-unit').value, watchUnit: $('oa-watch-unit').value });
-    const fromName = detectPeriodFromFileName(file.name);
-    const detected = fromName ? { ...fromName, origin: 'name' } : analysis.dataPeriod ? { ...analysis.dataPeriod, origin: 'data' } : null;
+    if (!files.length) throw new Error('Elige un archivo CSV.');
+    if (files.length > 3) throw new Error('Elige un archivo o los archivos de una misma exportación (hasta 3).');
+    const big = files.find(f => f.size > MAX_FILE);
+    if (big) throw new Error(files.length > 1 ? `«${big.name}» supera 5 MB.` : 'El archivo supera 5 MB.');
+    const parts = [];
+    for (const file of files) {
+      const text = await file.text();
+      let analysis;
+      try { analysis = analyzeStudioCsv(text, baseOptions()); }
+      catch (error) { throw new Error(files.length > 1 ? `«${file.name}»: ${error.message}` : error.message); }
+      parts.push({ text, analysis, fileName: file.name.slice(0, 200), fingerprint: await fingerprint(text) });
+    }
+    const cross = parts.length > 1 ? crossCheckExport(parts) : null;
+    const fromName = files.map(f => detectPeriodFromFileName(f.name)).find(Boolean);
+    const fromData = cross ? (cross.period ? { ...cross.period, origin: 'export' } : null) : parts[0].analysis.dataPeriod ? { ...parts[0].analysis.dataPeriod, origin: 'data' } : null;
+    const detected = fromName ? { ...fromName, origin: 'name' } : fromData;
     const decision = decidePeriod({ start: $('oa-start').value, end: $('oa-end').value }, periodSource, detected);
     $('oa-start').value = decision.start; $('oa-end').value = decision.end; periodSource = decision.source;
-    pending = { text, analysis, fileName: file.name.slice(0, 200), fingerprint: await fingerprint(text) };
-    status(`Vista previa lista. ${decision.message}`);
+    pending = { parts, cross };
+    status(`Vista previa lista${parts.length > 1 ? ` (${parts.length} archivos)` : ''}. ${decision.message}`);
   } catch (error) { status(error.message, true); }
   renderPreview();
 }
 
+function recordFrom(part, { start, end, channelLabel, now }) {
+  const a = part.analysis;
+  return { id: crypto.randomUUID(), type: TYPE, source: 'studio-csv', reportType: a.reportType, layout: a.layout, title: part.fileName, fileName: part.fileName,
+    channelLabel, fingerprint: part.fingerprint, importedAt: now, periodStart: start, periodEnd: end,
+    parseOptions: { delimiter: a.delimiter, decimal: a.decimal, dateFormat: a.dateFormat, durationUnit: a.durationUnit, watchUnit: a.watchUnit },
+    recognized: a.recognized, metrics: a.metrics, videos: a.videos, days: a.days, ...(a.contents.length ? { contents: a.contents } : {}), totals: a.totals, createdAt: now };
+}
+
 async function onSave() {
-  if (!pending || pending.analysis.blocking) return;
+  if (!canSave()) return;
   const start = $('oa-start').value, end = $('oa-end').value;
   if (start && end && start > end) return status('La fecha inicial es posterior a la final.', true);
   const existing = await listRecords(TYPE);
-  const duplicate = existing.find(r => r.fingerprint === pending.fingerprint);
-  if (duplicate) return status(`Este archivo ya está importado («${duplicate.title}»). No se duplicó.`, true);
-  const a = pending.analysis;
-  const now = new Date().toISOString();
-  await saveRecord({ id: crypto.randomUUID(), type: TYPE, source: 'studio-csv', reportType: a.reportType, title: pending.fileName, fileName: pending.fileName,
-    channelLabel: $('oa-channel').value.trim().slice(0, 160), fingerprint: pending.fingerprint, importedAt: now, periodStart: start, periodEnd: end,
-    parseOptions: { delimiter: a.delimiter, decimal: a.decimal, dateFormat: a.dateFormat, durationUnit: a.durationUnit, watchUnit: a.watchUnit },
-    recognized: a.recognized, metrics: a.metrics, videos: a.videos, days: a.days, totals: a.totals, createdAt: now });
+  const duplicateOf = part => existing.find(r => r.fingerprint === part.fingerprint);
+  const one = single();
+  if (one && duplicateOf(one)) return status(`Este archivo ya está importado («${duplicateOf(one).title}»). No se duplicó.`, true);
+  const fresh = pending.parts.filter(p => !duplicateOf(p));
+  if (!fresh.length) return status('Estos archivos ya están importados. No se duplicaron.', true);
+  const context = { start, end, channelLabel: $('oa-channel').value.trim().slice(0, 160), now: new Date().toISOString() };
+  for (const part of fresh) await saveRecord(recordFrom(part, context));
+  const skipped = pending.parts.length - fresh.length;
   pending = null; periodSource = '';
   $('oa-form').reset();
   renderPreview();
-  status('Importación guardada en este dispositivo.');
+  status(one ? 'Importación guardada en este dispositivo.' : `Guardadas ${fresh.length} importaciones en este dispositivo${skipped ? ` (${skipped} ya existían y no se duplicaron)` : ''}.`);
   await renderImports();
 }
 
 function describeImport(r) {
   const origin = r.source === 'youtube-analytics-api' ? 'YouTube Analytics API' : 'CSV de Studio';
-  const scope = r.reportType === 'daily' ? `${(r.days || []).length} días` : r.reportType === 'country' ? `${(r.countries || []).filter(c => c.country !== 'ZZ').length} país(es)${(r.countries || []).some(c => c.country === 'ZZ') ? ' + país no identificado' : ''}` : `${(r.videos || []).length} publicaciones`;
+  const scope = r.reportType === 'daily' ? `${(r.days || []).length} días${r.layout === 'content-daily' ? ` · ${(r.contents || []).length} contenido(s), no el canal` : ''}` : r.reportType === 'country' ? `${(r.countries || []).filter(c => c.country !== 'ZZ').length} país(es)${(r.countries || []).some(c => c.country === 'ZZ') ? ' + país no identificado' : ''}` : `${(r.videos || []).length} publicaciones`;
   return `${r.title} · ${origin}${r.channelLabel ? ` · ${r.channelLabel}` : ''} · ${r.periodStart && r.periodEnd ? `${r.periodStart} a ${r.periodEnd}` : 'periodo sin indicar'} · ${scope} · ${r.source === 'youtube-analytics-api' ? 'consultado' : 'importado'} ${formatDateTime(r.importedAt)}`;
 }
 
@@ -154,6 +230,9 @@ function renderDetail(all) {
   root.append(el('p', r.source === 'youtube-analytics-api'
     ? `Fuente: YouTube Analytics API (reports.query, ids=channel==MINE) con autorización del propietario. Consultado ${formatDateTime(r.importedAt)}. No se guarda salvo que lo pidas.`
     : `Fuente: archivo exportado por el propietario desde YouTube Studio (${r.fileName}). Alcance: sólo las filas y métricas incluidas en ese archivo.`, 'source-note'));
+  if (r.layout === 'content-daily') root.append(el('p', `Serie por contenido: incluye sólo los ${(r.contents || []).length} contenido(s) presentes en el archivo; sus sumas no son los totales del canal.`, 'module-help'));
+  const gap = totalGapText(r);
+  if (gap) root.append(el('p', gap, 'module-help'));
   const cov = coverage(r);
   if (cov && cov.missingDays) root.append(el('p', `Cobertura: ${cov.present} de ${cov.expectedDays} días del periodo.`, 'module-help'));
   const metrics = r.metrics.filter(k => k !== 'duration');
@@ -167,6 +246,11 @@ function renderDetail(all) {
     root.append(link);
   } else if (r.reportType === 'daily') {
     root.append(el('h4', `${COLUMNS[key].label} por día (los huecos son días sin dato)`), lineChart(r.days.map(d => ({ date: d.date, value: d.metrics[key] })), { label: COLUMNS[key].label, format: v => formatMetric(key, v) }));
+    if ((r.contents || []).length) {
+      const sorted = [...r.contents].sort((a, b) => (b.metrics[key] ?? -Infinity) - (a.metrics[key] ?? -Infinity));
+      root.append(el('h4', 'Contenidos de la serie: suma de sus días (cálculo propio)'),
+        table(['Video', 'Publicación', ...metrics.map(k => COLUMNS[k].label)], sorted.map(c => [c.title || c.videoId, c.publishedAt || '—', ...metrics.map(k => formatMetric(k, c.metrics[k]))])));
+    }
   } else {
     const sorted = [...r.videos].sort((a, b) => (b.metrics[key] ?? -Infinity) - (a.metrics[key] ?? -Infinity));
     root.append(el('h4', `Publicaciones ordenadas por ${COLUMNS[key].label} (sin dato al final)`),

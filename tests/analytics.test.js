@@ -183,3 +183,142 @@ test('serie diaria por video y día se agrega por fecha sólo para recuentos', (
   assert.equal(r.days[0].metrics.ctr, null);
   assert.match(r.issues.join(' '), /No agregables por día/);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Regression tests for the structure of a Studio export; fixtures and their evidence: tests/fixtures/studio-export.js.
+import { crossCheckExport, parseDay, rowsVersusTotal } from '../docs/js/analytics.js';
+import { STUDIO_TABLE as TABLE, STUDIO_CHART as CHART, STUDIO_TOTALS as TOTALS } from './fixtures/studio-export.js';
+const exportParts = (table = TABLE, chart = CHART, totals = TOTALS) => [['Table data.csv', table], ['Chart data.csv', chart], ['Totals.csv', totals]]
+  .map(([fileName, text]) => ({ fileName, analysis: analyzeStudioCsv(text) }));
+
+test('exportación de Studio: tipo de archivo por columnas, ID con espacio de escape y fechas «Mar 18, 2025»', () => {
+  const [table, chart, totals] = exportParts().map(p => p.analysis);
+  assert.deepEqual([table.layout, chart.layout, totals.layout], ['table', 'content-daily', 'channel-daily']);
+  assert.equal(table.videos[0].videoId, '-AAAAAAAAAA', 'el espacio que evita fórmulas se quita; el guion se conserva');
+  assert.equal(table.videos[0].videoId.length, 11);
+  assert.equal(table.dateFormat, 'text');
+  assert.deepEqual(table.videos.map(v => v.publishedAt), ['2025-03-18', '2025-04-05'], 'con y sin coma tras el día');
+  assert.equal(table.totals.views, 1300);
+  assert.equal(table.videos[0].metrics.duration, 46);
+  // Daily files: the day column is ISO, the publish column keeps its own format.
+  assert.equal(chart.dateFormat, 'iso');
+  assert.deepEqual(chart.contents.map(c => [c.videoId, c.publishedAt, c.metrics.views, c.metrics.duration]),
+    [['-AAAAAAAAAA', '2025-03-18', 700, 46], ['BBBBBBBBBBB', '2025-04-05', 400, 19]]);
+  assert.equal(chart.days[0].metrics.views, 0, 'antes de publicarse el día vale 0, no «sin dato»');
+  assert.doesNotMatch(chart.issues.join(' '), /Duración/, 'la duración no es una métrica diaria que falte');
+  assert.match(chart.issues.join(' '), /no es el total del canal/);
+  assert.deepEqual(totals.dataPeriod, { start: '2025-03-17', end: '2025-03-19', count: 3 });
+});
+
+test('totales del periodo: método explícito según el tipo de archivo', () => {
+  const [table, chart, totals] = exportParts().map(p => p.analysis);
+  assert.match(periodValue(table, 'views').method, /Total/);
+  assert.equal(periodValue(totals, 'views').value, 1300);
+  assert.equal(periodValue(totals, 'views').method, 'Suma de días (cálculo propio)');
+  assert.equal(periodValue(chart, 'views').value, 1100);
+  assert.match(periodValue(chart, 'views').method, /2 contenidos del archivo, no del canal/);
+  assert.match(periodValue(table, 'duration').reason, /duración de cada video/);
+});
+
+test('filas frente a la fila Total: la diferencia se muestra, no se corrige', () => {
+  const table = analyzeStudioCsv(TABLE);
+  const gaps = Object.fromEntries(rowsVersusTotal(table).map(g => [g.key, g]));
+  assert.deepEqual([gaps.views.rows, gaps.views.total, gaps.views.difference], [1100, 1300, 200]);
+  assert.equal(gaps.subscribers.difference, -1, 'suscriptores netos: las filas pueden superar al Total');
+  assert.equal(gaps.watchHours.rows, 30.375, 'sin ruido de coma flotante');
+  assert.equal(gaps.ctr, undefined, 'los porcentajes no se suman');
+  assert.deepEqual(rowsVersusTotal({ ...table, totals: null }), []);
+});
+
+test('comprobación cruzada de una exportación: periodo deducido y coincidencias', () => {
+  const cross = crossCheckExport(exportParts());
+  assert.deepEqual(cross.period, { start: '2025-03-17', end: '2025-03-19' });
+  assert.deepEqual(cross.problems, []);
+  assert.equal(cross.checks.length, 3);
+  assert.ok(cross.checks.every(c => c.ok === true), JSON.stringify(cross.checks));
+  assert.match(cross.checks[0].text, /Totals\.csv \(1\.300\) coincide con la fila Total de Table data\.csv \(1\.300\)/);
+  assert.match(cross.checks[2].text, /suman 1\.100, el 84,6 % del canal/);
+});
+
+test('comprobación cruzada: discrepancias, periodos distintos y archivos repetidos', () => {
+  const off = crossCheckExport(exportParts(TABLE, CHART, TOTALS.replace('2025-03-19,600', '2025-03-19,601')));
+  assert.equal(off.checks[0].ok, false);
+  assert.match(off.checks[0].text, /no coincide/);
+  const otherChart = CHART.replace('2025-03-19,BBBBBBBBBBB,Clip sintético dos,"Apr 5, 2025",19,400', '2025-03-19,BBBBBBBBBBB,Clip sintético dos,"Apr 5, 2025",19,399');
+  assert.match(crossCheckExport(exportParts(TABLE, otherChart)).checks[1].text, /1 suman lo mismo .*, 1 no/);
+  const shifted = crossCheckExport(exportParts(TABLE, CHART, TOTALS + '2025-03-20,0\n'));
+  assert.equal(shifted.period, null);
+  assert.match(shifted.problems[0], /periodos distintos/);
+  const twice = crossCheckExport([...exportParts(), { fileName: 'Copia.csv', analysis: analyzeStudioCsv(TABLE) }]);
+  assert.match(twice.problems[0], /mismo tipo/);
+  const holes = crossCheckExport(exportParts(TABLE, CHART, 'Date,Views\n2025-03-17,50\n2025-03-18,\n2025-03-19,600\n'));
+  assert.equal(holes.checks[0].ok, null, 'un día sin dato impide la suma; no se da por buena');
+});
+
+test('comparar periodos: una serie por contenido no se compara con el canal ni con otros contenidos', () => {
+  const chart = { ...analyzeStudioCsv(CHART), id: 'c', periodStart: '2025-03-17', periodEnd: '2025-03-19' };
+  const totals = { ...analyzeStudioCsv(TOTALS.replaceAll('2025-03', '2025-04')), id: 't', periodStart: '2025-04-17', periodEnd: '2025-04-19' };
+  assert.match(comparePeriods(chart, totals).problems.join(' '), /no son comparables/);
+  const later = { ...analyzeStudioCsv(CHART.replaceAll('2025-03-1', '2025-04-1')), id: 'l', periodStart: '2025-04-17', periodEnd: '2025-04-19' };
+  assert.equal(comparePeriods(chart, later).comparable, true, 'mismos contenidos, periodos distintos');
+  const fewer = { ...later, contents: later.contents.slice(0, 1) };
+  assert.match(comparePeriods(chart, fewer).problems.join(' '), /contenidos distintos/);
+});
+
+test('fechas de publicación en texto: formato explícito, sin depender de Date.parse', () => {
+  assert.equal(parseDay('Mar 18, 2025', 'text'), '2025-03-18');
+  assert.equal(parseDay('September 3, 2024', 'text'), '2024-09-03');
+  assert.equal(parseDay('Sept. 3, 2024', 'text'), '2024-09-03');
+  assert.equal(parseDay('Feb 30, 2025', 'text'), null, 'fecha inexistente');
+  assert.equal(parseDay('Foo 3, 2024', 'text'), null);
+  assert.equal(parseDay('18 Mar 2025', 'text'), null, 'otro orden: sin evidencia, se pide elegir el formato');
+});
+
+test('encabezados en español documentados por un importador de terceros (licencia MIT)', () => {
+  const es = 'Contenido,Título del vídeo,Hora de publicación del vídeo,Duración,Visualizaciones,Tiempo de visualización (horas),Suscriptores,Impresiones,Porcentaje de clics de las impresiones (%)\n'
+    + 'Total,,,,10,1.5,1,100,10\n -CCCCCCCCCC,Uno,"Dec 11, 2020",533,10,1.5,1,100,10\n';
+  const r = analyzeStudioCsv(es);
+  assert.deepEqual(r.unknown, []);
+  assert.deepEqual(r.mapping, ['content', 'title', 'publishedAt', 'duration', 'views', 'watchHours', 'subscribers', 'impressions', 'ctr']);
+  assert.equal(r.decimal, '.', 'con coma como separador, decimales con punto aunque los encabezados estén en español');
+  assert.deepEqual([r.videos[0].videoId, r.videos[0].publishedAt], ['-CCCCCCCCCC', '2020-12-11']);
+  const daily = analyzeStudioCsv('Fecha,Contenido,Visualizaciones\n2025-03-17,X1,3\n');
+  assert.equal(daily.layout, 'content-daily');
+});
+
+test('respaldo: tipo de archivo y contenidos de la serie; valores manipulados se rechazan', async () => {
+  const a = analyzeStudioCsv(CHART);
+  const record = { id: 'c1', type: 'analytics-import', title: 'Chart data.csv', fileName: 'Chart data.csv', fingerprint: 'b'.repeat(64), reportType: 'daily', layout: a.layout,
+    importedAt: '2026-12-04T00:00:00Z', periodStart: '2025-03-17', periodEnd: '2025-03-19', recognized: a.recognized, metrics: a.metrics,
+    videos: [], days: a.days, contents: a.contents, totals: null, createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z' };
+  const restored = validateBackup(JSON.parse(await createBackup([record], '2026-12-04T00:00:00Z')));
+  assert.equal(restored[0].contents.length, 2);
+  assert.equal(restored[0].layout, 'content-daily');
+  for (const tamper of [r => { r.layout = 'otro'; }, r => { r.contents[0].metrics.views = 'x'; }, r => { r.contents = Array(501).fill(r.contents[0]); }]) {
+    const bad = JSON.parse(await createBackup([record], '2026-12-04T00:00:00Z'));
+    tamper(bad.records[0]);
+    assert.throws(() => validateBackup(bad), /analítica/);
+  }
+});
+
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+test('script local de comprobación: estructura y coincidencias sin títulos ni IDs; código 1 ante discrepancias', () => {
+  const root = mkdtempSync(join(tmpdir(), 'vs-studio-'));
+  try {
+    const dir = join(root, 'Contenido 2025-03-17_2025-03-19 Canal');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'Table data.csv'), TABLE); writeFileSync(join(dir, 'Chart data.csv'), CHART); writeFileSync(join(dir, 'Totals.csv'), TOTALS);
+    const out = execFileSync(process.execPath, ['scripts/check-studio-export.mjs', dir], { encoding: 'utf8' });
+    assert.equal(out.match(/^coincide · /gm).length, 3);
+    assert.match(out, /Periodo en el nombre: 2025-03-17 a 2025-03-19/);
+    assert.match(out, /Periodo según las series: 2025-03-17 a 2025-03-19/);
+    assert.match(out, /Content → content \| Video title → title/);
+    assert.doesNotMatch(out, /Clip sintético|AAAAAAAAAA|BBBBBBBBBBB/, 'ni títulos ni IDs en la salida');
+    writeFileSync(join(dir, 'Totals.csv'), TOTALS.replace('2025-03-19,600', '2025-03-19,601'));
+    assert.throws(() => execFileSync(process.execPath, ['scripts/check-studio-export.mjs', dir], { encoding: 'utf8' }),
+      error => error.status === 1 && /DISCREPANCIA/.test(error.stdout));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

@@ -2,7 +2,75 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.7.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.7.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Accesibilidad y móvil (auditoría automatizada de las 13 vistas)**
+- Auditoría propia en `tests/helpers/a11y.js`, con cobertura parcial de WCAG 2.2 AA:
+  - nombres accesibles leídos del árbol de accesibilidad de Chromium;
+  - contraste del texto y de los marcadores de posición;
+  - objetivos de al menos 24 px en móvil;
+  - saltos de encabezado, ids duplicados y desbordes;
+  - foco visible con Tab.
+
+  No sustituye una prueba con lector de pantalla. No se usa axe-core porque su licencia MPL-2.0 no está en la lista aprobada del repositorio.
+- Se ejecuta:
+  - en `tests/browser/a11y.spec.js` (todas las vistas en claro, oscuro y Pixel 5);
+  - al final de los recorridos de aceptación (con datos, en ambos temas), geográfico y del laboratorio.
+- Correcciones:
+  - **Tema «Automático» con el sistema en oscuro:** la página seguía clara y los controles se pintaban oscuros. El atributo `data-theme` se borraba.
+  - **«Saltar al contenido»:** abría el Centro de mando, porque el enrutador trataba `#main` como una vista. Ahora enfoca el contenido sin cambiar de vista.
+  - **Al cambiar de vista:** el foco pasa al título de la nueva vista.
+  - **Contraste:** el texto secundario quedaba en 4,44:1 sobre el fondo claro (ahora `#5d6a80`, ≥4,8:1). Los botones principales del tema oscuro tenían texto blanco sobre azul claro (2,07:1). Los marcadores de posición tenían 2,6:1 en claro y 3,8:1 en oscuro.
+  - **Foco:** los campos de fecha perdían el indicador de foco al pasar al botón de calendario.
+  - **Objetivos táctiles:** casillas, desplegables, enlaces del pie y títulos de tarjeta ya miden al menos 24 px.
+- Panel «Acceso a YouTube»: la explicación general queda plegada y el estado de la clave guardada es más corto. La casilla, el aviso de riesgo y «Borrar clave» siguen visibles.
+- Contraste del texto de validación «Incompatible» y «Discrepancia» en el tema oscuro: 2,36:1 → color propio.
+- Service Worker `videoscope-shell-v18`.
+
+**Estructura de títulos de los canales de referencia (tarea 2 del roadmap)**
+- En Canales, «Analizar títulos recientes» lee los títulos de las 50 últimas subidas de cada canal del grupo elegido. Cuesta 2 unidades por canal más 1 por cada 50 canales, y se muestra la cuota observada.
+- Para cada canal y para el conjunto muestra:
+  - la longitud en caracteres visibles (mediana y mitad central) y las palabras;
+  - 10 patrones con su definición (cifras, pregunta, separador, paréntesis, mayúsculas, emoji, hashtag, año…);
+  - los términos que se repiten, con en cuántos títulos y canales aparecen.
+- Filtro por duración («hasta 3 min» no se presenta como Shorts).
+- Avisos de muestra pequeña y de un canal que pesa más que otro.
+- El método está a un clic.
+- «Situar un título propio» describe la longitud del título frente a la mitad central, los patrones que usa o no y los términos compartidos.
+  - Las mismas frases aparecen bajo cada variante del Laboratorio mientras el análisis está en memoria.
+  - Sin puntuación ni predicción: no se usan vistas.
+- Los títulos y el análisis no se guardan ni viajan en los respaldos, y desaparecen al recargar. La clave va en la cabecera.
+- Pruebas: 8 unitarias (`title-structure.test.js`, también de `fetchRecentUploads` con `fetch` simulado) y 2 de navegador (`titles.spec.js`, escritorio y Pixel 5 con auditoría de accesibilidad).
+
+**Importador de Studio contrastado con una muestra pública (sin declararlo validado)**
+- Revisión de los tres archivos de una muestra pública. No tiene licencia, así que se leyó sólo en local y no se copió. También se revisó la documentación de un importador con licencia MIT. Detalle en PRODUCT.md, «Formato de exportación de Studio: evidencia».
+- El tipo de archivo se deduce de las columnas:
+  - tabla por video;
+  - serie por contenido y día («Chart data»): guarda la suma del periodo de cada contenido y no se presenta como total del canal;
+  - serie diaria del canal («Totals»).
+- Comparar periodos rechaza:
+  - una serie por contenido frente al canal;
+  - dos series con contenidos distintos.
+- Fechas «Mar 18, 2025» interpretadas de forma explícita (antes con `Date.parse`, que varía entre navegadores). Las fechas de publicación de una serie diaria usan su propio formato; antes quedaban como texto.
+- La tabla muestra lo que suman sus filas frente a la fila Total.
+- La duración ya no figura como «no se promedian porcentajes»: es una propiedad de cada video.
+- **Exportación completa:**
+  - se pueden elegir a la vez los archivos de una exportación (hasta 3);
+  - el periodo se deduce de las series;
+  - una comprobación cruzada indica coincidencias y discrepancias;
+  - no se guardan juntos archivos de periodos distintos ni dos del mismo tipo;
+  - los archivos ya importados no se duplican.
+- **`scripts/check-studio-export.mjs`:**
+  - el propietario comprueba su exportación original en local;
+  - imprime la estructura y las coincidencias, sin títulos y con los IDs enmascarados;
+  - termina con código 1 si hay diferencias.
+- **Pruebas:**
+  - fixtures sintéticos con la forma de la muestra en `tests/fixtures/studio-export.js` (IDs con espacio de escape, fila Total, ceros antes de publicar, encabezados en español documentados);
+  - 10 pruebas unitarias nuevas, incluida la del script;
+  - un recorrido de navegador con auditoría de accesibilidad en ambos temas.
+- Los respaldos aceptan y validan `layout` y `contents`.
+
+## [0.7.0] — 2026-12-04 — Publicada en `main` (6f1ac32, PR #3)
 
 **Recordar la clave de YouTube (opcional)**
 - Casilla «Recordar esta clave en este dispositivo», desactivada por defecto, junto a un botón «Borrar clave».

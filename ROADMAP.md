@@ -55,24 +55,23 @@
 
 ### H. Acceso y flujo de Descubrir
 **Alcance:** recordar la clave de YouTube de forma opcional; tarjetas de Descubrir con acciones de investigar, comparar y guardar; barra de investigación activa; procedencia y filtros plegados; móvil.
-**Estado:** **Hecho en la rama** (0.7.0), sin desplegar. Probado con claves ficticias y API simulada.
+**Estado:** **Hecho y publicado** (0.7.0, 6f1ac32). Probado con claves ficticias y API simulada, también en el dominio.
 **Criterios de aceptación:**
 - `tests/key-store.test.js` y `tests/browser/api-key.spec.js` cubren los 12 escenarios de la clave, incluidos el almacenamiento lleno, bloqueado o inexistente.
 - `tests/browser/discover.spec.js` recorre búsqueda → investigación → comparación → decisión, también en Pixel 5 emulado.
 - La clave no aparece en URL, respaldos, registros ni mensajes de error.
-- **Pendiente:** comprobarlo en el dominio con la clave restringida del propietario, tras autorizar el PR y la fusión.
+- **Pendiente:** comprobarlo en el dominio con la clave restringida del propietario.
 
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
-**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5 y 02333e9) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
+**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5, 02333e9 y 6f1ac32) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
 **Criterios de aceptación:**
 - `production-update.spec.js` en el dominio.
-- Formato de Studio contrastado.
+- Formato de Studio contrastado. Avance: la estructura es coherente con una muestra pública sin licencia (revisada en local) y con documentación de terceros. Hay comprobación cruzada de la exportación completa y un script local para el propietario. **Falta la exportación original.**
 - Canal conectado.
 - Tareas 1–8 de [COMPETITIVE.md](COMPETITIVE.md) registradas.
 
 **Dependencias:**
-- La publicación de 0.7.0 depende de que el propietario autorice un PR desde `security-hardening` y su fusión.
 - La tarea 5 de COMPETITIVE.md depende de la exportación real o del cliente OAuth.
 - Vierordt depende de que su servidor admita el origen de la PWA o de un puente local (ver [AI_PROVIDERS.md](AI_PROVIDERS.md)).
 
@@ -84,19 +83,21 @@
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
 | 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |
 | 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
-| 0.6.1 | **Publicada en `main` (02333e9, SW v16)**; `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
-| 0.7.0 | En la rama `security-hardening` (SW v17), sin PR ni despliegue | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
+| 0.6.1 | Publicada en `main` (02333e9, SW v16); `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
+| 0.7.0 | **Publicada en `main` (6f1ac32, PR #3, SW v17)**; `production-update.spec.js` en verde en el dominio | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
+| 0.7.1 | En `security-hardening`, **sin desplegar** | Auditoría de accesibilidad de las 13 vistas; panel de acceso más ligero; importador de Studio: tipo de archivo, serie por contenido, exportación completa con comprobación cruzada y script local; estructura de títulos de las referencias |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
 1. Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.
-2. Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.
-3. Auditar accesibilidad (teclado, lector de pantalla, contraste) y uso en móvil en cada vista.
+2. ~~Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.~~ **Hecho (0.7.1, sin desplegar):** `title-structure.js`, en Canales y en el Laboratorio. Pendiente: probarlo con canales reales.
+3. ~~Auditar accesibilidad y uso en móvil en cada vista.~~ **Hecho (4286aa9, 0.7.1 sin desplegar):** `tests/helpers/a11y.js` y `a11y.spec.js`. Pendiente: probar con un lector de pantalla real.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
 5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
 6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
-8. Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada. Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
+8. ~~Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada.~~ **Hecho (4286aa9).** Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
+9. Importador de Studio: cerrar el contraste del formato con una exportación original del propietario (`scripts/check-studio-export.mjs`). Si aparece otra configuración regional, añadir sus encabezados sólo con esa evidencia.
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.
