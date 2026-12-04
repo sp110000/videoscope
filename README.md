@@ -22,7 +22,7 @@ Sirve `docs/` desde un origen HTTPS o `localhost`; un servidor estático de desa
 
 ```sh
 node --test tests/web.test.js
- npx playwright test
+npx playwright test
 node --check docs/js/app.js
 python -m pip install --require-hashes -r requirements.lock
 python -m pytest -q

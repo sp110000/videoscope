@@ -2,11 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [Seguridad] — 2026-12-04 — En verificación
+## [Seguridad] — 2026-12-04 — Verificada en rama de endurecimiento
 
 - Se agregan locks pip/npm con versiones y hashes; las dependencias vulnerables reportadas durante la auditoría se actualizaron a versiones fijas.
 - CI instala desde lockfiles, ejecuta `pip-audit`, `npm audit`, informe de licencias Python y allowlist de licencias npm.
 - Se reducen permisos por job y se fijan Actions a SHA completos verificados contra sus releases oficiales.
+- Se actualizaron Actions compatibles con Node 24 y se eliminaron avisos deprecación detectados en la primera ejecución de CI.
 - Se agrega escáner local de patrones comunes de secretos sin imprimir valores y sobre el historial accesible; no sustituye una herramienta DLP exhaustiva.
 - Se endurecen URLs y límites de importación, se rechazan redirecciones RSS, se requiere HTTPS para fuentes y referencias, y se comprueba XML/OPML contra DTD/ENTITY.
 - Las solicitudes RSS usan `redirect: error`, además de validar la URL final cuando el navegador entrega una respuesta.
@@ -14,7 +15,9 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Se añade prototipo Web Crypto de respaldo cifrado sin reemplazar el formato JSON ni cambiar el flujo de restauración existente.
 - E2E separa RSS local, una fixture local con CSP denegando un origen y otra fixture probando fallo CORS. El smoke externo del feed autorizado de EL PAÍS es una verificación separada.
 - Se corrigió en E2E que los enlaces absolutos de entradas RSS importadas desde un archivo local fueran descartados al no tener URL base.
-- Esta fase no declara v1.0.0: Playwright Chromium no se ejecuta en el macOS 12 disponible y la comprobación de preflight de Google requiere CI/origen real y una clave restringida del propietario.
+- GitHub Actions `47272464754` aprobó jobs Python, web, browser y security para `efce30a`; los cinco E2E de Chromium pasaron. `pip-audit` y `npm audit` informaron cero vulnerabilidades conocidas.
+- Preflight OPTIONS real de YouTube permitió `X-Goog-Api-Key` para el dominio publicado; falta una búsqueda completa con clave restringida del propietario.
+- La rama `security-hardening` no se ha integrado en `main`; no se desplegó este cambio. No se declara v1.0.0.
 
 ## [0.3.0] — 2026-12-03 — Vista previa publicada
 
