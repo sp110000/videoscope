@@ -153,3 +153,8 @@ summary{padding:4px 0}
 .result-card h3 a{display:inline-block;padding:4px 0}
 .advanced-gate>a{display:inline-block;padding:6px 0}
 
+/* Studio export import: one line per file and per cross-check */
+.oa-batch{margin:.4rem 0 .8rem;padding-left:1.2rem;display:grid;gap:.35rem;line-height:1.45}
+.oa-batch li{overflow-wrap:anywhere}
+body[data-theme=dark] .verdict-error{color:#ff9b93}
+body[data-theme=dark] .verdict-warning{color:#f2c46d}

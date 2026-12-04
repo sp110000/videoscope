@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { STUDIO_TABLE, STUDIO_CHART, STUDIO_TOTALS } from '../fixtures/studio-export.js';
+import { auditView } from '../helpers/a11y.js';
 
 // Synthetic CSVs for tests only.
 const csv = (views, ctr) => `Content,Video title,Views,Impressions,Impressions click-through rate (%)\nTotal,,${views},10000,${ctr}\nv1,Uno,${views},10000,${ctr}\nv2,Dos,,,\n`;
@@ -13,7 +15,7 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
   await page.goto('/#analytics');
   await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
   await page.click('#oa-form button[type=submit]');
-  await expect(page.locator('#oa-preview')).toContainText('sin comprobar con un archivo real');
+  await expect(page.locator('#oa-preview')).toContainText('sin comprobar con una exportación original');
   await expect(page.locator('#oa-preview')).toContainText('fila «Total» detectada');
   await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
   await page.click('#oa-save');
@@ -84,7 +86,7 @@ test('serie diaria: mapeo manual de una columna no reconocida, gráfico y period
   const daily = 'Fecha;Vistas;Visualizaciones X\n01/03/2026;10;4\n02/03/2026;;5\n03/03/2026;0;6\n';
   await page.setInputFiles('#oa-file', file('Chart data.csv', daily));
   await page.click('#oa-form button[type=submit]');
-  await expect(page.locator('#oa-preview')).toContainText('Serie diaria: 3 días');
+  await expect(page.locator('#oa-preview')).toContainText('Serie diaria del canal: 3 días');
   await expect(page.locator('#oa-start')).toHaveValue('2026-03-01');
   await expect(page.locator('#oa-status')).toContainText('de las fechas del archivo');
   await page.getByLabel('Interpretación de la columna Visualizaciones X').selectOption('engagedViews');
@@ -100,4 +102,61 @@ test('serie diaria: mapeo manual de una columna no reconocida, gráfico y period
   await page.selectOption('#oa-view', id);
   await expect(page.locator('#oa-detail svg.line-chart')).toBeVisible();
   await expect(page.locator('#oa-detail')).toContainText('Visualizaciones interesadas');
+});
+
+test('exportación completa de Studio: tres archivos a la vez, periodo de las series, comprobación cruzada y alcance', async ({ page }) => {
+  let network = 0;
+  page.on('request', req => { if (!req.url().startsWith('http://127.0.0.1')) network += 1; });
+  await page.goto('/#analytics');
+  const exportFiles = (totals = STUDIO_TOTALS) => [file('Table data.csv', STUDIO_TABLE), file('Chart data.csv', STUDIO_CHART), file('Totals.csv', totals)];
+  await page.setInputFiles('#oa-file', exportFiles());
+  await page.click('#oa-form button[type=submit]');
+  const preview = page.locator('#oa-preview');
+  await expect(preview).toContainText('Tabla por video: 2 publicaciones');
+  await expect(preview).toContainText('Serie por contenido y día: 2 contenido(s), 3 días');
+  await expect(preview).toContainText('Serie diaria del canal: 3 días');
+  await expect(preview).toContainText('Vistas, 1.100 en las filas y 1.300 en Total');
+  await expect(preview.locator('li strong', { hasText: 'Coincide' })).toHaveCount(3);
+  await expect(preview).toContainText('no prueba que sean una exportación original');
+  await expect(page.locator('#oa-start')).toHaveValue('2025-03-17');
+  await expect(page.locator('#oa-end')).toHaveValue('2025-03-19');
+  await expect(page.locator('#oa-status')).toContainText('de las fechas de las series de la exportación');
+  await expect(page.locator('#oa-mapping')).toBeEmpty();
+  expect(await auditView(page)).toEqual([]);
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-status')).toContainText('Guardadas 3 importaciones');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(3);
+  await expect(page.locator('#oa-imports')).toContainText('2 contenido(s), no el canal');
+
+  const option = name => page.locator('#oa-view option', { hasText: name }).first().getAttribute('value');
+  await page.selectOption('#oa-view', await option('Table data.csv'));
+  await expect(page.locator('#oa-detail')).toContainText('Filas frente a la fila «Total»');
+  await expect(page.locator('#oa-detail')).toContainText('Fila «Total» del archivo');
+  await expect(page.locator('#oa-detail')).toContainText('2025-03-18');
+  await page.selectOption('#oa-view', await option('Chart data.csv'));
+  await expect(page.locator('#oa-detail')).toContainText('incluye sólo los 2 contenido(s)');
+  await expect(page.locator('#oa-detail')).toContainText('Contenidos de la serie');
+  await expect(page.locator('#oa-detail')).toContainText('Suma de los 2 contenidos del archivo, no del canal');
+  await page.selectOption('#oa-a', await option('Chart data.csv'));
+  await page.selectOption('#oa-b', await option('Totals.csv'));
+  await expect(page.locator('#oa-compare-result')).toContainText('se solapan');
+
+  // The same files again: nothing is duplicated. A discrepancy is shown; files of two exports are not saved together.
+  await page.setInputFiles('#oa-file', exportFiles());
+  await page.click('#oa-form button[type=submit]');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-status')).toContainText('ya están importados');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // no colour transition while auditing
+  await page.selectOption('#theme', 'dark');
+  await page.setInputFiles('#oa-file', exportFiles(STUDIO_TOTALS.replace('2025-03-19,600', '2025-03-19,601')));
+  await page.click('#oa-form button[type=submit]');
+  await expect(preview.locator('li strong', { hasText: 'Discrepancia' })).toHaveCount(1);
+  await expect(preview).toContainText('(1.301) no coincide');
+  expect(await auditView(page)).toEqual([]);
+  await page.setInputFiles('#oa-file', [file('Table data.csv', STUDIO_TABLE), file('Totals.csv', STUDIO_TOTALS + '2025-03-20,0\n'), file('Chart data.csv', STUDIO_CHART)]);
+  await page.click('#oa-form button[type=submit]');
+  await expect(preview).toContainText('periodos distintos');
+  await expect(page.locator('#oa-save')).toBeHidden();
+  expect(await auditView(page)).toEqual([]);
+  expect(network).toBe(0);
 });

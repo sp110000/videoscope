@@ -1,10 +1,12 @@
 // Own-channel analytics from CSV files exported by the channel owner from YouTube Studio
 // (Analytics → Advanced mode → Export → "Table data.csv"). Everything is processed locally.
 //
-// COMPATIBILITY: header aliases below follow YouTube Studio's documented export labels in English and
-// Spanish. They have NOT yet been verified against a real exported file; the UI says so until one is.
+// COMPATIBILITY (see PRODUCT.md, «Formato de exportación de Studio: evidencia»): the structure handled here matches
+// a public English sample of the three files (Table data / Chart data / Totals, no licence, origin not verifiable)
+// and the documentation of an MIT-licensed third-party importer. It has NOT been checked against an original
+// export downloaded by the channel owner; the UI says so until one is.
 
-export const FORMAT_STATUS = 'sin comprobar con un archivo real';
+export const FORMAT_STATUS = 'coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original';
 
 // kind: count (additive), hours (additive), seconds-avg (average, needs views), percent (ratio, needs denominator),
 // date, id, text, duration (seconds of the video).
@@ -102,13 +104,23 @@ export async function fingerprint(text) {
 export const METRIC_KEYS = Object.keys(COLUMNS).filter(key => !['id', 'text', 'date', 'day'].includes(COLUMNS[key].kind));
 
 /** Parses a calendar date in the chosen format to YYYY-MM-DD; null if invalid. */
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** English month name or 3-letter abbreviation ("Mar", "March", "Sept.") → 1..12; null otherwise. */
+function monthNumber(token) {
+  const t = String(token).toLowerCase().replace(/\.$/, '');
+  const index = MONTHS.findIndex(name => name === t || name.slice(0, 3) === t || (t === 'sept' && name === 'september'));
+  return index < 0 ? null : index + 1;
+}
+
 export function parseDay(raw, format = 'iso') {
   const value = String(raw ?? '').trim();
   let y, m, d, match;
   if (format === 'iso' && (match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value))) [, y, m, d] = match;
   else if (format === 'dmy' && (match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value))) [, d, m, y] = match;
   else if (format === 'mdy' && (match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value))) [, m, d, y] = match;
-  else if (format === 'text') { const t = Date.parse(`${value} UTC`); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
+  // "Mar 18, 2025": the publish-time shape of the public sample and of the third-party documentation (an English month
+  // even under Spanish headers). Parsed explicitly: Date.parse of free text differs between browsers.
+  else if (format === 'text' && (match = /^([A-Za-z]{3,9}\.?)\s+(\d{1,2}),?\s+(\d{4})$/.exec(value)) && monthNumber(match[1])) [y, m, d] = [match[3], monthNumber(match[1]), match[2]];
   else return null;
   const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const check = new Date(`${iso}T00:00:00Z`);
@@ -132,6 +144,11 @@ export function detectDateFormat(values) {
   if (sample.some(v => /[A-Za-z]{3}/.test(v))) return 'text';
   return parts.length ? 'dmy' : 'iso';
 }
+
+const MAX_CONTENTS = 500;
+const isAdditive = key => ['count', 'hours'].includes(COLUMNS[key].kind) && !COLUMNS[key].nonAdditive;
+// Sums of decimal hours accumulate binary rounding noise (0.1 + 0.2); six decimals are far below Studio's precision.
+const round = value => Math.round(value * 1e6) / 1e6;
 
 function autoMapping(headers) {
   const used = new Set();
@@ -178,16 +195,23 @@ export function analyzeStudioCsv(text, options = {}) {
   const dayIndex = mapping.indexOf('day');
   const contentIndex = mapping.indexOf('content');
   const reportType = dayIndex >= 0 ? 'daily' : contentIndex >= 0 ? 'video' : null;
+  // Layout of the file within a Studio export: per-video table, per-content daily series («Chart data») or channel
+  // daily series («Totals»). Inferred from the columns, never from the file name.
+  const layout = dayIndex >= 0 ? (contentIndex >= 0 ? 'content-daily' : 'channel-daily') : 'table';
   if (!reportType) throw new Error('Falta una columna de fecha (serie diaria) o de «Content/Contenido» (tabla por video). Asígnala manualmente si el encabezado no se reconoció.');
   const dateColumn = dayIndex >= 0 ? dayIndex : mapping.indexOf('publishedAt');
   const dateFormat = ['iso', 'dmy', 'mdy', 'text'].includes(options.dateFormat) ? options.dateFormat
     : detectDateFormat(dateColumn >= 0 ? rows.slice(1).map(r => r[dateColumn]).filter(v => !/^total/i.test(v || '')) : []);
+  // In daily files the chosen format applies to the day column; publish times keep their own shape («Mar 18, 2025»).
+  const publishIndex = mapping.indexOf('publishedAt');
+  const publishFormat = publishIndex < 0 || publishIndex === dateColumn ? dateFormat : detectDateFormat(rows.slice(1).map(r => r[publishIndex]));
   const opts = { decimal, durationUnit: options.durationUnit || 'seconds', watchUnit: options.watchUnit || 'hours' };
   const metrics = mapping.filter(k => k !== 'ignore' && METRIC_KEYS.includes(k));
   if (!metrics.some(key => key !== 'duration')) throw new Error('No hay ninguna métrica asignada. Asigna al menos una columna a una métrica.');
   // Daily rows that also carry a content ID (one row per video and day) are aggregated per day.
   const longFormat = reportType === 'daily' && contentIndex >= 0;
   const out = [];
+  const contents = new Map();
   let totals = null;
   const issues = [];
   const seen = new Set();
@@ -202,7 +226,7 @@ export function analyzeStudioCsv(text, options = {}) {
       const kind = COLUMNS[key].kind;
       if (kind === 'id') record.videoId = raw.trim().slice(0, 64);
       else if (kind === 'text') record.title = raw.trim().slice(0, 300);
-      else if (kind === 'date') { const v = parseDay(raw, dateFormat) || raw.trim().slice(0, 64); if (v) record.publishedAt = v; }
+      else if (kind === 'date') { const v = parseDay(raw, publishFormat) || raw.trim().slice(0, 64); if (v) record.publishedAt = v; }
       else if (kind === 'day') rawDay = raw.trim();
       else {
         const value = parseCell(key, raw, opts);
@@ -224,13 +248,27 @@ export function analyzeStudioCsv(text, options = {}) {
         let day = out.find(d => d.date === date);
         if (!day) { day = { date, metrics: {}, parts: 0 }; out.push(day); }
         day.parts += 1;
+        let content = record.videoId ? contents.get(record.videoId) : null;
+        if (record.videoId && !content && contents.size < MAX_CONTENTS) {
+          content = { videoId: record.videoId, metrics: {} };
+          contents.set(record.videoId, content);
+        }
+        if (content) {
+          if (record.title && !content.title) content.title = record.title;
+          if (record.publishedAt && !content.publishedAt) content.publishedAt = record.publishedAt;
+          if (record.metrics.duration !== undefined && content.metrics.duration === undefined) content.metrics.duration = record.metrics.duration;
+        }
         for (const key of metrics) {
+          if (key === 'duration') continue;
           const v = record.metrics[key];
-          const additive = ['count', 'hours'].includes(COLUMNS[key].kind) && !COLUMNS[key].nonAdditive;
-          // Per-video rows are summed into a channel day only for additive counts with every value present.
+          const additive = isAdditive(key);
+          // Per-video rows are summed into a day (and into a content's period) only for additive counts with every value present.
           if (!additive) day.metrics[key] = null;
           else if (v === null || day.metrics[key] === null) day.metrics[key] = null;
           else day.metrics[key] = (day.metrics[key] ?? 0) + v;
+          if (!content) continue;
+          if (!additive || v === null || content.metrics[key] === null) content.metrics[key] = null;
+          else content.metrics[key] = (content.metrics[key] ?? 0) + v;
         }
         continue;
       }
@@ -255,14 +293,17 @@ export function analyzeStudioCsv(text, options = {}) {
   if (reportType === 'daily') out.sort((a, b) => a.date.localeCompare(b.date));
   if (longFormat) {
     for (const d of out) delete d.parts;
-    const dropped = metrics.filter(k => !['count', 'hours'].includes(COLUMNS[k].kind) || COLUMNS[k].nonAdditive);
-    issues.push(`Filas por video y día agregadas por fecha (suma de recuentos).${dropped.length ? ` No agregables por día sin denominador: ${dropped.map(k => COLUMNS[k].label).join(', ')}.` : ''}`);
+    for (const c of contents.values()) for (const key of Object.keys(c.metrics)) if (typeof c.metrics[key] === 'number') c.metrics[key] = round(c.metrics[key]);
+    for (const d of out) for (const key of Object.keys(d.metrics)) if (typeof d.metrics[key] === 'number') d.metrics[key] = round(d.metrics[key]);
+    const dropped = metrics.filter(k => k !== 'duration' && !isAdditive(k));
+    issues.push(`Serie por contenido y día: ${contents.size} contenido(s). Cada día suma sólo esos contenidos (recuentos); no es el total del canal.${dropped.length ? ` No agregables por día sin denominador: ${dropped.map(k => COLUMNS[k].label).join(', ')}.` : ''}`);
+    if (contents.size >= MAX_CONTENTS) issues.push(`Se conservan los totales de los primeros ${MAX_CONTENTS} contenidos.`);
   }
   return {
-    reportType, longFormat, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
+    reportType, layout, longFormat, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
     recognized: mapping.map((key, i) => key === 'ignore' ? null : { key, header: headers[i] }).filter(Boolean),
     unknown: headers.filter((_, i) => mapping[i] === 'ignore'),
-    metrics, videos: reportType === 'video' ? out : [], days: reportType === 'daily' ? out : [],
+    metrics, videos: reportType === 'video' ? out : [], days: reportType === 'daily' ? out : [], contents: [...contents.values()],
     dataPeriod: reportType === 'daily' && out.length ? { start: out[0].date, end: out[out.length - 1].date, count: out.length } : null,
     totals, issues, columnChecks, blocking: Boolean(bad)
   };
@@ -275,6 +316,7 @@ export function analyzeStudioCsv(text, options = {}) {
  */
 export function periodValue(dataset, key) {
   const def = COLUMNS[key];
+  if (def.kind === 'duration') return { value: null, reason: 'Es la duración de cada video, no una métrica del periodo' };
   if (dataset.totals && dataset.totals[key] !== null && dataset.totals[key] !== undefined) {
     return { value: dataset.totals[key], method: 'Fila «Total» del archivo (YouTube Studio)' };
   }
@@ -285,7 +327,10 @@ export function periodValue(dataset, key) {
   if (def.kind === 'count' || def.kind === 'hours') {
     const missing = values.filter(v => v === null || v === undefined).length;
     if (missing) return { value: null, reason: `${missing} filas sin dato; una suma sería incompleta` };
-    return { value: values.reduce((a, b) => a + b, 0), method: 'Suma de filas de videos (cálculo propio)' };
+    const method = dataset.layout === 'content-daily'
+      ? `Suma de los ${(dataset.contents || []).length} contenidos del archivo, no del canal (cálculo propio)`
+      : dataset.reportType === 'daily' ? 'Suma de días (cálculo propio)' : 'Suma de filas de videos (cálculo propio)';
+    return { value: round(values.reduce((a, b) => a + b, 0)), method };
   }
   if ((def.kind === 'percent' || def.kind === 'seconds-avg') && def.denominator) {
     let num = 0, den = 0;
@@ -303,6 +348,84 @@ export function periodValue(dataset, key) {
   return { value: null, reason: 'No agregable sin el denominador adecuado; no se promedian porcentajes' };
 }
 
+/**
+ * Per-video table with Studio's Total row: what the listed rows add up to next to the Total, for every additive
+ * metric complete in all rows. In the public sample they differ (views 248 829 in the rows vs 265 246 in Total);
+ * the period figures always come from the Total row, and this only makes the gap visible.
+ */
+export function rowsVersusTotal(dataset) {
+  if (dataset.reportType !== 'video' || !dataset.totals) return [];
+  return (dataset.metrics || []).filter(key => key !== 'duration' && isAdditive(key) && typeof dataset.totals[key] === 'number').map(key => {
+    const values = (dataset.videos || []).map(v => v.metrics[key]);
+    if (!values.length || values.some(v => v === null || v === undefined)) return null;
+    const rows = round(values.reduce((a, b) => a + b, 0)), total = dataset.totals[key];
+    return { key, label: COLUMNS[key].label, rows, total, difference: round(total - rows), share: total ? rows / total : null };
+  }).filter(Boolean);
+}
+
+const fmt = value => value.toLocaleString('es-CO', { maximumFractionDigits: 3 });
+const sumDays = (days, key) => {
+  const values = days.map(d => d.metrics[key]);
+  return !values.length || values.some(v => v === null || v === undefined) ? null : round(values.reduce((a, b) => a + b, 0));
+};
+// Counts must match exactly; decimal hours may differ by the rounding of each value (three decimals in the sample).
+const agrees = (key, a, b, n) => Math.abs(a - b) <= (COLUMNS[key].kind === 'hours' ? 0.0005 * Math.max(1, n) : 0) + 1e-9;
+
+/**
+ * Cross-checks the files of ONE Studio export analysed together (parts: [{ fileName, analysis }]). Coincidences show
+ * the files are coherent with each other; they do not prove that the files are an unmodified original export.
+ * Returns the period deduced from the daily files (the per-video table carries no dates), problems that block saving
+ * them together, and the checks performed.
+ */
+export function crossCheckExport(parts) {
+  const problems = [], checks = [];
+  const of = layout => parts.filter(p => p.analysis.layout === layout);
+  for (const layout of ['table', 'content-daily', 'channel-daily']) {
+    if (of(layout).length > 1) problems.push(`Hay ${of(layout).length} archivos del mismo tipo (${of(layout).map(p => p.fileName).join(', ')}): elige los archivos de una sola exportación.`);
+  }
+  const dailies = [...of('content-daily'), ...of('channel-daily')].filter(p => p.analysis.dataPeriod);
+  let period = null;
+  if (dailies.length) {
+    const [first] = dailies;
+    const differs = dailies.find(p => p.analysis.dataPeriod.start !== first.analysis.dataPeriod.start || p.analysis.dataPeriod.end !== first.analysis.dataPeriod.end);
+    if (differs) problems.push(`Las series cubren periodos distintos (${first.fileName}: ${first.analysis.dataPeriod.start} a ${first.analysis.dataPeriod.end}; ${differs.fileName}: ${differs.analysis.dataPeriod.start} a ${differs.analysis.dataPeriod.end}): no parecen de la misma exportación.`);
+    else period = { start: first.analysis.dataPeriod.start, end: first.analysis.dataPeriod.end };
+  }
+  const table = of('table')[0], channel = of('channel-daily')[0], content = of('content-daily')[0];
+  if (table?.analysis.totals && channel) {
+    for (const key of channel.analysis.metrics.filter(k => isAdditive(k) && typeof table.analysis.totals[k] === 'number')) {
+      const sum = sumDays(channel.analysis.days, key), total = table.analysis.totals[key];
+      if (sum === null) { checks.push({ ok: null, text: `${COLUMNS[key].label}: ${channel.fileName} tiene días sin dato; no se puede sumar.` }); continue; }
+      const ok = agrees(key, sum, total, channel.analysis.days.length);
+      checks.push({ ok, text: `${COLUMNS[key].label}: la suma diaria de ${channel.fileName} (${fmt(sum)}) ${ok ? 'coincide con' : 'no coincide con'} la fila Total de ${table.fileName} (${fmt(total)}).` });
+    }
+  }
+  if (table && content) {
+    const rows = new Map(table.analysis.videos.map(v => [v.videoId, v]));
+    for (const key of content.analysis.metrics.filter(k => isAdditive(k) && table.analysis.metrics.includes(k))) {
+      let same = 0, differ = 0, absent = 0, incomplete = 0;
+      for (const c of content.analysis.contents) {
+        const row = rows.get(c.videoId);
+        if (!row) absent += 1;
+        else if (typeof c.metrics[key] !== 'number' || typeof row.metrics[key] !== 'number') incomplete += 1;
+        else if (agrees(key, c.metrics[key], row.metrics[key], content.analysis.days.length)) same += 1;
+        else differ += 1;
+      }
+      const n = content.analysis.contents.length;
+      checks.push({ ok: differ || absent ? false : incomplete ? null : true,
+        text: `${COLUMNS[key].label}: de ${n} contenido(s) de ${content.fileName}, ${same} suman lo mismo que su fila en ${table.fileName}${differ ? `, ${differ} no` : ''}${absent ? `, ${absent} no aparecen en la tabla` : ''}${incomplete ? `, ${incomplete} sin dato completo` : ''}.` });
+    }
+  }
+  if (content && channel) {
+    for (const key of content.analysis.metrics.filter(k => isAdditive(k) && channel.analysis.metrics.includes(k))) {
+      const part = sumDays(content.analysis.days, key), whole = sumDays(channel.analysis.days, key);
+      if (part === null || whole === null || !whole) continue;
+      checks.push({ ok: part <= whole + 1e-9 ? true : false, text: `${COLUMNS[key].label}: los ${content.analysis.contents.length} contenido(s) de ${content.fileName} suman ${fmt(part)}, el ${(part / whole * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 })} % del canal según ${channel.fileName} (${fmt(whole)}).` });
+    }
+  }
+  return { period, problems, checks };
+}
+
 /** For daily series: how many days of the declared period are present. */
 export function coverage(dataset) {
   if (dataset.reportType !== 'daily' || !dataset.periodStart || !dataset.periodEnd) return null;
@@ -317,6 +440,13 @@ export function comparePeriods(a, b) {
   if (!a.periodStart || !a.periodEnd || !b.periodStart || !b.periodEnd) problems.push('Indica el periodo (inicio y fin) de ambas importaciones.');
   if (a.id === b.id) problems.push('Elige dos importaciones distintas.');
   if (!problems.length && !(a.periodEnd < b.periodStart || b.periodEnd < a.periodStart)) problems.push('Los periodos se solapan; la comparación contaría días dos veces.');
+  // A per-content series only adds up the contents it lists: it is neither the channel nor another set of contents.
+  const partial = d => d.layout === 'content-daily';
+  if (partial(a) !== partial(b)) problems.push('Un informe suma sólo los contenidos incluidos en una serie por contenido y el otro cubre el canal: sus totales no son comparables.');
+  else if (partial(a)) {
+    const ids = d => (d.contents || []).map(c => c.videoId).sort().join('|');
+    if (ids(a) !== ids(b)) problems.push('Las dos series por contenido incluyen contenidos distintos: sus totales no son comparables.');
+  }
   if (problems.length) return { comparable: false, problems, rows: [] };
   const [early, late] = a.periodStart <= b.periodStart ? [a, b] : [b, a];
   const days = d => Math.round((Date.parse(`${d.periodEnd}T00:00:00Z`) - Date.parse(`${d.periodStart}T00:00:00Z`)) / 86400000) + 1;
