@@ -2,6 +2,8 @@ import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
 import { titleChecks, thumbnailChecks, PREVIEW_SIZES, titleTemplates } from './editorial-checks.js';
 import { generateLocalText } from './local-ai.js';
 import { prepublicationChecklist, reviewScript } from './script-review.js';
+import { currentTitleProfile } from './references.js';
+import { compareTitle } from './title-structure.js';
 
 const TYPE = 'title-lab';
 const MAX_THUMB_CHARS = 1_600_000; // ~1.2 MB PNG as data URL
@@ -116,6 +118,16 @@ async function render() {
     const card = el('div', undefined, 'module-card variant-card');
     card.append(el('h5', `${v.chosen ? '★ ' : ''}${v.text}`), el('p', v.origin === 'ia' ? 'Origen: sugerencia de IA local (revisada por ti)' : v.origin === 'plantilla' ? 'Origen: plantilla por reglas a partir de tu investigación (revísala)' : 'Origen: escrita por ti', 'module-help'));
     card.append(checksList(titleChecks(v.text, { keyTerm: r.keyTerm || '', promiseConfirmed: r.promiseConfirmed ?? null })));
+    const profile = currentTitleProfile();
+    if (profile?.summary.count) {
+      // Descriptive comparison with the titles of the reference channels analysed in «Canales» (memory only).
+      const box = el('details', undefined, 'card-provenance title-vs-references');
+      box.append(el('summary', `Frente a tus referencias (${profile.summary.count} títulos)`));
+      const ul = el('ul');
+      for (const item of compareTitle(v.text, profile.summary)) ul.append(el('li', `${item.criterion}: ${item.text}`));
+      box.append(ul);
+      card.append(box);
+    }
     const note = el('input'); note.maxLength = 300; note.value = v.note || ''; note.placeholder = 'Enfoque / por qué esta variante'; note.setAttribute('aria-label', 'Nota de la variante');
     note.addEventListener('change', () => patch(x => { x.variants.find(y => y.id === v.id).note = note.value; }));
     const result = el('input'); result.maxLength = 300; result.value = v.result || ''; result.placeholder = 'Resultado posterior observado (con fuente)'; result.setAttribute('aria-label', 'Resultado posterior');
@@ -232,6 +244,7 @@ export async function initTitleLab() {
     status('Ficha creada.');
   });
   $('lab-active').addEventListener('change', () => render());
+  window.addEventListener('videoscope:title-profile-changed', () => { render().catch(console.error); });
   $('lab-decision').addEventListener('change', async () => {
     const d = (await listRecords('decision')).find(x => x.id === $('lab-decision').value);
     patch(x => { x.decisionId = d?.id || ''; x.researchId = d?.researchId || x.researchId || ''; }).catch(e => status(e.message, true));

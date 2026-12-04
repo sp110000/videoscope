@@ -1,5 +1,6 @@
 import { listRecords, saveRecord, deleteRecord } from './db.js';
-import { channelReference, fetchChannels } from './youtube.js';
+import { channelReference, fetchChannels, fetchRecentUploads } from './youtube.js';
+import { compareTitle, describeTitles, METHOD } from './title-structure.js';
 import { observeChannels } from './geo-observations.js';
 import { formatDateTime } from './provenance.js';
 
@@ -10,6 +11,8 @@ const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const $ = id => document.getElementById(id);
 let options = { getKey: () => '', hasConsent: () => false, openUploads: () => {} };
 let live = { items: new Map(), fetchedAt: null };
+// Titles of recent uploads for the structure analysis: memory only, like the statistics above.
+let titles = { items: [], fetchedAt: null, quota: 0, group: '' };
 let initialized = false;
 
 const number = value => value === undefined || value === null ? 'No disponible' : Number(value).toLocaleString('es-CO');
@@ -106,9 +109,78 @@ async function renderReferences() {
   root.append(caption);
 }
 
+/** Title-structure description of the last analysis (memory only), or null. Read by the content lab. */
+export function currentTitleProfile() {
+  if (!titles.items.length) return null;
+  const summary = describeTitles(titles.items, { duration: $('titles-duration')?.value || 'all' });
+  return { summary, fetchedAt: titles.fetchedAt, group: titles.group };
+}
+
+const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
+const pct = share => (share === null ? '—' : `${Math.round(share * 100)} %`);
+const fmt = n => (n === null ? '—' : n.toLocaleString('es-CO', { maximumFractionDigits: 1 }));
+function table(headers, rows) {
+  const t = el('table', undefined, 'reference-table');
+  const head = t.createTHead().insertRow();
+  for (const h of headers) { const th = el('th', h); th.scope = 'col'; head.append(th); }
+  const body = t.createTBody();
+  for (const cells of rows) { const tr = body.insertRow(); cells.forEach((c, i) => { const cell = i ? tr.insertCell() : el('th', c); if (i) cell.textContent = c; else { cell.scope = 'row'; tr.append(cell); } }); }
+  return t;
+}
+
+function renderTitleCompare() {
+  const root = $('titles-compare');
+  if (!root) return;
+  root.replaceChildren();
+  const profile = currentTitleProfile();
+  const candidate = $('titles-candidate').value;
+  if (!candidate.trim()) return;
+  if (!profile?.summary.count) { root.append(el('p', 'Analiza antes los títulos de las referencias.', 'module-help')); return; }
+  const list = el('ul', undefined, 'check-list');
+  for (const item of compareTitle(candidate, profile.summary)) { const li = el('li'); li.append(el('strong', `${item.criterion}: `), item.text); list.append(li); }
+  root.append(list);
+}
+
+function renderTitles() {
+  const root = $('titles-result');
+  if (!root) return;
+  root.replaceChildren();
+  const profile = currentTitleProfile();
+  window.dispatchEvent(new CustomEvent('videoscope:title-profile-changed'));
+  renderTitleCompare();
+  if (!profile) return;
+  const d = profile.summary;
+  root.append(el('p', `${d.count} títulos de ${d.channelCount} canal(es)${titles.group ? ` del grupo «${titles.group}»` : ''} · consultados ${formatDateTime(titles.fetchedAt)} · ${titles.quota} unidad(es) del cupo general observadas.`, 'source-note'));
+  const notes = [];
+  if (!d.count) notes.push(d.duration === 'all' ? 'No hay títulos que analizar.' : 'Ningún título en este grupo de duración.');
+  if (d.duration !== 'all' && d.withoutDuration) notes.push(`${d.withoutDuration} video(s) sin duración conocida quedan fuera.`);
+  if (d.count && d.smallSample) notes.push(`Sólo ${d.count} títulos: las proporciones cambian mucho con pocos casos.`);
+  if (d.unbalanced) notes.push('Un canal aporta más del doble de títulos que otro: las cifras de «Todas» pesan más hacia él. Mira también cada canal.');
+  if (notes.length) root.append(el('p', notes.join(' '), 'module-help'));
+  if (!d.count) return;
+  root.append(el('h4', 'Longitud por canal'), table(['Canal', 'Títulos', 'Caracteres (mediana)', 'Mitad central', 'Palabras (mediana)'],
+    [['Todas', String(d.count), fmt(d.chars.median), `${fmt(d.chars.p25)}–${fmt(d.chars.p75)}`, fmt(d.words.median)],
+      ...d.channels.map(c => [c.channelTitle, String(c.count), fmt(c.chars.median), `${fmt(c.chars.p25)}–${fmt(c.chars.p75)}`, fmt(c.words.median)])]));
+  const shown = d.channels.slice(0, 6);
+  root.append(el('h4', 'Patrones (porcentaje de títulos)'), table(['Patrón', 'Todas', ...shown.map(c => c.channelTitle)],
+    d.patterns.map(p => [p.label, `${pct(p.share)} (${p.count})`, ...shown.map(c => pct(c.patterns[p.key]))])));
+  if (d.channels.length > shown.length) root.append(el('p', `Se muestran los ${shown.length} canales con más títulos; «Todas» incluye los ${d.channels.length}.`, 'module-help'));
+  root.append(el('h4', 'Términos frecuentes'), d.terms.length
+    ? table(['Término', 'Títulos', 'Canales'], d.terms.map(t => [t.term, `${t.titles} (${pct(t.share)})`, String(t.channels)]))
+    : el('p', 'Ningún término se repite en dos títulos o más.', 'module-help'));
+  const method = el('details', undefined, 'card-provenance');
+  method.append(el('summary', 'Método'));
+  const ul = el('ul');
+  for (const line of METHOD) ul.append(el('li', line));
+  method.append(ul);
+  root.append(method);
+}
+
 /** Called after a backup restore: drops in-memory stats and re-renders table and groups. */
 export async function reloadReferenceChannels() {
   live = { items: new Map(), fetchedAt: null };
+  titles = { items: [], fetchedAt: null, quota: 0, group: '' };
+  renderTitles();
   await renderReferences();
 }
 
@@ -128,6 +200,29 @@ export async function initReferenceChannels(config) {
     } catch (error) { status(error.message, true); }
   });
   $('reference-filter').addEventListener('change', () => renderReferences());
+  $('titles-duration').addEventListener('change', () => renderTitles());
+  $('titles-candidate').addEventListener('input', () => renderTitleCompare());
+  $('titles-analyze').addEventListener('click', async () => {
+    const say = (message, isError = false) => { $('titles-status').textContent = message; $('titles-status').classList.toggle('error', isError); };
+    const key = options.getKey();
+    if (!key) return say('Introduce la clave API en «Acceso a YouTube».', true);
+    if (!options.hasConsent()) return say('Acepta la política de privacidad y los términos en «Acceso a YouTube».', true);
+    const group = $('reference-filter').value;
+    const records = (await listRecords(TYPE)).filter(record => !group || record.group === group);
+    if (!records.length) return say('No hay canales de referencia en este grupo.', true);
+    say('Consultando títulos recientes…');
+    $('titles-analyze').disabled = true;
+    try {
+      const result = await fetchRecentUploads(records.map(record => record.channelId), key);
+      titles = { items: result.items, fetchedAt: result.meta.fetchedAt, quota: result.meta.quota.general, group };
+      renderTitles();
+      const gaps = [result.missing.length ? `${result.missing.length} canal(es) ya no están disponibles en YouTube.` : '',
+        result.withoutUploads.length ? `${result.withoutUploads.length} canal(es) sin subidas públicas.` : ''].filter(Boolean).join(' ');
+      // Count and quota are in the result's source line; the status only adds what went missing.
+      say(`Análisis listo.${gaps ? ` ${gaps}` : ''}`);
+    } catch (error) { say(error.message, true); }
+    finally { $('titles-analyze').disabled = false; }
+  });
   $('reference-refresh').addEventListener('click', async () => {
     const key = options.getKey();
     if (!key) return status('Introduce la clave API en «Acceso a YouTube».', true);

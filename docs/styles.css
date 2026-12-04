@@ -158,3 +158,10 @@ summary{padding:4px 0}
 .oa-batch li{overflow-wrap:anywhere}
 body[data-theme=dark] .verdict-error{color:#ff9b93}
 body[data-theme=dark] .verdict-warning{color:#f2c46d}
+/* Title structure: numbers never break mid-word; wide tables scroll inside the card on small screens */
+.title-structure .reference-table th,.title-structure .reference-table td{overflow-wrap:normal;word-break:normal}
+.title-structure .reference-table thead th,.title-structure .reference-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.title-structure .reference-table tbody th{min-width:9.5rem;font-weight:600}
+.title-structure h4{margin:16px 0 6px;font-size:12px}
+.title-structure .card-provenance{margin:10px 0 4px}
+.title-structure .check-list{padding-left:1.1rem;display:grid;gap:4px;font-size:11px;line-height:1.5}

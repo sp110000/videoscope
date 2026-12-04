@@ -130,6 +130,46 @@ export async function fetchChannels(ids, key, signal) {
   return { items, missing: valid.filter(id => !items.some(item => item.id === id)), meta: meta(ledger, { source: 'channels.list' }) };
 }
 
+/** ISO 8601 video duration ("PT1H2M3S") → seconds; null when absent or in another shape (e.g. live "P0D"). */
+export function isoDurationSeconds(value) {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value || '');
+  return match && value !== 'PT' ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0) : null;
+}
+
+/**
+ * Titles of the most recent uploads (up to 50) of each channel, for the title-structure analysis. Costs 1 unit per
+ * 50 channels plus 2 per channel (playlistItems.list and videos.list). Private, deleted or unavailable uploads are
+ * left out because videos.list does not return them. Nothing is stored by this function.
+ */
+export async function fetchRecentUploads(channelIds, key, signal) {
+  const ledger = newLedger();
+  const valid = [...new Set(channelIds)].filter(id => CHANNEL_ID.test(id));
+  const owners = [];
+  for (let i = 0; i < valid.length; i += 50) {
+    const chunk = valid.slice(i, i + 50);
+    const body = await request('channels', { part: 'snippet,contentDetails', id: chunk.join(','), maxResults: '50' }, key, signal, ledger);
+    owners.push(...orderedById(chunk, body.items));
+  }
+  const items = [], withoutUploads = [];
+  for (const owner of owners) {
+    const playlistId = owner.contentDetails?.relatedPlaylists?.uploads;
+    let playlist = null;
+    if (playlistId) {
+      try { playlist = await request('playlistItems', { part: 'snippet,contentDetails', playlistId, maxResults: '50' }, key, signal, ledger); }
+      catch (error) { if (error.category !== 'not-found') throw error; }
+    }
+    const ids = (playlist?.items || []).map(entry => entry.contentDetails?.videoId).filter(Boolean);
+    if (!ids.length) { withoutUploads.push(owner.id); continue; }
+    const details = await request('videos', { part: 'snippet,contentDetails', id: ids.join(','), maxResults: '50' }, key, signal, ledger);
+    for (const video of orderedById(ids, details.items)) {
+      items.push({ channelId: owner.id, channelTitle: owner.snippet?.title || '', videoId: video.id, title: String(video.snippet?.title || '').slice(0, 300),
+        publishedAt: video.snippet?.publishedAt || '', durationSeconds: isoDurationSeconds(video.contentDetails?.duration) });
+    }
+  }
+  return { items, missing: valid.filter(id => !owners.some(o => o.id === id)), withoutUploads,
+    meta: meta(ledger, { source: 'channels.list + playlistItems.list + videos.list', scope: 'reference-uploads' }) };
+}
+
 export async function searchYouTube({ mode, query, key, signal, pageToken, filters = {} }) {
   const ledger = newLedger();
   const page = pageToken ? { pageToken } : {};
