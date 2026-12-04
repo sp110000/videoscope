@@ -85,12 +85,12 @@
 | 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
 | 0.6.1 | Publicada en `main` (02333e9, SW v16); `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
 | 0.7.0 | **Publicada en `main` (6f1ac32, PR #3, SW v17)**; `production-update.spec.js` en verde en el dominio | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
-| 0.7.1 | En `security-hardening`, **sin desplegar** | Auditoría de accesibilidad de las 13 vistas; panel de acceso más ligero; importador de Studio: tipo de archivo, serie por contenido, exportación completa con comprobación cruzada y script local |
+| 0.7.1 | En `security-hardening`, **sin desplegar** | Auditoría de accesibilidad de las 13 vistas; panel de acceso más ligero; importador de Studio: tipo de archivo, serie por contenido, exportación completa con comprobación cruzada y script local; estructura de títulos de las referencias |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
 1. Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.
-2. Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.
+2. ~~Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.~~ **Hecho (0.7.1, sin desplegar):** `title-structure.js`, en Canales y en el Laboratorio. Pendiente: probarlo con canales reales.
 3. ~~Auditar accesibilidad y uso en móvil en cada vista.~~ **Hecho (4286aa9, 0.7.1 sin desplegar):** `tests/helpers/a11y.js` y `a11y.spec.js`. Pendiente: probar con un lector de pantalla real.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
 5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.

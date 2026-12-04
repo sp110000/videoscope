@@ -277,7 +277,14 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `secur
     - script local para el propietario;
     - contraste del texto de validación en el tema oscuro.
 
+- **Tarea 2 del roadmap: estructura de títulos de las referencias.**
+  - `title-structure.js` (funciones puras) y `fetchRecentUploads` en `youtube.js`.
+  - Tarjeta en Canales y comparación bajo cada variante del Laboratorio.
+
 ### Decisiones técnicas
+- **Títulos: sólo descripción.** No se usan vistas ni se dice qué patrón «funciona». Con 50 títulos por canal y sin control de tema, formato o antigüedad, una asociación con vistas sería engañosa. Si se añade, debe ir dentro del canal y con n mínimo, como en «Comparar en su canal».
+- **Títulos en memoria:** igual que las estadísticas de las referencias. Son datos de la API y no se persisten (política de 30 días). El Laboratorio los lee del módulo, no de IndexedDB.
+- **Duración:** «hasta 3 min» y no «Shorts». La API no lo indica y la duración sola clasifica mal; la documentación de terceros revisada en esta fase lo documenta con un canal anterior a 2020.
 - **Estado del formato:** `FORMAT_STATUS` pasa a «coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original». La muestra no prueba su origen (dice estar «limpia») y la documentación de terceros no es una exportación. Por eso la etapa F sigue abierta.
 - **Serie por contenido («Chart data»):** los días se siguen sumando, ahora con la etiqueta «Suma de los N contenidos del archivo, no del canal». Además se guarda la suma del periodo de cada contenido en `contents`, separada de `videos`. Así ni el crecimiento ni las decisiones la toman como la tabla del canal (sus pares serían sólo los contenidos con más vistas).
 - **Comprobación cruzada:** sólo informa. Una discrepancia no impide guardar, porque el propietario puede tener motivos. Sí lo impiden dos archivos del mismo tipo o series de periodos distintos, porque mezclarían exportaciones.
@@ -285,8 +292,8 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `secur
 - **Script local:** no imprime títulos y enmascara los tokens con forma de ID. Así su salida puede compartirse para informar de una diferencia sin exponer el catálogo.
 
 ### Pruebas
-- `npm run test:web`: 141/141 (10 nuevas en `analytics.test.js`).
-- Playwright local: 43/43 (nueva: exportación completa en `own-analytics.spec.js`).
+- `npm run test:web`: 149/149 (10 nuevas en `analytics.test.js` y 8 en `title-structure.test.js`).
+- Playwright local: 45/45 (nuevas: exportación completa en `own-analytics.spec.js` y `titles.spec.js`).
 - Comprobación de secretos limpia.
 - La auditoría de accesibilidad de la prueba nueva detectó el contraste de «Discrepancia» en oscuro (2,36:1). Se verificó que falla sin la corrección.
 
@@ -296,4 +303,5 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `secur
 
 ### Siguiente acción exacta
 1. Propietario: ejecutar el script con una exportación propia. Autorizar, si lo desea, el PR y el despliegue de 0.7.1.
-2. Siguiente trabajo de producto: tarea 2 de «Siguientes tareas técnicas» (estructura de títulos de los canales de referencia).
+2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
+3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).

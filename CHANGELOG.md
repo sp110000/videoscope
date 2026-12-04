@@ -27,6 +27,21 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Contraste del texto de validación «Incompatible» y «Discrepancia» en el tema oscuro: 2,36:1 → color propio.
 - Service Worker `videoscope-shell-v18`.
 
+**Estructura de títulos de los canales de referencia (tarea 2 del roadmap)**
+- En Canales, «Analizar títulos recientes» lee los títulos de las 50 últimas subidas de cada canal del grupo elegido. Cuesta 2 unidades por canal más 1 por cada 50 canales, y se muestra la cuota observada.
+- Para cada canal y para el conjunto muestra:
+  - la longitud en caracteres visibles (mediana y mitad central) y las palabras;
+  - 10 patrones con su definición (cifras, pregunta, separador, paréntesis, mayúsculas, emoji, hashtag, año…);
+  - los términos que se repiten, con en cuántos títulos y canales aparecen.
+- Filtro por duración («hasta 3 min» no se presenta como Shorts).
+- Avisos de muestra pequeña y de un canal que pesa más que otro.
+- El método está a un clic.
+- «Situar un título propio» describe la longitud del título frente a la mitad central, los patrones que usa o no y los términos compartidos.
+  - Las mismas frases aparecen bajo cada variante del Laboratorio mientras el análisis está en memoria.
+  - Sin puntuación ni predicción: no se usan vistas.
+- Los títulos y el análisis no se guardan ni viajan en los respaldos, y desaparecen al recargar. La clave va en la cabecera.
+- Pruebas: 8 unitarias (`title-structure.test.js`, también de `fetchRecentUploads` con `fetch` simulado) y 2 de navegador (`titles.spec.js`, escritorio y Pixel 5 con auditoría de accesibilidad).
+
 **Importador de Studio contrastado con una muestra pública (sin declararlo validado)**
 - Revisión de los tres archivos de una muestra pública. No tiene licencia, así que se leyó sólo en local y no se copió. También se revisó la documentación de un importador con licencia MIT. Detalle en PRODUCT.md, «Formato de exportación de Studio: evidencia».
 - El tipo de archivo se deduce de las columnas:
