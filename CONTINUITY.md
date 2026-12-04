@@ -252,3 +252,48 @@ Tras la fusión:
 1. Propietario: en el dominio, recordar la clave real, recargar, hacer una búsqueda real y probar «Comparar en su canal»; después decidir si la deja recordada.
 2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 
+
+## Fase 7 (2026-12-04): accesibilidad, panel de acceso e importador de Studio (0.7.1, sin desplegar)
+Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `security-hardening` y no se ha publicado.
+
+### Qué se hizo
+- **Roadmap 8 y 3 (4286aa9):**
+  - panel de acceso más ligero;
+  - auditoría automatizada de accesibilidad de las 13 vistas, en claro, oscuro y Pixel 5;
+  - correcciones: tema automático, «Saltar al contenido», foco al cambiar de vista, contraste, foco en las fechas y objetivos de 24 px.
+
+  Detalle en CHANGELOG 0.7.1.
+- **Importador de Studio frente a evidencia externa:**
+  - El propietario señaló una muestra pública (`deepthisreehanumandla/Content-Strategy-Recommender`) y la documentación de `jaimebg/youtube-studio-mcp`.
+  - Se clonaron en un directorio aparte, sólo para leerlos; no se ejecutó nada de ellos.
+  - **Muestra pública:** se analizaron su estructura y su coherencia (ver PRODUCT.md). No tiene licencia y contiene títulos de terceros, así que no entra en el repositorio.
+  - **Uso local:** se pasaron los tres archivos por el importador y por `scripts/check-studio-export.mjs` con resultado compatible y coherente. Las pruebas del repositorio usan fixtures sintéticos con la misma forma.
+  - **Cambios resultantes:**
+    - tipo de archivo deducido de las columnas;
+    - una serie por contenido no se presenta como total del canal;
+    - fechas «MMM D, YYYY» explícitas;
+    - filas frente a Total;
+    - importación de la exportación completa con comprobación cruzada;
+    - script local para el propietario;
+    - contraste del texto de validación en el tema oscuro.
+
+### Decisiones técnicas
+- **Estado del formato:** `FORMAT_STATUS` pasa a «coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original». La muestra no prueba su origen (dice estar «limpia») y la documentación de terceros no es una exportación. Por eso la etapa F sigue abierta.
+- **Serie por contenido («Chart data»):** los días se siguen sumando, ahora con la etiqueta «Suma de los N contenidos del archivo, no del canal». Además se guarda la suma del periodo de cada contenido en `contents`, separada de `videos`. Así ni el crecimiento ni las decisiones la toman como la tabla del canal (sus pares serían sólo los contenidos con más vistas).
+- **Comprobación cruzada:** sólo informa. Una discrepancia no impide guardar, porque el propietario puede tener motivos. Sí lo impiden dos archivos del mismo tipo o series de periodos distintos, porque mezclarían exportaciones.
+- **Tolerancias:** los recuentos deben coincidir exactamente. Las horas admiten el redondeo de cada valor (0,0005 por fila).
+- **Script local:** no imprime títulos y enmascara los tokens con forma de ID. Así su salida puede compartirse para informar de una diferencia sin exponer el catálogo.
+
+### Pruebas
+- `npm run test:web`: 141/141 (10 nuevas en `analytics.test.js`).
+- Playwright local: 43/43 (nueva: exportación completa en `own-analytics.spec.js`).
+- Comprobación de secretos limpia.
+- La auditoría de accesibilidad de la prueba nueva detectó el contraste de «Discrepancia» en oscuro (2,36:1). Se verificó que falla sin la corrección.
+
+### Bloqueos reales (requieren al propietario)
+1. **Exportación original:** ejecutar `node scripts/check-studio-export.mjs "<carpeta descomprimida de Studio>"` y compartir la salida (no incluye títulos ni IDs). Si sale «Resultado: estructura compatible…» con la configuración regional en español, el formato puede declararse contrastado para ese idioma. Si sale una diferencia, la salida dice cuál.
+2. Siguen vigentes los bloqueos de la fase 6 (clave real en el dominio) y de las fases 4 y 5.
+
+### Siguiente acción exacta
+1. Propietario: ejecutar el script con una exportación propia. Autorizar, si lo desea, el PR y el despliegue de 0.7.1.
+2. Siguiente trabajo de producto: tarea 2 de «Siguientes tareas técnicas» (estructura de títulos de los canales de referencia).

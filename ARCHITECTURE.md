@@ -28,7 +28,12 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
 1. **Fuentes:**
    - `youtube.js` (Data API, cuota observada, zona America/Bogota)
    - `youtube-analytics.js` y `oauth-ui.js` (Analytics API, token en memoria)
-   - `analytics.js` (importador de CSV de Studio)
+   - `analytics.js` (importador de CSV de Studio):
+     - deduce el tipo de archivo de las columnas (`layout`: `table`, `content-daily` o `channel-daily`);
+     - guarda la suma del periodo de cada contenido de una serie en `contents`, separada de `videos`;
+     - `crossCheckExport` contrasta los archivos de una misma exportación;
+     - `scripts/check-studio-export.mjs` aplica las mismas funciones a la exportación del propietario, en su equipo;
+     - los fixtures sintéticos están en `tests/fixtures/studio-export.js`.
 2. **Ontología:** `ontology.js` define tipos de objeto, enlaces, procedencia y grafo. Ver [ONTOLOGY.md](ONTOLOGY.md).
 3. **Almacenamiento:** `db.js`.
    - IndexedDB `videoscope-local` v2: store `records`, índices `type`, `updatedAt` y `refs` multiEntry.

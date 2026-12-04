@@ -24,7 +24,36 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - **Foco:** los campos de fecha perdían el indicador de foco al pasar al botón de calendario.
   - **Objetivos táctiles:** casillas, desplegables, enlaces del pie y títulos de tarjeta ya miden al menos 24 px.
 - Panel «Acceso a YouTube»: la explicación general queda plegada y el estado de la clave guardada es más corto. La casilla, el aviso de riesgo y «Borrar clave» siguen visibles.
+- Contraste del texto de validación «Incompatible» y «Discrepancia» en el tema oscuro: 2,36:1 → color propio.
 - Service Worker `videoscope-shell-v18`.
+
+**Importador de Studio contrastado con una muestra pública (sin declararlo validado)**
+- Revisión de los tres archivos de una muestra pública. No tiene licencia, así que se leyó sólo en local y no se copió. También se revisó la documentación de un importador con licencia MIT. Detalle en PRODUCT.md, «Formato de exportación de Studio: evidencia».
+- El tipo de archivo se deduce de las columnas:
+  - tabla por video;
+  - serie por contenido y día («Chart data»): guarda la suma del periodo de cada contenido y no se presenta como total del canal;
+  - serie diaria del canal («Totals»).
+- Comparar periodos rechaza:
+  - una serie por contenido frente al canal;
+  - dos series con contenidos distintos.
+- Fechas «Mar 18, 2025» interpretadas de forma explícita (antes con `Date.parse`, que varía entre navegadores). Las fechas de publicación de una serie diaria usan su propio formato; antes quedaban como texto.
+- La tabla muestra lo que suman sus filas frente a la fila Total.
+- La duración ya no figura como «no se promedian porcentajes»: es una propiedad de cada video.
+- **Exportación completa:**
+  - se pueden elegir a la vez los archivos de una exportación (hasta 3);
+  - el periodo se deduce de las series;
+  - una comprobación cruzada indica coincidencias y discrepancias;
+  - no se guardan juntos archivos de periodos distintos ni dos del mismo tipo;
+  - los archivos ya importados no se duplican.
+- **`scripts/check-studio-export.mjs`:**
+  - el propietario comprueba su exportación original en local;
+  - imprime la estructura y las coincidencias, sin títulos y con los IDs enmascarados;
+  - termina con código 1 si hay diferencias.
+- **Pruebas:**
+  - fixtures sintéticos con la forma de la muestra en `tests/fixtures/studio-export.js` (IDs con espacio de escape, fila Total, ceros antes de publicar, encabezados en español documentados);
+  - 10 pruebas unitarias nuevas, incluida la del script;
+  - un recorrido de navegador con auditoría de accesibilidad en ambos temas.
+- Los respaldos aceptan y validan `layout` y `contents`.
 
 ## [0.7.0] — 2026-12-04 — Publicada en `main` (6f1ac32, PR #3)
 

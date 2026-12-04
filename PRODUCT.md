@@ -28,7 +28,7 @@ Estos principios se inspiran en ideas de ingeniería de plataformas de ontologí
 | --- | --- | --- | --- |
 | 1. Descubrimiento | Búsqueda por tema con filtros enviados a la API, paginación atómica, procedencia (plegada, a un clic) y cuota observada; tarjetas con acciones visibles para investigar, comparar en el canal y guardar el canal; barra de investigación activa que lleva a la decisión; investigación de temas (términos de muestra, ejemplos, evidencias a favor y en contra, oportunidad, propuesta) | Descubrir, Investigación | Implementado; probado con API simulada |
 | 2. Competencia | Canales de referencia por grupo con notas, subidas, comparación dentro del canal (mediana del mismo formato) | Canales | Implementado; probado con API simulada |
-| 3. Analítica del canal | CSV de Studio (tabla y series, mapeo manual) y OAuth con YouTube Analytics API; totales con método, comparación de periodos válida, gráfico | Analítica | Implementado; probado con fixtures y GIS simulado. **Sin contrastar con datos reales** |
+| 3. Analítica del canal | CSV de Studio (tabla, serie por contenido y serie del canal, exportación completa con comprobación cruzada, mapeo manual) y OAuth con YouTube Analytics API; totales con método, comparación de periodos válida, gráfico | Analítica | Implementado; probado con fixtures y GIS simulado. Estructura coherente con una muestra pública sin licencia (revisada en local). **Sin contrastar con una exportación original ni con un canal conectado** |
 | 4. Laboratorio de contenido | Títulos (manuales, plantillas por reglas, IA local opcional) con criterios explicados; compositor de miniaturas; revisión de guion; lista previa a la publicación | Laboratorio | Implementado y probado |
 | 5. Crecimiento | Perfil del canal y objetivos con progreso medible; asesor por reglas con evidencia, inferencia, incertidumbre, acción, métrica y fecha de revisión | Crecimiento, Resumen | Implementado (reglas v1) y probado |
 | 6. Decisiones | Pregunta, opciones, evidencia, incertidumbres, opción elegida, razón, responsable, seguimiento, resultado esperado y observado; conversión en proyecto con tareas | Decisiones | Implementado y probado |
@@ -116,9 +116,56 @@ La matriz de capacidades (con fuentes oficiales de vidIQ consultadas el 2026-12-
 - [Métricas derivadas](https://developers.google.com/youtube/terms/derived-metrics-policy): los cálculos propios se identifican como tales y no se presentan como datos de YouTube.
 
 ## Formato de exportación de Studio: evidencia
+Estado del formato que muestra la aplicación: **coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original**. Sólo el propietario puede cerrarlo, con `node scripts/check-studio-export.mjs "<carpeta exportada>"`. El script no envía nada, no imprime títulos y enmascara los IDs.
+
 | Nivel | Estado | Evidencia |
 | --- | --- | --- |
-| Comportamiento del importador | Comprobado con fixtures sintéticos (sólo en `tests/`) | Separadores, decimales, fechas, unidades, Total, ausentes, mapeo manual, series diarias, filas por video y día |
-| «Table data.csv» | Corroborado por fuente secundaria, **no contrastado con exportación real** | freeCodeCamp, A. R. Suleiman, 26-03-2025: columnas Content, Video title, Video publish time, Duration, Views, Watch time (hours), Subscribers, Average view duration, Impressions, Impressions click-through rate (%); primera fila Total; ZIP con Table data, Chart data y Totals. Sin archivo publicado ni licencia de datos: sólo se usan nombres de columnas. |
-| «Chart data.csv», «Totals.csv» | No contrastado | Importables como series; las filas por video y día se agregan por fecha sólo para recuentos |
+| Comportamiento del importador | Comprobado con fixtures sintéticos (sólo en `tests/`) | Separadores, decimales, fechas, unidades, Total, ausentes, mapeo manual, series diarias, filas por contenido y día, comprobación cruzada (`tests/fixtures/studio-export.js`) |
+| Estructura de los tres archivos | **Coherente con una muestra pública; origen no verificable** | Ver «Muestra pública revisada» abajo. Sus filas no se copian al repositorio porque no tiene licencia. |
+| Encabezados en español y formato de fecha | Documentado por terceros, **no contrastado** | Importador MIT `jaimebg/youtube-studio-mcp` (`src/studio/csvSchemas.ts`, «observed in a real export»), consultado el 2026-12-04. Encabezados: Contenido, Título del vídeo, Hora de publicación del vídeo, Duración, Visualizaciones, Tiempo de visualización (horas), Suscriptores, Impresiones, Porcentaje de clics de las impresiones (%), Fecha. Según esa documentación, el mes va en inglés («Apr 5, 2016») aunque los encabezados estén en español, y el periodo sólo figura en el nombre de la carpeta («Contenido AAAA-MM-DD_AAAA-MM-DD Canal»). Ya estaban entre los alias de VideoScope; no se copió código. |
+| «Table data.csv» (fuente secundaria) | Corroborado, **no contrastado** | freeCodeCamp, A. R. Suleiman, 26-03-2025: mismas columnas en inglés, la fila Total primero y un ZIP con Table data, Chart data y Totals. |
 | Datos de una cuenta | No disponibles | Canal sin publicaciones: la API devuelve informes vacíos, mostrados como tales |
+
+### Muestra pública revisada (2026-12-04)
+- **Fuente:** repositorio `deepthisreehanumandla/Content-Strategy-Recommender`, commit `aaacca8` del 2025-07-24, carpeta `Content Strategy Recommender/`.
+- **Sin archivo de licencia.** Por eso los archivos sólo se leyeron en local y no se incluyen en VideoScope.
+- **Contenido:** títulos públicos de un canal de terceros.
+- **Origen:** su README dice «YouTube Studio Analytics Export» y «cleaned YouTube data with no personal information».
+- **Qué no se puede comprobar:** si es una exportación original, ni si se modificó, porque no tiene metadatos.
+
+**Estructura observada**
+- UTF-8 sin BOM, saltos LF, coma como separador, decimales con punto y sin separador de miles.
+- **Table data:**
+  - 76 líneas: encabezado, fila `Total` y 74 videos;
+  - columnas `Content, Video title, Video publish time, Duration, Views, Watch time (hours), Subscribers, Impressions, Impressions click-through rate (%)`;
+  - fecha de publicación «Mar 18, 2025» y duración en segundos enteros;
+  - dos IDs que empiezan por «-» llevan un espacio delante. Según la documentación de terceros, es el escape contra fórmulas de las hojas de cálculo.
+- **Chart data:**
+  - columnas `Date, Content, Video title, Video publish time, Duration, Views`;
+  - 5 contenidos × 90 días (2025-02-27 a 2025-05-27), que son los 5 de más vistas en la tabla;
+  - 165 filas valen 0 antes de la publicación.
+- **Totals:** columnas `Date, Views`, con 90 días consecutivos.
+
+**Coherencia comprobada**
+- Coincide:
+  - la suma de Totals (265 246) con la fila Total de la tabla;
+  - la suma diaria de cada contenido de Chart data con su fila de la tabla.
+- No coincide (y no es un error):
+  - las filas de la tabla suman menos que Total (vistas 248 829, impresiones 299 475 frente a 301 043);
+  - los suscriptores netos de las filas (208) superan el Total (184);
+  - el CTR ponderado por impresiones da 10,14 % frente a 10,12 %.
+- 14 videos tienen menos impresiones que vistas (contenidos cortos).
+
+**Conclusión**
+- Es coherente con una exportación de Studio en modo avanzado (inglés, 90 días) y declarada como «limpia».
+- No permite declarar el formato validado contra una exportación original.
+
+**Cambios del importador derivados de esta revisión** (`docs/js/analytics.js`)
+- El tipo de archivo se deduce de las columnas: tabla, serie por contenido o serie del canal.
+- Una serie por contenido sólo suma sus contenidos, que en la muestra eran el 61,4 % de las vistas del canal. Por eso ya no se presenta como total del canal ni se compara con él.
+- Las fechas «MMM D, YYYY» se interpretan sin `Date.parse`. Las de publicación de las series diarias usan su propio formato.
+- La tabla muestra cuánto suman sus filas frente a la fila Total. El periodo sigue saliendo de la fila Total.
+- Se pueden importar a la vez los archivos de una exportación:
+  - el periodo se deduce de las series;
+  - se comprueba si las cifras coinciden entre archivos;
+  - una coincidencia no prueba que el archivo sea original.
