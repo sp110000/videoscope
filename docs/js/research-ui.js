@@ -4,7 +4,7 @@ import { researchSummary } from './research.js';
 const TYPE = 'research';
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
-let hooks = { searchTopic: () => {}, saveReference: async () => {}, createDecision: async () => {}, currentTitles: () => [] };
+let hooks = { searchTopic: () => {}, saveReference: async () => {}, createDecision: async () => {}, currentTitles: () => [], currentTopic: () => '', notify: () => {} };
 let initialized = false;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
@@ -31,6 +31,18 @@ export async function openResearch(id) {
   await render();
   if ($('research-active') && [...$('research-active').options].some(o => o.value === id)) { $('research-active').value = id; await render(); }
   location.hash = 'research';
+}
+
+/** Creates a research file and makes it the active one (Research form, Discover bar and result cards). */
+export async function createResearch(topic) {
+  const title = String(topic || '').trim().slice(0, 160);
+  if (!title) throw new Error('Escribe un tema para la investigación.');
+  const id = crypto.randomUUID();
+  await saveRecord({ id, type: TYPE, title, terms: [], examples: [], channels: [], evidence: [], opportunity: '', proposal: {}, status: 'abierta', createdAt: new Date().toISOString() });
+  await render();
+  $('research-active').value = id;
+  await render();
+  return id;
 }
 
 export async function addExample(videoId) {
@@ -62,12 +74,50 @@ function stanceSelect(value, onChange) {
   return s;
 }
 
+// Discover keeps the active research in view, so a search can become research and research a decision.
+function renderBar(records, r) {
+  const bar = $('discover-research');
+  if (!bar) return;
+  bar.replaceChildren();
+  bar.classList.toggle('is-active', Boolean(r));
+  const pick = el('select'); pick.id = 'discover-research-select';
+  pick.append(new Option('— Ninguna —', ''), ...records.map(x => new Option(x.title, x.id)));
+  pick.value = r ? r.id : '';
+  pick.addEventListener('change', async () => { $('research-active').value = pick.value; await render(); });
+  const label = el('label', 'Investigación activa', 'form-label'); label.append(pick);
+  const info = el('div', undefined, 'discover-research-info');
+  const actions = el('div', undefined, 'card-actions');
+  if (!r) {
+    info.append(el('p', 'Sin investigación activa. Crea una con el tema de tu búsqueda para guardar videos, canales y términos de estos resultados.', 'module-help'));
+    const create = el('button', 'Crear investigación con esta búsqueda', 'button secondary'); create.type = 'button'; create.id = 'discover-research-create';
+    create.addEventListener('click', async () => {
+      const topic = hooks.currentTopic();
+      if (!topic) { hooks.notify('Escribe primero un tema en «Consulta» (videos por tema) para crear la investigación.', true); return; }
+      try { await createResearch(topic); hooks.notify(`Investigación «${topic.slice(0, 160)}» creada y activa. Añade ejemplos desde las tarjetas.`); }
+      catch (e) { hooks.notify(e.message, true); }
+    });
+    actions.append(create);
+  } else {
+    const s = researchSummary(r);
+    info.append(el('p', `${s.examples} ejemplo(s) · ${s.channels} canal(es) · ${(r.terms || []).length} término(s) · ${s.favor + s.contra} evidencia(s)`, 'discover-research-counts'));
+    info.append(el('p', s.ready ? 'Hay base registrada para decidir (valoración editorial, no predicción).' : `Falta: ${s.gaps[0]}.`, 'module-help'));
+    const open = el('button', 'Abrir investigación', 'button secondary'); open.type = 'button';
+    open.addEventListener('click', () => openResearch(r.id));
+    const decide = el('button', 'Registrar decisión', 'button tertiary'); decide.type = 'button';
+    decide.title = 'Crea una decisión con la evidencia registrada hasta ahora';
+    decide.addEventListener('click', () => hooks.createDecision(r).catch(e => hooks.notify(e.message, true)));
+    actions.append(open, decide);
+  }
+  bar.append(label, info, actions);
+}
+
 async function render() {
   const records = await listRecords(TYPE);
   const select = $('research-active'), current = select.value;
   select.replaceChildren(new Option('— Ninguna —', ''), ...records.map(r => new Option(`${r.title} (${r.status || 'abierta'})`, r.id)));
   select.value = records.some(r => r.id === current) ? current : '';
   document.body.dataset.activeResearch = select.value ? 'yes' : '';
+  renderBar(records, records.find(x => x.id === select.value) || null);
   const root = $('research-detail');
   root.replaceChildren();
   const r = records.find(x => x.id === select.value);
@@ -157,13 +207,8 @@ export async function initResearch(config) {
   initialized = true;
   $('research-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const now = new Date().toISOString();
-    const id = crypto.randomUUID();
-    await saveRecord({ id, type: TYPE, title: $('research-topic').value.trim().slice(0, 160), terms: [], examples: [], channels: [], evidence: [], opportunity: '', proposal: {}, status: 'abierta', createdAt: now });
+    try { await createResearch($('research-topic').value); } catch (err) { status(err.message, true); return; }
     e.target.reset();
-    await render();
-    $('research-active').value = id;
-    await render();
     status('Investigación creada y activa. Usa el explorador para añadir ejemplos y canales.');
   });
   $('research-active').addEventListener('change', () => render());

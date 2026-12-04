@@ -36,6 +36,17 @@ export function describeApiFilters(apiFilters = {}) {
   return parts;
 }
 
+/** One line for the collapsed provenance summary of a results page; the full detail is describeResultMeta. */
+export function summarizeResultMeta(meta, { pageIndex = 0, pageSize = 0 } = {}) {
+  if (!meta) return '';
+  const scope = meta.scope === 'search'
+    ? (String(meta.source || '').includes('channels.list') ? 'búsqueda de canales' : 'videos por tema')
+    : ({ uploads: 'subidas de un canal', exact: 'canal exacto' }[meta.scope] || 'consulta');
+  const parts = [`Datos oficiales de YouTube · ${scope}`, `consultados ${formatDateTime(meta.fetchedAt)}`, `página ${pageIndex + 1}`];
+  if (pageSize) parts.push(`${pageSize} elemento(s)`);
+  return parts.join(' · ');
+}
+
 export function describeResultMeta(meta, { pageIndex = 0, pageSize = 0 } = {}) {
   if (!meta) return [];
   const lines = [];

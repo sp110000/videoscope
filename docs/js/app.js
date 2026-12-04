@@ -3,11 +3,11 @@ import { observeChannels, observeVideos } from './geo-observations.js';
 import { initReferenceChannels, addReferenceChannel } from './references.js';
 import { initOwnAnalytics } from './own-analytics.js';
 import { initOAuth } from './oauth-ui.js';
-import { initResearch, addExample, addChannel, addTerms, activeResearchId } from './research-ui.js';
+import { initResearch, addExample, addChannel, addTerms, activeResearchId, createResearch } from './research-ui.js';
 import { channelComparison, frequentTerms, OUTLIER_METHOD } from './research.js';
 import { initDecisions, createDecisionFromResearch } from './decisions.js';
 import { initTitleLab } from './title-lab.js';
-import { describeResultMeta, describeQuota, formatDate, formatDateTime, DISPLAY_TIME_ZONE } from './provenance.js';
+import { describeResultMeta, describeQuota, formatDate, formatDateTime, summarizeResultMeta, DISPLAY_TIME_ZONE } from './provenance.js';
 import { initWorkspace } from './workspace.js';
 import { initViews } from './views.js';
 import { initGrowth } from './growth-ui.js';
@@ -17,7 +17,7 @@ import { initCommand } from './command-ui.js';
 import { clearSessionKey, initApiKey } from './key-ui.js';
 
 const $ = id => document.getElementById(id);
-const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
+const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null, focusVideo: null, nextFocus: null };
 const number = value => value === undefined || value === null ? 'No disponible' : Number(value).toLocaleString('es-CO');
 const date = value => formatDate(value);
 
@@ -62,41 +62,117 @@ function metric(label, value, formatted = false) {
   return chip;
 }
 
+const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+
+function button(text, className, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = `button ${className}`; b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function safeThumbnail(item, alt) {
+  const imageUrl = item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url;
+  if (!imageUrl) return null;
+  try {
+    const url = new URL(imageUrl);
+    if (url.protocol !== 'https:' || !['ytimg.com', 'i.ytimg.com'].some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) return null;
+    const image = document.createElement('img');
+    image.src = url.href; image.alt = alt; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+    return image;
+  } catch { return null; } // Ignore malformed thumbnail URLs.
+}
+
+// Topic for a research created from Discover: the topic search, else the given fallback (a video or channel title).
+function currentTopic(fallback = '') {
+  if (state.request?.mode === 'video') return state.request.query;
+  if (!state.request && $('mode').value === 'video') return $('query').value.trim();
+  return String(fallback || '').trim();
+}
+
+/** Research action of a card: «Añadir…» with an active research, «Nueva investigación…» without one (CSS shows one). */
+function researchButtons(item, isChannel) {
+  const add = button(isChannel ? 'Añadir canal a investigación' : 'Añadir a investigación', 'secondary research-add', async () => {
+    try { await (isChannel ? addChannel(item.id) : addExample(item.id)); setStatus(isChannel ? 'Canal añadido a la investigación activa.' : 'Video añadido a la investigación activa.'); }
+    catch (error) { setStatus(error.message, true); }
+  });
+  const create = button(isChannel ? 'Nueva investigación con este canal' : 'Nueva investigación con este video', 'secondary research-new', async () => {
+    const topic = currentTopic(item.snippet?.title);
+    try {
+      await createResearch(topic);
+      await (isChannel ? addChannel(item.id) : addExample(item.id));
+      setStatus(`Investigación «${topic.slice(0, 160)}» creada y activa con este ${isChannel ? 'canal' : 'video'}. Sigue añadiendo desde los resultados.`);
+    } catch (error) { setStatus(error.message, true); }
+  });
+  create.title = 'Crea una investigación con el tema de esta búsqueda y añade este resultado';
+  return [add, create];
+}
+
+function provenanceDetails(item, cmp) {
+  const details = document.createElement('details');
+  details.className = 'card-provenance';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Procedencia';
+  const official = document.createElement('p');
+  official.textContent = `Valores oficiales de YouTube para este recurso${state.meta ? ` · consultados ${formatDateTime(state.meta.fetchedAt)}` : ''} · sin puntuaciones propias. Las cifras son acumuladas desde la publicación y no indican crecimiento reciente. Fechas en hora de Colombia (${DISPLAY_TIME_ZONE}).`;
+  details.append(summary, official);
+  if (cmp) {
+    const own = document.createElement('p');
+    own.textContent = `«Comparación en el canal» es un cálculo propio de VideoScope (formato ${cmp.bucket || '—'}, n=${cmp.n}): ${OUTLIER_METHOD.description}`;
+    details.append(own);
+  }
+  return details;
+}
+
+function comparisonChip(cmp) {
+  const label = { ok: `${cmp.ratio.toLocaleString('es-CO', { maximumFractionDigits: 1 })}× la mediana del canal`, 'too-recent': 'Muy reciente para comparar', insufficient: `Sin datos suficientes (n=${cmp.n})`, 'no-data': 'Sin datos para comparar' }[cmp.status];
+  const chip = metric(`Comparación en el canal · formato ${cmp.bucket || '—'}${cmp.status === 'ok' ? ` · n=${cmp.n}` : ''} · cálculo propio`, label, true);
+  chip.title = OUTLIER_METHOD.description;
+  chip.classList.add('derived-chip');
+  return chip;
+}
+
 function cardFor(item, kind) {
   const isChannel = kind === 'channel';
+  const title = item.snippet?.title || 'Sin título';
   const card = document.createElement('article');
-  card.className = `result-card${isChannel ? ' channel-card' : ''}`;
-  const imageUrl = item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url;
-  if (imageUrl) {
-    try {
-      const image = document.createElement('img');
-      const url = new URL(imageUrl);
-      if (url.protocol === 'https:' && ['ytimg.com', 'i.ytimg.com'].some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
-        image.src = url.href;
-        image.alt = isChannel ? `Imagen del canal ${item.snippet.title}` : `Miniatura del video ${item.snippet.title}`;
-        image.loading = 'lazy';
-        image.referrerPolicy = 'no-referrer';
-        card.append(image);
-      }
-    } catch { /* Ignore malformed thumbnail URLs. */ }
+  card.className = `result-card ${isChannel ? 'channel-card' : 'video-card'}`;
+  card.dataset.id = item.id;
+  if (!isChannel && item.id === state.focusVideo) card.classList.add('is-focus');
+  const cmp = isChannel ? null : state.comparison?.get(item.id);
+  const duration = isChannel ? '' : durationLabel(item.contentDetails?.duration);
+
+  if (isChannel) {
+    const image = safeThumbnail(item, `Imagen del canal ${title}`);
+    if (image) card.append(image);
+  } else {
+    // A fixed 16:9 frame keeps every card aligned, with or without a thumbnail from YouTube.
+    const thumb = document.createElement('div');
+    thumb.className = 'card-thumb';
+    const image = safeThumbnail(item, `Miniatura del video ${title}`);
+    if (image) thumb.append(image);
+    else thumb.append(Object.assign(document.createElement('span'), { className: 'thumb-placeholder', textContent: '▶' }));
+    if (duration !== 'No disponible') {
+      const badge = document.createElement('span');
+      badge.className = 'duration-badge'; badge.textContent = duration; badge.setAttribute('aria-hidden', 'true');
+      thumb.append(badge);
+    }
+    card.append(thumb);
   }
+
   const content = document.createElement('div');
   content.className = 'result-content';
   const heading = document.createElement('h3');
   const link = document.createElement('a');
-  const destination = isChannel
-    ? `https://www.youtube.com/channel/${encodeURIComponent(item.id)}`
-    : `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`;
-  externalLink(link, destination, item.snippet?.title || 'Sin título');
+  externalLink(link, isChannel ? `https://www.youtube.com/channel/${encodeURIComponent(item.id)}` : `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`, title);
   heading.append(link);
-  content.append(heading);
+  const meta = document.createElement('p');
+  meta.className = 'card-meta';
+  meta.textContent = isChannel
+    ? 'Canal de YouTube'
+    : [item.snippet?.channelTitle || 'Canal no disponible', `publicado ${date(item.snippet?.publishedAt)}`, `duración ${duration}`].join(' · ');
+  content.append(heading, meta);
 
-  if (!isChannel) {
-    const author = document.createElement('span');
-    author.className = 'result-channel';
-    author.textContent = item.snippet?.channelTitle || 'Canal no disponible';
-    content.append(author);
-  }
   const metrics = document.createElement('div');
   metrics.className = 'metric-row';
   if (isChannel) {
@@ -107,54 +183,36 @@ function cardFor(item, kind) {
     metrics.append(metric('Vistas', item.statistics?.viewCount));
     metrics.append(metric('Me gusta', item.statistics?.likeCount));
     metrics.append(metric('Comentarios', item.statistics?.commentCount));
-    metrics.append(metric('Duración', durationLabel(item.contentDetails?.duration), true));
-    metrics.append(metric(`Publicado (${DISPLAY_TIME_ZONE})`, date(item.snippet?.publishedAt), true));
-    const cmp = state.comparison?.get(item.id);
-    if (cmp) {
-      const label = { ok: `${cmp.ratio.toLocaleString('es-CO', { maximumFractionDigits: 1 })}× la mediana del canal`, 'too-recent': 'Muy reciente para comparar', insufficient: `Sin datos suficientes (n=${cmp.n})`, 'no-data': 'Sin datos para comparar' }[cmp.status];
-      const chip = metric(`Comparación en el canal · formato ${cmp.bucket || '—'}${cmp.status === 'ok' ? ` · n=${cmp.n}` : ''} · cálculo propio`, label, true);
-      chip.title = OUTLIER_METHOD.description;
-      chip.classList.add('derived-chip');
-      metrics.append(chip);
-    }
+    if (cmp) metrics.append(comparisonChip(cmp));
   }
   content.append(metrics);
-  const researchActions = document.createElement('div');
-  researchActions.className = 'card-actions research-actions';
-  const toResearch = document.createElement('button');
-  toResearch.type = 'button'; toResearch.className = 'button tertiary';
-  toResearch.textContent = isChannel ? 'Añadir canal a investigación' : 'Añadir a investigación';
-  toResearch.addEventListener('click', async () => {
-    try { await (isChannel ? addChannel(item.id) : addExample(item.id)); setStatus('Añadido a la investigación activa.'); }
-    catch (error) { setStatus(error.message, true); }
-  });
-  researchActions.append(toResearch);
-  content.append(researchActions);
-  if (isChannel) {
-    const actions = document.createElement('div');
-    actions.className = 'card-actions';
-    const uploads = document.createElement('button');
-    uploads.type = 'button'; uploads.className = 'button tertiary'; uploads.textContent = 'Ver subidas recientes';
-    uploads.addEventListener('click', () => { $('mode').value = 'uploads'; $('query').value = item.id; $('search').click(); });
-    const save = document.createElement('button');
-    save.type = 'button'; save.className = 'button secondary'; save.textContent = 'Guardar como referencia';
-    save.addEventListener('click', async () => {
-      try { await addReferenceChannel({ channelId: item.id, title: item.snippet?.title || '' }); setStatus(`Canal guardado en referencias: ${item.snippet?.title || item.id}.`); }
-      catch (error) { setStatus(error.message, true); }
-    });
-    actions.append(uploads, save);
-    content.append(actions);
-  }
+
   if (item.snippet?.description) {
     const description = document.createElement('p');
     description.className = 'result-description';
     description.textContent = item.snippet.description.slice(0, 350);
     content.append(description);
   }
-  const provenance = document.createElement('p');
-  provenance.className = 'source-note';
-  provenance.textContent = `Valores oficiales de YouTube para este recurso${state.meta ? ` · consultados ${formatDateTime(state.meta.fetchedAt)}` : ''} · sin puntuaciones propias`;
-  content.append(provenance);
+
+  // Investigate, compare and save are always visible: they are the next step after reading a result.
+  const actions = document.createElement('div');
+  actions.className = 'card-actions result-actions';
+  actions.append(...researchButtons(item, isChannel));
+  const channelId = isChannel ? item.id : item.snippet?.channelId;
+  if (CHANNEL_ID.test(channelId || '')) {
+    if (isChannel) actions.append(button('Ver subidas recientes', 'tertiary', () => openUploads(item.id)));
+    else if (state.request?.mode !== 'uploads') {
+      const compare = button('Comparar en su canal', 'tertiary', () => openUploads(channelId, item.id));
+      compare.title = 'Abre las subidas recientes del canal con la comparación frente a su mediana (cálculo propio)';
+      actions.append(compare);
+    }
+    const channelTitle = isChannel ? title : item.snippet?.channelTitle || '';
+    actions.append(button(isChannel ? 'Guardar como referencia' : 'Guardar canal como referencia', 'tertiary', async () => {
+      try { await addReferenceChannel({ channelId }); setStatus(`Canal guardado en referencias: ${channelTitle || channelId}.`); }
+      catch (error) { setStatus(error.message, true); }
+    }));
+  }
+  content.append(actions, provenanceDetails(item, cmp));
   card.append(content);
   return card;
 }
@@ -220,11 +278,17 @@ function renderResults() {
   metaRoot.hidden = !state.meta;
   metaRoot.replaceChildren();
   if (state.meta) {
+    // Provenance stays one click away: a one-line summary, with source, scope, quota and limits inside.
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = summarizeResultMeta(state.meta, { pageIndex: state.pageIndex, pageSize: state.items.length });
+    details.append(summary);
     for (const line of describeResultMeta(state.meta, { pageIndex: state.pageIndex, pageSize: state.items.length })) {
       const p = document.createElement('p');
       p.textContent = line;
-      metaRoot.append(p);
+      details.append(p);
     }
+    metaRoot.append(details);
   }
 }
 
@@ -277,13 +341,28 @@ for (const id of ['filter', 'min-views', 'sort']) {
   $(id).addEventListener('change', renderResults);
 }
 
+// YouTube-side filters only apply to topic searches; they start folded and show how many are set.
+const FILTER_DEFAULTS = { 'date-from': '', 'date-to': '', duration: 'any', 'api-order': 'relevance', region: '', language: '' };
 function syncApiFilters() {
   const disabled = $('mode').value !== 'video';
   $('api-filters').disabled = disabled;
   $('api-filters').classList.toggle('is-disabled', disabled);
+  $('api-filters-box').hidden = disabled;
+  const active = Object.entries(FILTER_DEFAULTS).filter(([id, value]) => $(id).value.trim() !== value).length;
+  $('api-filters-count').textContent = active ? `${active} activo(s)` : 'ninguno activo';
 }
 $('mode').addEventListener('change', syncApiFilters);
+for (const id of Object.keys(FILTER_DEFAULTS)) $(id).addEventListener('change', syncApiFilters);
 syncApiFilters();
+
+/** Opens a channel's recent uploads in Discover; with a video ID, that video is highlighted if it is on the page. */
+function openUploads(channelId, videoId = null) {
+  $('mode').value = 'uploads'; syncApiFilters();
+  $('query').value = channelId;
+  state.nextFocus = videoId;
+  location.hash = '#discover';
+  $('search').click();
+}
 
 async function runSearch(pageToken, targetIndex) {
   state.controller?.abort();
@@ -310,7 +389,15 @@ async function runSearch(pageToken, targetIndex) {
     state.nextPageToken = result.nextPageToken || null;
     renderResults();
     if (result.meta?.notFound) setStatus('YouTube no devolvió ningún canal para esa referencia exacta. Comprueba el @handle o el ID.', true);
-    else setStatus(`${result.items.length} resultados en esta página · ${result.meta.quota.search} llamada(s) a search.list y ${result.meta.quota.general} unidad(es) del cupo general observadas.`);
+    else {
+      let focus = '';
+      if (state.focusVideo && state.kind === 'video') {
+        const card = [...$('results').querySelectorAll('.result-card')].find(c => c.dataset.id === state.focusVideo);
+        focus = card ? ' El video que querías comparar está resaltado.' : ' El video que querías comparar no está en esta página de subidas recientes; la comparación usa los videos de esta página.';
+        card?.scrollIntoView({ block: 'center' });
+      }
+      setStatus(`${result.items.length} resultados en esta página · ${result.meta.quota.search} llamada(s) a search.list y ${result.meta.quota.general} unidad(es) del cupo general observadas.${focus}`);
+    }
   } catch (error) {
     if (!controller.signal.aborted) setStatus(error.message || 'No se pudo completar la consulta.', true);
   } finally {
@@ -345,6 +432,8 @@ $('search').addEventListener('click', async () => {
   state.meta = null;
   state.nextPageToken = null;
   state.kind = '';
+  state.focusVideo = state.nextFocus;
+  state.nextFocus = null;
   $('filter').value = '';
   $('min-views').value = '';
   $('sort').value = 'api';
@@ -374,6 +463,7 @@ $('clear').addEventListener('click', () => {
   $('result-meta').hidden = true;
   $('result-terms').hidden = true;
   state.comparison = null;
+  state.focusVideo = null;
   $('query').value = '';
   const keyCleared = clearSessionKey();
   $('filter').value = '';
@@ -402,11 +492,12 @@ const loadGeo = () => {
 window.addEventListener('videoscope:view-changed', e => { if (e.detail.view === 'globe' || e.detail.view === 'map') loadGeo(); });
 initViews();
 initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked,
-  openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#discover'; } })
+  openUploads: channelId => openUploads(channelId) })
   .catch(error => console.error('Reference channels initialization failed:', error));
 initOwnAnalytics().then(() => initOAuth()).catch(error => console.error('Own analytics initialization failed:', error));
 const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; location.hash = '#discover'; $('search').click(); };
-initResearch({ searchTopic, saveReference: channelId => addReferenceChannel({ channelId }), createDecision: createDecisionFromResearch })
+initResearch({ searchTopic, saveReference: channelId => addReferenceChannel({ channelId }), createDecision: createDecisionFromResearch,
+  currentTopic: () => currentTopic(), notify: setStatus })
   .catch(error => console.error('Research initialization failed:', error));
 initDecisions().catch(error => console.error('Decisions initialization failed:', error));
 initTitleLab().catch(error => console.error('Title lab initialization failed:', error));

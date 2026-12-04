@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelReference, fetchChannels, isExactChannelReference, searchApiFilters, searchYouTube, YouTubeApiError } from '../docs/js/youtube.js';
-import { describeResultMeta, describeQuota, formatDate } from '../docs/js/provenance.js';
+import { describeResultMeta, describeQuota, formatDate, summarizeResultMeta } from '../docs/js/provenance.js';
 import { zonedDateToUtc } from '../docs/js/youtube.js';
 import { createBackup, validateBackup } from '../docs/js/backup.js';
 
@@ -87,6 +87,18 @@ test('la procedencia no presenta totalResults como demanda ni acumulados como cr
   assert.match(lines, /No es una muestra completa/);
   assert.match(lines, /orden por fecha/);
   assert.doesNotMatch(lines, /viral|CTR|ingresos|volumen de búsqueda/i);
+});
+
+test('resumen plegado de procedencia: alcance correcto en una línea y sin cifras que parezcan demanda', () => {
+  const base = { fetchedAt: '2026-12-04T15:00:00Z', quota: { search: 1, general: 1 }, totalResults: 5000, apiFilters: {} };
+  assert.equal(summarizeResultMeta(null), '');
+  const videos = summarizeResultMeta({ ...base, source: 'search.list + videos.list', scope: 'search' }, { pageIndex: 1, pageSize: 25 });
+  assert.match(videos, /^Datos oficiales de YouTube · videos por tema · consultados .+ · página 2 · 25 elemento\(s\)$/);
+  assert.match(summarizeResultMeta({ ...base, source: 'search.list + channels.list', scope: 'search' }), /búsqueda de canales/);
+  assert.match(summarizeResultMeta({ ...base, source: 'playlistItems.list + videos.list', scope: 'uploads' }), /subidas de un canal/);
+  assert.match(summarizeResultMeta({ ...base, source: 'channels.list', scope: 'exact' }), /canal exacto/);
+  // The summary never shows totalResults or quota: those need the context given in the full detail.
+  assert.doesNotMatch(videos, /5000|5\.000|cuota|search\.list/);
 });
 
 test('respaldo conserva canales de referencia y rechaza IDs inválidos', async () => {
