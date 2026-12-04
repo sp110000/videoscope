@@ -578,6 +578,7 @@ export async function initWorkspace() {
   initAi();
   initNotes();
   initBackup();
+  window.addEventListener('videoscope:workspace-changed', () => reloadWorkspace().catch(console.error));
   try {
     await Promise.all([reloadWorkspace(), reloadNotes(), reloadSources()]);
     $('workspace-status').textContent = 'Almacenamiento local listo. Los datos se quedan en este navegador.';

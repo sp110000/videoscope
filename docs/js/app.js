@@ -2,6 +2,10 @@ import { channelReference, isExactChannelReference, searchYouTube } from './yout
 import { initReferenceChannels, addReferenceChannel } from './references.js';
 import { initOwnAnalytics } from './own-analytics.js';
 import { initOAuth } from './oauth-ui.js';
+import { initResearch, addExample, addChannel, addTerms, activeResearchId } from './research-ui.js';
+import { channelComparison, frequentTerms, OUTLIER_METHOD } from './research.js';
+import { initDecisions, createDecisionFromResearch } from './decisions.js';
+import { initTitleLab } from './title-lab.js';
 import { describeResultMeta, describeQuota, formatDate, formatDateTime, DISPLAY_TIME_ZONE } from './provenance.js';
 import { initWorkspace } from './workspace.js';
 
@@ -98,8 +102,27 @@ function cardFor(item, kind) {
     metrics.append(metric('Comentarios', item.statistics?.commentCount));
     metrics.append(metric('Duración', durationLabel(item.contentDetails?.duration), true));
     metrics.append(metric(`Publicado (${DISPLAY_TIME_ZONE})`, date(item.snippet?.publishedAt), true));
+    const cmp = state.comparison?.get(item.id);
+    if (cmp) {
+      const label = { ok: `${cmp.ratio.toLocaleString('es-CO', { maximumFractionDigits: 1 })}× la mediana del canal`, 'too-recent': 'Muy reciente para comparar', insufficient: `Sin datos suficientes (n=${cmp.n})`, 'no-data': 'Sin datos para comparar' }[cmp.status];
+      const chip = metric(`Comparación en el canal · formato ${cmp.bucket || '—'}${cmp.status === 'ok' ? ` · n=${cmp.n}` : ''} · cálculo propio`, label, true);
+      chip.title = OUTLIER_METHOD.description;
+      chip.classList.add('derived-chip');
+      metrics.append(chip);
+    }
   }
   content.append(metrics);
+  const researchActions = document.createElement('div');
+  researchActions.className = 'card-actions research-actions';
+  const toResearch = document.createElement('button');
+  toResearch.type = 'button'; toResearch.className = 'button tertiary';
+  toResearch.textContent = isChannel ? 'Añadir canal a investigación' : 'Añadir a investigación';
+  toResearch.addEventListener('click', async () => {
+    try { await (isChannel ? addChannel(item.id) : addExample(item.id)); setStatus('Añadido a la investigación activa.'); }
+    catch (error) { setStatus(error.message, true); }
+  });
+  researchActions.append(toResearch);
+  content.append(researchActions);
   if (isChannel) {
     const actions = document.createElement('div');
     actions.className = 'card-actions';
@@ -185,6 +208,7 @@ function renderResults() {
   $('previous-page').disabled = state.pageIndex === 0;
   $('next-page').disabled = !state.nextPageToken;
   $('page-label').textContent = `Página ${state.pageIndex + 1}`;
+  renderTerms();
   const metaRoot = $('result-meta');
   metaRoot.hidden = !state.meta;
   metaRoot.replaceChildren();
@@ -194,6 +218,30 @@ function renderResults() {
       p.textContent = line;
       metaRoot.append(p);
     }
+  }
+}
+
+function renderTerms() {
+  const root = $('result-terms');
+  root.replaceChildren();
+  root.hidden = !(state.kind === 'video' && state.items.length);
+  if (root.hidden) return;
+  const result = frequentTerms(state.items.map(i => i.snippet?.title || ''), { exclude: state.request?.mode === 'video' ? state.request.query : '' });
+  const head = document.createElement('p');
+  head.textContent = result.terms.length
+    ? `Términos repetidos en los títulos de esta página (${result.sample} títulos). Cálculo propio sobre la muestra: no mide búsquedas.`
+    : `Ningún término se repite en al menos 2 de los ${result.sample} títulos de esta página.`;
+  root.append(head);
+  for (const t of result.terms) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'button tertiary term-chip';
+    b.textContent = `${t.term} · ${t.docs}/${result.sample}`;
+    b.title = activeResearchId() ? 'Añadir a la investigación activa' : 'Crea o elige una investigación para guardar términos';
+    b.addEventListener('click', async () => {
+      try { await addTerms([t.term], 'muestra'); setStatus(`Término «${t.term}» añadido a la investigación.`); }
+      catch (error) { setStatus(error.message, true); }
+    });
+    root.append(b);
   }
 }
 
@@ -250,6 +298,7 @@ async function runSearch(pageToken, targetIndex) {
     state.kind = result.kind;
     state.items = result.items;
     state.meta = result.meta;
+    state.comparison = result.meta?.scope === 'uploads' ? channelComparison(result.items) : null;
     state.nextPageToken = result.nextPageToken || null;
     renderResults();
     if (result.meta?.notFound) setStatus('YouTube no devolvió ningún canal para esa referencia exacta. Comprueba el @handle o el ID.', true);
@@ -315,6 +364,8 @@ $('clear').addEventListener('click', () => {
   state.pageTokens = [null];
   state.pageIndex = 0;
   $('result-meta').hidden = true;
+  $('result-terms').hidden = true;
+  state.comparison = null;
   $('query').value = '';
   $('key').value = '';
   $('filter').value = '';
@@ -333,6 +384,11 @@ initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $
   openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#dashboard'; } })
   .catch(error => console.error('Reference channels initialization failed:', error));
 initOwnAnalytics().then(() => initOAuth()).catch(error => console.error('Own analytics initialization failed:', error));
+const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; location.hash = '#dashboard'; $('search').click(); };
+initResearch({ searchTopic, saveReference: channelId => addReferenceChannel({ channelId }), createDecision: createDecisionFromResearch })
+  .catch(error => console.error('Research initialization failed:', error));
+initDecisions().catch(error => console.error('Decisions initialization failed:', error));
+initTitleLab().catch(error => console.error('Title lab initialization failed:', error));
 initWorkspace().catch(error => console.error('Workspace initialization failed:', error));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

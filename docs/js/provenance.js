@@ -49,6 +49,7 @@ export function describeResultMeta(meta, { pageIndex = 0, pageSize = 0 } = {}) {
     const filters = describeApiFilters(meta.apiFilters);
     lines.push(filters.length ? `Filtros aplicados por YouTube a todo el conjunto: ${filters.join(', ')}.` : 'Sin filtros del lado de YouTube.');
   } else if (meta.scope === 'uploads') {
+    lines.push('La «comparación en el canal» de cada tarjeta es un cálculo propio: vistas acumuladas frente a la mediana de videos del mismo canal, mismo formato y ≥14 días, dentro de esta página; con menos de 8 pares no se calcula.');
     if (meta.channel) lines.push(`Alcance: subidas públicas de «${meta.channel.title || meta.channel.id}», página ${pageIndex + 1}, de la más reciente a la más antigua.`);
   } else if (meta.scope === 'exact') {
     lines.push('Alcance: resolución exacta de un canal por @handle, ID o URL (sin búsqueda aproximada).');

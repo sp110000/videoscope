@@ -7,7 +7,7 @@ test('dominio sirve el shell de este commit y conserva IndexedDB tras actualizar
   const expectedCache = /const CACHE = '([^']+)'/.exec(sw)[1];
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker?.controller);
-  for (const path of ['js/analytics.js', 'js/own-analytics.js', 'js/references.js', 'js/provenance.js']) {
+  for (const path of ['js/analytics.js', 'js/own-analytics.js', 'js/references.js', 'js/provenance.js', 'js/youtube-analytics.js', 'js/oauth-ui.js', 'js/research-ui.js', 'js/decisions.js', 'js/title-lab.js', 'js/charts.js']) {
     const response = await page.request.get(path);
     expect(response.ok(), path).toBeTruthy();
   }

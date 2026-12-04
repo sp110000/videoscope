@@ -6,7 +6,7 @@ export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import']);
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import', 'research', 'decision', 'title-lab']);
 const FIELDS = {
   project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
@@ -14,6 +14,9 @@ const FIELDS = {
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
+  research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'createdAt', 'updatedAt'],
+  decision: ['id', 'type', 'title', 'status', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'createdAt', 'updatedAt'],
+  'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'createdAt', 'updatedAt'],
   'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
@@ -65,6 +68,27 @@ async function toBackupRecord(record) {
     result.blobBase64 = encodeBase64(new Uint8Array(await record.blob.arrayBuffer()));
   }
   return result;
+}
+
+// Shape checks for structured records: every nested value must be a short string, boolean, null or a listed object.
+const str = max => v => v === undefined || v === null || (typeof v === 'string' && v.length <= max);
+const list = (max, item) => v => v === undefined || (Array.isArray(v) && v.length <= max && v.every(x => isObject(x) && Object.entries(item).every(([k, check]) => check(x[k])) && Object.keys(x).every(k => k in item)));
+const obj = shape => v => v === undefined || v === null || (isObject(v) && Object.keys(v).every(k => k in shape) && Object.entries(shape).every(([k, check]) => check(v[k])));
+const bool = v => v === undefined || v === null || typeof v === 'boolean';
+const VIDEO = v => v === undefined || v === '' || (typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v));
+const DATE = v => v === undefined || v === '' || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
+const STRUCTURED = {
+  research: { terms: list(200, { text: str(80), origin: str(20) }), examples: list(500, { videoId: VIDEO, stance: str(10), note: str(300) }),
+    channels: list(200, { channelId: v => typeof v === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(v), note: str(300) }),
+    evidence: list(500, { id: str(64), text: str(500), stance: str(10), ref: str(300) }), opportunity: str(3000), proposal: obj({ title: str(150), angle: str(2000), format: str(30) }), status: str(20) },
+  decision: { status: str(20), finding: str(2000), hypothesis: str(2000), expected: str(1000), researchId: str(64), evidenceRefs: list(100, { kind: str(20), label: str(300), ref: str(300) }),
+    workItemId: str(64), publishedVideoId: VIDEO, publishedAt: DATE, reviewDate: DATE, outcome: obj({ verdict: str(20), text: str(2000), reviewedAt: str(64) }) },
+  'title-lab': { promise: str(1000), keyTerm: str(80), promiseConfirmed: bool, variants: list(100, { id: str(64), text: str(150), origin: str(10), note: str(300), result: str(300), chosen: bool }),
+    hypotheses: list(100, { id: str(64), text: str(500), outcome: str(300) }),
+    thumbnails: list(6, { id: str(64), name: str(60), result: str(300), dataUrl: v => typeof v === 'string' && v.length <= 1600000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) }) }
+};
+function validateStructured(record, shape) {
+  for (const [key, check] of Object.entries(shape)) if (!check(record[key])) throw new Error(`Un registro «${record.type}» tiene el campo «${key}» con un formato no válido; se canceló la restauración.`);
 }
 
 const ANALYTICS_KEYS = new Set(['duration', 'views', 'engagedViews', 'watchHours', 'subscribers', 'subscribersGained', 'subscribersLost', 'impressions', 'ctr', 'avgViewDuration', 'avgPercentViewed', 'likes', 'comments', 'shares', 'uniqueViewers']);
@@ -154,6 +178,7 @@ export function validateBackup(bundle) {
       }
     }
     if (record.type === 'analytics-import') validateAnalyticsImport(record);
+    if (STRUCTURED[record.type]) validateStructured(record, STRUCTURED[record.type]);
     if (record.type === 'reference-channel') {
       if (!/^UC[A-Za-z0-9_-]{22}$/.test(record.channelId || '')) throw new Error('Un canal de referencia tiene un ID no válido.');
       assertText(record.group, 'El grupo', 80);
