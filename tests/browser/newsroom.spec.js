@@ -3,18 +3,6 @@ import { test, expect } from '@playwright/test';
 test('radar guarda fuente y ficha editorial local y exporta escaleta', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Radar de noticias' })).toBeVisible();
-  await page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('videoscope-local', 1);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('records', 'readwrite');
-      tx.objectStore('records').clear();
-      tx.oncomplete = () => { db.close(); resolve(); };
-      tx.onerror = () => reject(tx.error);
-    };
-    request.onerror = () => reject(request.error);
-  }));
-  await page.reload();
   await page.getByLabel('Nombre de la fuente').fill('Fuente de prueba');
   await page.getByLabel('URL RSS / Atom').fill('https://news.example/feed.xml');
   await page.getByRole('button', { name: 'Guardar en directorio' }).click();
