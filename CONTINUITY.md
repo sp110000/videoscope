@@ -323,8 +323,8 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Publicada con el PR 
 2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
 3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).
 
-## Fase 8 (2026-12-04): todo cambio pasa por acciones auditadas (0.8.0, sin publicar)
-Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security-hardening`; sin PR ni despliegue, porque el propietario no lo ha pedido para esta versión.
+## Fase 8 (2026-12-04): todo cambio pasa por acciones auditadas (0.8.0, publicada)
+Punto de partida: `main` = bb41091 (0.7.1, en producción). Publicada con el PR #5 (210be4e); ver «Despliegue».
 
 ### Qué se hizo
 - **Tarea 1 del roadmap (9b9fdf9):**
@@ -371,11 +371,14 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 - Se comprobó que la prueba de la bitácora falla con el redibujado anterior: el campo de la evidencia queda vacío.
 - Comprobación de secretos limpia.
 
+### Despliegue (2026-12-04)
+- **Fusión:** el propietario lo pidió expresamente («Publica»). [PR #5](https://github.com/sp110000/videoscope/pull/5) se fusionó con un commit de fusión (210be4e), fijado al commit probado (6b8f183), tras pasar el CI del PR (tests, web, browser y security).
+- **GitHub Pages:** el despliegue por `push` salió bien a la primera (`build` y `external-rss-smoke` en verde); esta vez no se repitió la incidencia del artefacto.
+- **Verificación en el dominio:** `production-update.spec.js` y `production-rss.spec.js` en verde. El dominio sirve `videoscope-shell-v19`, la versión 0.8.0 en la ayuda y el formulario del respaldo cifrado.
+
 ### Bloqueos reales (requieren al propietario)
 - Los de la fase 7: exportación original de Studio y clave real en el dominio.
-- Publicar la 0.8.0 requiere que el propietario lo pida (PR, fusión y despliegue).
 
 ### Siguiente acción exacta
-1. Propietario: si quiere publicar la 0.8.0, pedir el PR, la fusión y el despliegue.
-2. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
-3. Siguiente trabajo técnico sin bloqueo: tarea 7 del roadmap (audiencia por país en el globo sólo con un informe autorizado). Las tareas 4 y 9 esperan datos reales; la 6 sólo si hace falta detalle subnacional.
+1. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
+2. Siguiente trabajo técnico sin bloqueo: tarea 7 del roadmap (audiencia por país en el globo sólo con un informe autorizado). Las tareas 4 y 9 esperan datos reales; la 6 sólo si hace falta detalle subnacional.
