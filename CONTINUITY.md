@@ -94,7 +94,7 @@ Siguiente acción exacta: con el cliente OAuth creado, conectar el canal de Tele
 Detalle en [ROADMAP.md](ROADMAP.md).
 
 ### Decisiones técnicas
-- **Acciones:** son el único camino de escritura de los objetos nuevos (perfil, objetivo, recomendación, tarea desde una recomendación, decisión a proyecto, observación y borrado). Los módulos antiguos siguen escribiendo directamente.
+- **Acciones:** son el único camino de escritura. Desde la 0.8.0 ningún módulo distinto de `action-runner.js` escribe en IndexedDB, y una prueba lo comprueba en todos los archivos de `docs/js/`.
 - **Decisión a proyecto:** el campo se llama `projectRef` para no disparar la comprobación de referencias a proyectos del respaldo.
 - **Analista:** los resultados de herramientas se envían al modelo marcados como datos no confiables. Las citas que no corresponden a una llamada real se descartan y se avisa de ello. Los informes de Analytics API se excluyen cuando el proveedor es un modelo.
 - **Vierordt:**
@@ -323,7 +323,7 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Publicada con el PR 
 2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
 3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).
 
-## Fase 8 (2026-12-04): estudio, redacción, bitácora y referencias con acciones auditadas (0.8.0, sin publicar)
+## Fase 8 (2026-12-04): todo cambio pasa por acciones auditadas (0.8.0, sin publicar)
 Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security-hardening`; sin PR ni despliegue, porque el propietario no lo ha pedido para esta versión.
 
 ### Qué se hizo
@@ -341,6 +341,9 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 
   Detalle en CHANGELOG 0.8.0.
 - **Redibujado selectivo:** el aviso `objects-changed` lleva `types`. Investigación, laboratorio y decisiones sólo se redibujan si les concierne.
+- **Tarea 10 del roadmap (c8d9566, 0ff1632, 3ce1270, 4023f06):** investigación, decisiones, laboratorio e importaciones de analítica, con 28 acciones nuevas. Ya no queda ningún módulo que escriba directamente.
+  - Correcciones: formulario de evidencia duplicado (redibujados simultáneos), texto perdido al pasar al campo siguiente en decisiones y laboratorio, falso éxito al añadir algo repetido a una investigación, fecha de revisión en UTC.
+  - Actor `sistema` para la conservación de 30 días de los informes de la API.
 
 ### Decisiones técnicas
 - **Confirmación de borrados:** diálogo nativo del navegador (`window.confirm`), como ya hacía la restauración. Es accesible sin trabajo adicional y bloquea la página hasta responder. La respuesta es lo que se pasa como `confirmed: true`; nada la presupone.
@@ -349,11 +352,17 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 - **Validación:** los mismos límites que `backup.js`. Se eligió así para que nada guardado pueda romper una restauración, y una prueba lo comprueba. Consecuencia visible: un feed con `?…` o `#…` ya no se acepta en el directorio (el respaldo y el OPML ya lo rechazaban).
 - **Notas de la bitácora:** usan `observation.create`, la misma acción que propone el analista. El tipo de registro y los límites son los mismos; el registro distingue al actor (`usuario` o `asistente-ia`).
 - **Redibujado:** el problema apareció en la prueba de aceptación. Guardar un canal de referencia ahora emite `objects-changed`, la investigación se redibujaba y borraba el texto de la evidencia. Se filtró por tipo en los módulos que redibujan formularios. Crecimiento, el globo, el grafo y el centro de mando siguen redibujándose con cualquier acción porque muestran el registro de acciones o todos los objetos.
+- **Origen del aviso:** filtrar por tipo no bastaba en decisiones y laboratorio, porque su propio guardado concierne a su tipo. `perform()` acepta `origin` y cada módulo ignora sus avisos; decide él si redibuja. Los campos que se guardan al salir de ellos no redibujan.
+- **Redibujados encadenados:** cada módulo con formularios encadena sus redibujados (`renderQueue`). Un redibujado asíncrono interrumpido en un `await` por otro duplicaba el formulario.
+- **Actor `sistema`:** la caducidad de 30 días se ejecuta sola al abrir la aplicación. Anotarla como `usuario` sería falso y como `asistente-ia` exigiría una aprobación que nadie da. `sistema` sólo puede ejecutar `analytics-import.expire` (`actors` en la definición de la acción). Consecuencia: un respaldo de la 0.8.0 con esas entradas no se restaura en la 0.7.1.
+- **Borrar los informes de la API al desconectar** no es sensible: lo exige la política de la API y no hay nada que la persona pueda decidir. Sí queda anotado.
+- **Decisión desde una investigación:** se conservó el comportamiento anterior (nace `decidida`, sin razón). Cambiarlo es una decisión de producto; está propuesto como tarea 11.
 - **Versión 0.8.0 y caché v19:** cambia el comportamiento (confirmaciones y validaciones nuevas), no sólo corrige. Los archivos en caché son los mismos.
 
 ### Pruebas
-- `npm run test:web`: 161/161 (12 nuevas en `tests/workspace-actions.test.js`; `web.test.js` ahora comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones).
-- Playwright local: 49/49 dos veces seguidas. Nuevo `workspace-actions.spec.js` con 4 pruebas.
+- `npm run test:web`: 165/165 al cerrar la tarea 10 (161 al cerrar la tarea 1). `tests/workspace-actions.test.js` tiene 16 pruebas; `web.test.js` comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones.
+- Playwright local: 52/52 al cerrar la tarea 10 (49/49 al cerrar la tarea 1). `workspace-actions.spec.js` tiene 7 pruebas.
+- Las pruebas de navegador de investigación y decisiones fallan sin las correcciones de redibujado (3 de 3 y de forma determinista, respectivamente).
 - La prueba de aceptación y la nueva, repetidas 5 veces con 3 trabajadores: 25/25.
 - Se comprobó que la prueba de la bitácora falla con el redibujado anterior: el campo de la evidencia queda vacío.
 - Comprobación de secretos limpia.
@@ -364,4 +373,5 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 
 ### Siguiente acción exacta
 1. Propietario: si quiere publicar la 0.8.0, pedir el PR, la fusión y el despliegue.
-2. Siguiente trabajo de producto: tarea 10 del roadmap. Migrar a acciones la investigación, las decisiones, el laboratorio y las importaciones de analítica, en ese orden; la investigación es la que más escribe.
+2. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
+3. Siguiente trabajo técnico sin bloqueo: tarea 5 del roadmap (conectar el respaldo cifrado a la interfaz).

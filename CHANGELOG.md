@@ -4,7 +4,27 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 
 ## [0.8.0] — 2026-12-04 — Sin publicar (rama `security-hardening`)
 
-**Todo cambio del estudio, la redacción, la bitácora y las referencias queda auditado**
+**Ningún módulo escribe ya directamente en IndexedDB.** Todo cambio pasa por una acción que lo valida, lo serializa y lo anota en el registro de acciones.
+
+**Investigación, decisiones, laboratorio e importaciones de analítica**
+- 28 acciones nuevas, documentadas en [ACTIONS.md](ACTIONS.md):
+  - investigación (c8d9566): `research.create`, `research.add`, `research.remove`, `research.annotate-example`, `research.add-evidence` y `research.edit`;
+  - decisiones (0ff1632): `decision.create`, `decision.from-research`, `decision.edit`, `decision.add-option`, `decision.remove-option`, `decision.add-follow-up`, `decision.set-follow-up`, `decision.confirm`, `decision.publish` y `decision.review`;
+  - laboratorio (3ce1270): `lab.create`, `lab.edit`, `lab.add-variants`, `lab.choose-variant`, `lab.add-hypothesis`, `lab.add-thumbnail`, `lab.annotate`, `lab.remove` y `lab.set-check`;
+  - analítica (4023f06): `analytics-import.save`, `analytics-import.remove-api` y `analytics-import.expire`.
+- **Borrar** una investigación, una decisión, una ficha del laboratorio o un informe de analítica pide confirmación.
+- **Informes de analítica:** se validan al guardarse con las mismas reglas que la restauración del respaldo, así que un informe guardado siempre se puede restaurar. El registro anota los nombres y los periodos, no las cifras.
+- **Actor `sistema`:** la conservación de 30 días de los informes de la API borra lo caducado al abrir la aplicación sin que nadie lo pida. Se anota con el actor `sistema`, que sólo puede ejecutar esa acción; ni una persona ni la IA pueden ejecutarla. Borrar los informes de la API al desconectar el canal es una acción de la persona que no pide confirmación, porque la política obliga a borrarlos.
+- **Compatibilidad del respaldo:** un respaldo hecho con la 0.8.0 puede incluir entradas del registro con el actor `sistema`. La 0.7.1 rechaza ese respaldo al restaurarlo; la 0.8.0 restaura los de la 0.7.1 sin cambios.
+
+**Correcciones encontradas en esta parte**
+- **Investigación:** el formulario de evidencia aparecía duplicado cuando una acción y su aviso redibujaban a la vez. Los redibujados de cada módulo ahora se encadenan. La prueba falla tres veces de tres sin el cambio.
+- **Decisiones y laboratorio:** al pasar de un campo al siguiente se perdía lo escrito en el segundo, porque guardar el primero redibujaba la tarjeta (en el laboratorio ya ocurría antes de la migración). `perform()` acepta `origin`, el aviso lo incluye y cada módulo ignora los suyos. Elegir una opción o marcar un seguimiento tampoco redibuja la tarjeta.
+- **Investigación:** añadir algo que ya estaba respondía como si se hubiera añadido. Ahora dice «Ya está en la investigación.».
+- **Decisiones:** la fecha de revisión tras publicar usaba la fecha UTC. Ahora usa la fecha de Bogotá, como el resto de las acciones.
+- El evento `videoscope:decision-saved` desaparece: `objects-changed` lo cubre.
+
+**Estudio, redacción, bitácora y referencias**
 - Estos módulos ya no escriben directamente en IndexedDB. Cada cambio pasa por una acción: se valida antes de escribir, se serializa y deja una entrada en el registro de acciones (Crecimiento → «Registro de acciones (auditoría)»).
 - 12 acciones nuevas, documentadas en [ACTIONS.md](ACTIONS.md):
   - proyectos: `project.create` y `project.delete`;
@@ -32,7 +52,9 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - criterios de cada acción, confirmación de las sensibles;
   - ediciones parciales sin pérdida;
   - un respaldo con lo que escriben las acciones nuevas pasa la validación;
-  - `workspace.js` y `references.js` no usan `saveRecord` ni `deleteRecord`.
+  - ningún módulo distinto de `db.js` y `action-runner.js` escribe en IndexedDB (revisa todos los de `docs/js/`, también los futuros).
+- Desde la tarea 10: una prueba unitaria y una de navegador por cada parte migrada. `own-analytics.spec.js` comprueba ahora que cancelar el borrado conserva el informe.
+- Totales: `npm run test:web` 165/165; Playwright local 52/52.
 - `tests/browser/workspace-actions.spec.js` (4 pruebas):
   - borrar con cancelación y con aceptación; borrar un proyecto;
   - dos cambios seguidos en una ficha;
@@ -40,7 +62,7 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - restaurar un respaldo y su anotación.
 
 **Sin cambios**
-- Investigación, decisiones (salvo `decision.to-project`), laboratorio e importaciones de analítica todavía escriben directamente. Es la tarea 10 del roadmap.
+- «Registrar decisión» desde una investigación sigue creando la decisión ya `decidida` y sin razón, como antes. Queda como tarea 11 del roadmap porque cambiarlo modifica el flujo.
 - Service worker `videoscope-shell-v19`; mismos archivos en caché.
 
 ## [0.7.1] — 2026-12-04 — Publicada en `main` (bb41091, PR #4)

@@ -11,7 +11,7 @@
 
 ## Principios
 - **Ontología:** perfil, objetivos, investigaciones, observaciones, decisiones, proyectos, tareas, informes y recomendaciones son objetos tipados con enlaces y procedencia. Ver [ONTOLOGY.md](ONTOLOGY.md).
-- **Acciones:** los cambios pasan por acciones con criterios, confirmación de las acciones sensibles (borrar, restaurar un respaldo) y registro de auditoría. Desde la 0.8.0 (sin publicar) incluyen el estudio, la redacción, la bitácora y los canales de referencia. La investigación, las decisiones, el laboratorio y las importaciones de analítica todavía escriben sin anotación (tarea 10 del roadmap). Ver [ACTIONS.md](ACTIONS.md).
+- **Acciones:** los cambios pasan por acciones con criterios, confirmación de las acciones sensibles (borrar, restaurar un respaldo) y registro de auditoría. Desde la 0.8.0 (sin publicar) no queda ningún módulo que escriba sin anotación: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio e importaciones de analítica. La caducidad de los informes de la API se anota con el actor «sistema». Ver [ACTIONS.md](ACTIONS.md).
 - **IA con herramientas y aprobación humana:**
   - el analista sólo cita resultados de herramientas reales;
   - propone y no ejecuta;

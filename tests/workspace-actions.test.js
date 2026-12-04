@@ -2,7 +2,7 @@
 // Synthetic records only; nothing here touches a browser or the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { ACTION_TYPES, ACTORS, MAX_DOCUMENT_BYTES, checkAction, httpsUrl, runAction } from '../docs/js/actions.js';
 import { createBackup, validateBackup } from '../docs/js/backup.js';
 import { concerns } from '../docs/js/action-runner.js';
@@ -188,10 +188,15 @@ test('lo que escriben las acciones nuevas cabe en un respaldo válido', async ()
   assert.equal(restored.filter(r => r.type === 'action-log').length, 10);
 });
 
-test('los módulos migrados no escriben directamente en IndexedDB', () => {
-  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js', 'docs/js/title-lab.js', 'docs/js/own-analytics.js', 'docs/js/oauth-ui.js']) {
-    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+test('sólo el ejecutor de acciones escribe en IndexedDB', () => {
+  // Every module, present and future: only db.js (the store) and action-runner.js (the action layer) may write.
+  const dir = new URL('../docs/js/', import.meta.url);
+  const files = readdirSync(dir).filter(name => name.endsWith('.js') && !['db.js', 'action-runner.js'].includes(name));
+  assert.ok(files.length > 30, 'se revisan todos los módulos');
+  for (const file of files) {
+    const source = readFileSync(new URL(file, dir), 'utf8');
     assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
+    assert.doesNotMatch(source, /\bindexedDB\b|\.objectStore\(/, file);
   }
   for (const name of ['project.delete', 'object.delete', 'backup.restore']) assert.equal(ACTION_TYPES[name].sensitive, true, name);
 });
