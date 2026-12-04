@@ -2,7 +2,7 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.7.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.7.1] — 2026-12-04 — Publicada en `main` (bb41091, PR #4)
 
 **Accesibilidad y móvil (auditoría automatizada de las 13 vistas)**
 - Auditoría propia en `tests/helpers/a11y.js`, con cobertura parcial de WCAG 2.2 AA:

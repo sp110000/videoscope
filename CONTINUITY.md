@@ -253,8 +253,8 @@ Tras la fusión:
 2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 
 
-## Fase 7 (2026-12-04): accesibilidad, panel de acceso e importador de Studio (0.7.1, sin desplegar)
-Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `security-hardening` y no se ha publicado.
+## Fase 7 (2026-12-04): accesibilidad, importador de Studio y estructura de títulos (0.7.1, publicada)
+Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Publicada con el PR #4 (bb41091); ver «Despliegue».
 
 ### Qué se hizo
 - **Roadmap 8 y 3 (4286aa9):**
@@ -297,11 +297,28 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `secur
 - Comprobación de secretos limpia.
 - La auditoría de accesibilidad de la prueba nueva detectó el contraste de «Discrepancia» en oscuro (2,36:1). Se verificó que falla sin la corrección.
 
+### Despliegue (2026-12-04)
+- **Fusión:** el propietario lo pidió expresamente. [PR #4](https://github.com/sp110000/videoscope/pull/4) se fusionó con un commit de fusión (bb41091), fijado al commit probado (75785fb), tras pasar el CI del PR (tests, web, browser y security).
+- **Incidencia de GitHub Pages, igual que en 0.7.0:**
+  - El despliegue por `push` falló: `deploy-pages` buscó el artefacto una décima de segundo después de subirlo y encontró 0.
+  - No se publicó nada a medias: el dominio siguió sirviendo 0.7.0 con `videoscope-shell-v17`.
+  - Se lanzó una ejecución nueva con `workflow_dispatch` sobre `main`. `build` y `external-rss-smoke` (con `production-rss.spec.js` y `production-update.spec.js` contra el dominio) quedaron en verde.
+  - Si se repite, conviene separar en el flujo un trabajo de construcción y otro de despliegue. Ese cambio sólo se puede probar fusionándolo, así que requiere autorización.
+- **Verificado en el dominio** (escritorio y Pixel 5 emulado), con clave ficticia, API de YouTube simulada y los CSV sintéticos de las pruebas; ninguna petición llegó a Google:
+  - versión 0.7.1, caché `videoscope-shell-v18` con `title-structure.js`, y pie de la ayuda en 0.7.1;
+  - primera visita con una sola carga;
+  - «Saltar al contenido» enfoca `#main` sin cambiar de vista;
+  - tema «Automático» con el sistema en oscuro: fondo oscuro;
+  - exportación completa (3 archivos): 3 coincidencias y periodo 2025-03-17 a 2025-03-19 deducido de las series; el estado del formato dice «sin comprobar con una exportación original»;
+  - estructura de títulos: llamadas `channels`, `playlistItems` y `videos`, con la clave sólo en la cabecera; 5 unidades observadas y título propio situado;
+  - auditoría de accesibilidad de Analítica y Canales sin hallazgos (con objetivos táctiles en Pixel 5);
+  - sin desbordes ni errores de consola, y ninguna clave guardada.
+
 ### Bloqueos reales (requieren al propietario)
 1. **Exportación original:** ejecutar `node scripts/check-studio-export.mjs "<carpeta descomprimida de Studio>"` y compartir la salida (no incluye títulos ni IDs). Si sale «Resultado: estructura compatible…» con la configuración regional en español, el formato puede declararse contrastado para ese idioma. Si sale una diferencia, la salida dice cuál.
 2. Siguen vigentes los bloqueos de la fase 6 (clave real en el dominio) y de las fases 4 y 5.
 
 ### Siguiente acción exacta
-1. Propietario: ejecutar el script con una exportación propia. Autorizar, si lo desea, el PR y el despliegue de 0.7.1.
+1. Propietario: ejecutar el script con una exportación propia y compartir la salida.
 2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
 3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).
