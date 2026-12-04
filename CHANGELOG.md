@@ -2,6 +2,30 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.7.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Accesibilidad y móvil (auditoría automatizada de las 13 vistas)**
+- Auditoría propia en `tests/helpers/a11y.js`, con cobertura parcial de WCAG 2.2 AA:
+  - nombres accesibles leídos del árbol de accesibilidad de Chromium;
+  - contraste del texto y de los marcadores de posición;
+  - objetivos de al menos 24 px en móvil;
+  - saltos de encabezado, ids duplicados y desbordes;
+  - foco visible con Tab.
+
+  No sustituye una prueba con lector de pantalla. No se usa axe-core porque su licencia MPL-2.0 no está en la lista aprobada del repositorio.
+- Se ejecuta:
+  - en `tests/browser/a11y.spec.js` (todas las vistas en claro, oscuro y Pixel 5);
+  - al final de los recorridos de aceptación (con datos, en ambos temas), geográfico y del laboratorio.
+- Correcciones:
+  - **Tema «Automático» con el sistema en oscuro:** la página seguía clara y los controles se pintaban oscuros. El atributo `data-theme` se borraba.
+  - **«Saltar al contenido»:** abría el Centro de mando, porque el enrutador trataba `#main` como una vista. Ahora enfoca el contenido sin cambiar de vista.
+  - **Al cambiar de vista:** el foco pasa al título de la nueva vista.
+  - **Contraste:** el texto secundario quedaba en 4,44:1 sobre el fondo claro (ahora `#5d6a80`, ≥4,8:1). Los botones principales del tema oscuro tenían texto blanco sobre azul claro (2,07:1). Los marcadores de posición tenían 2,6:1 en claro y 3,8:1 en oscuro.
+  - **Foco:** los campos de fecha perdían el indicador de foco al pasar al botón de calendario.
+  - **Objetivos táctiles:** casillas, desplegables, enlaces del pie y títulos de tarjeta ya miden al menos 24 px.
+- Panel «Acceso a YouTube»: la explicación general queda plegada y el estado de la clave guardada es más corto. La casilla, el aviso de riesgo y «Borrar clave» siguen visibles.
+- Service Worker `videoscope-shell-v18`.
+
 ## [0.7.0] — 2026-12-04 — Publicada en `main` (6f1ac32, PR #3)
 
 **Recordar la clave de YouTube (opcional)**

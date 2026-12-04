@@ -7,7 +7,7 @@ const LABEL_SESSION = 'Tu clave permanece en esta sesión';
 const LABEL_SAVED = 'Clave guardada en este dispositivo';
 const HELP = {
   session: 'La clave se usa sólo en esta sesión y desaparece al recargar. Nunca se incluye en respaldos.',
-  saved: 'Clave guardada en este dispositivo. El campo está bloqueado: para cambiarla, desmarca «Recordar» o pulsa «Borrar clave».'
+  saved: 'Clave guardada en este dispositivo (campo bloqueado). Para cambiarla, desmarca «Recordar» o pulsa «Borrar clave».'
 };
 let remembered = false;
 let initialized = false;

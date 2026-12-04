@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { auditView } from '../helpers/a11y.js';
 
 // Geospatial journey (globe → country → dossier → research → evidence → hypothesis → decision → project).
 // Records marked [PRUEBA] are synthetic and exist only in this test. The geometry is real (Natural Earth 1:110m,
@@ -132,6 +133,12 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await expect(panel.locator('h3').first()).toHaveText('Colombia');
   await expect(panel).toContainText('Ver en el globo 3D');
   expect(errors).toEqual([]);
+  // Accessibility of the geographic views with a selected place, its dossier and the project (tests/helpers/a11y.js).
+  for (const view of ['map', 'globe', 'overview', 'research', 'decisions', 'workspace']) {
+    await show(page, view);
+    await expect(page.locator('body')).toHaveAttribute('data-view', view);
+    expect(await auditView(page), view).toEqual([]);
+  }
 });
 
 test('señales de YouTube: ubicación declarada, mención y restricción regional no se confunden (API simulada)', async ({ page }) => {

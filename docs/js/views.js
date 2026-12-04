@@ -16,7 +16,7 @@ export function viewForHash(hash, doc = document) {
   return { view: target?.closest('[data-view]')?.dataset.view.split(/\s+/)[0] || 'overview', target };
 }
 
-export function showView(hash = location.hash) {
+export function showView(hash = location.hash, { moveFocus = false } = {}) {
   const { view, target } = viewForHash(hash);
   document.body.dataset.view = view;
   for (const section of document.querySelectorAll('[data-view]')) if (section !== document.body) section.hidden = !section.dataset.view.split(/\s+/).includes(view);
@@ -31,6 +31,8 @@ export function showView(hash = location.hash) {
   document.title = `${label} · VideoScope`;
   if (target && !target.dataset.view) target.scrollIntoView({ block: 'start' });
   else window.scrollTo(0, 0);
+  // After a navigation, keyboard and screen-reader users land on the new view's title instead of staying on the link.
+  if (moveFocus && heading && !(target && !target.dataset.view)) heading.focus({ preventScroll: true });
   window.dispatchEvent(new CustomEvent('videoscope:view-changed', { detail: { view } }));
   return view;
 }
@@ -38,6 +40,11 @@ export function showView(hash = location.hash) {
 export function initViews() {
   if (initialized) return;
   initialized = true;
-  window.addEventListener('hashchange', () => showView());
+  window.addEventListener('hashchange', () => showView(location.hash, { moveFocus: true }));
+  // «Saltar al contenido» must not go through the router: #main is not a view and would open the Command Center.
+  for (const skip of document.querySelectorAll('.skip-link')) skip.addEventListener('click', event => {
+    event.preventDefault();
+    document.getElementById('main')?.focus({ preventScroll: false });
+  });
   showView();
 }
