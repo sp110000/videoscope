@@ -1,4 +1,5 @@
 import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
+import { concerns } from './action-runner.js';
 import { titleChecks, thumbnailChecks, PREVIEW_SIZES, titleTemplates } from './editorial-checks.js';
 import { generateLocalText } from './local-ai.js';
 import { prepublicationChecklist, reviewScript } from './script-review.js';
@@ -288,7 +289,8 @@ export async function initTitleLab() {
       .then(() => status('Miniatura guardada como alternativa.')).catch(err => status(err.message, true));
   });
   $('lab-delete').addEventListener('click', async () => { const r = await active(); if (r) { await deleteRecord(r.id); await render(); } });
-  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed', 'videoscope:decision-saved']) window.addEventListener(event, () => render().catch(console.error));
+  for (const event of ['videoscope:records-replaced', 'videoscope:decision-saved']) window.addEventListener(event, () => render().catch(console.error));
+  window.addEventListener('videoscope:objects-changed', event => { if (concerns(event, ['title-lab', 'decision', 'research'])) render().catch(console.error); });
   redraw();
   await render();
 }

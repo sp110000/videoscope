@@ -1,4 +1,4 @@
-// Action types: the only sanctioned way for new modules (and the AI analyst) to change objects.
+// Action types: the sanctioned way for modules (and the AI analyst) to change objects.
 // Each action declares submission criteria (validated before anything is written), what it writes,
 // whether it is sensitive, and leaves an audit entry ("action-log") with actor and approval.
 // Principle: an AI assistant can only PROPOSE; a person approves; the same validated action then runs.
@@ -24,6 +24,31 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const blank = v => v === undefined || v === null || String(v).trim() === '';
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = v => (blank(v) ? null : Number(v));
+
+// Studio, library, newsroom and reference channels: the same limits the backup validator applies.
+export const WORK_KINDS = ['idea', 'script', 'task', 'calendar'];
+export const WORK_STATUSES = ['Idea', 'Investigación', 'Guion', 'Grabación', 'Edición', 'Revisión', 'Publicación'];
+export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+export const MAX_OPML_SOURCES = 500;
+export const MAX_RESTORE_RECORDS = 2000;
+const LINKED_TO_PROJECT = ['work-item', 'source', 'document', 'editorial-item'];
+
+/** HTTPS without user or password; a feed also without query or fragment (as backups and OPML require). '' when invalid. */
+export function httpsUrl(value, { feed = false } = {}) {
+  try {
+    const url = new URL(String(value ?? '').trim());
+    return url.protocol === 'https:' && !url.username && !url.password && !(feed && (url.search || url.hash)) ? url.href : '';
+  } catch { return ''; }
+}
+const listOf = (ctx, type) => ctx.list?.(type) || [];
+const newsSources = ctx => listOf(ctx, 'source').filter(s => s.subtype === 'news');
+const projectCriterion = (p, ctx) => (!blank(p.projectId) && ctx.get?.(p.projectId)?.type !== 'project' ? 'El proyecto indicado no existe.' : null);
+const projectFields = (p, ctx) => {
+  const project = blank(p.projectId) ? null : ctx.get?.(p.projectId);
+  return project?.type === 'project' ? { projectId: project.id, projectName: clip(project.title, 160) } : { projectId: '', projectName: '' };
+};
+const feedCriterion = p => (!httpsUrl(p.url, { feed: true }) ? 'Usa una URL de feed HTTPS sin usuario, contraseña, parámetros ni fragmento.' : null);
+const sourceLabel = r => clip(r?.title || r?.channelId || r?.id, 80);
 
 function addDays(isoDate, days) {
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -183,11 +208,184 @@ export const ACTION_TYPES = {
     },
     summary: (p, ctx) => `Decisión registrada sobre la hipótesis «${clip(ctx.get?.(p.hypothesisId)?.statement, 100)}»`
   },
+  'project.create': {
+    label: 'Crear proyecto', sensitive: false,
+    criteria: [p => (blank(p.title) ? 'El proyecto necesita un nombre.' : null)],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'project', title: clip(p.title, 160), body: clip(p.body, 2000), createdAt: ctx.now }] }),
+    summary: p => `Proyecto creado: «${clip(p.title, 120)}»`
+  },
+  'project.delete': {
+    label: 'Borrar proyecto', sensitive: true,
+    criteria: [(p, ctx) => (ctx.get?.(p.id)?.type !== 'project' ? 'El proyecto no existe.' : null)],
+    // Linked items are kept and only lose the link: deleting a project never deletes its contents.
+    apply: (p, ctx) => ({
+      save: LINKED_TO_PROJECT.flatMap(type => listOf(ctx, type)).filter(r => r.projectId === p.id).map(r => ({ ...r, projectId: '', projectName: '' })),
+      remove: [p.id]
+    }),
+    summary: (p, ctx) => {
+      const linked = LINKED_TO_PROJECT.flatMap(type => listOf(ctx, type)).filter(r => r.projectId === p.id).length;
+      return `Proyecto borrado: «${clip(ctx.get?.(p.id)?.title, 120)}» (${linked} elemento(s) quedan sin proyecto)`;
+    }
+  },
+  'work-item.create': {
+    label: 'Crear elemento de producción', sensitive: false,
+    criteria: [
+      p => (blank(p.title) || blank(p.body) ? 'El elemento necesita título y contenido.' : null),
+      p => (!WORK_KINDS.includes(p.kind) ? 'Elige el tipo de elemento.' : null),
+      p => (!WORK_STATUSES.includes(p.status) ? 'Elige un estado de producción.' : null),
+      p => (!blank(p.dueDate) && !DATE.test(p.dueDate) ? 'La fecha debe usar AAAA-MM-DD.' : null),
+      projectCriterion
+    ],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'work-item', kind: p.kind, title: clip(p.title, 160), body: clip(p.body, 10000), status: p.status,
+      dueDate: p.dueDate || '', ...projectFields(p, ctx), createdAt: ctx.now }] }),
+    summary: p => `Elemento de producción: «${clip(p.title, 100)}» (${p.kind}, ${p.status})`
+  },
+  'library-source.create': {
+    label: 'Añadir referencia bibliográfica', sensitive: false,
+    criteria: [
+      p => (blank(p.title) ? 'La referencia necesita un título.' : null),
+      p => (!blank(p.url) && !httpsUrl(p.url) ? 'Si añades una URL, usa HTTPS sin usuario ni contraseña.' : null),
+      projectCriterion
+    ],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'source', title: clip(p.title, 180), url: blank(p.url) ? '' : httpsUrl(p.url), body: clip(p.body, 3000),
+      ...projectFields(p, ctx), createdAt: ctx.now }] }),
+    summary: p => `Referencia añadida: «${clip(p.title, 120)}»`
+  },
+  'document.store': {
+    label: 'Guardar documento local', sensitive: false,
+    criteria: [
+      p => (blank(p.title) ? 'El documento necesita un nombre descriptivo.' : null),
+      p => (typeof Blob === 'undefined' || !(p.file instanceof Blob) ? 'Elige un archivo.' : null),
+      p => (p.file?.size > MAX_DOCUMENT_BYTES ? 'El archivo supera el límite de 15 MB.' : null),
+      projectCriterion
+    ],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'document', title: clip(p.title, 180), fileName: clip(p.file.name || p.title, 255),
+      mimeType: clip(p.file.type, 120) || 'application/octet-stream', blob: p.file, ...projectFields(p, ctx), createdAt: ctx.now }] }),
+    summary: p => `Documento guardado en este dispositivo: «${clip(p.title, 100)}» (${Math.ceil((p.file?.size || 0) / 1024)} KB)`
+  },
+  'news-source.create': {
+    label: 'Añadir fuente de noticias', sensitive: false,
+    criteria: [
+      p => (blank(p.title) ? 'La fuente necesita un nombre.' : null),
+      feedCriterion,
+      (p, ctx) => (newsSources(ctx).some(s => s.url === httpsUrl(p.url, { feed: true })) ? 'Esa fuente ya está en tu directorio.' : null),
+      projectCriterion
+    ],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'source', subtype: 'news', title: clip(p.title, 120), url: httpsUrl(p.url, { feed: true }),
+      category: clip(p.category, 80), country: clip(p.country, 80), language: clip(p.language, 40), ...projectFields(p, ctx), active: p.active !== false, createdAt: ctx.now }] }),
+    summary: p => `Fuente de noticias añadida: «${clip(p.title, 100)}»`
+  },
+  'news-source.import': {
+    label: 'Importar fuentes desde OPML', sensitive: false,
+    criteria: [
+      p => (!Array.isArray(p.sources) || !p.sources.length ? 'El archivo no contiene fuentes nuevas.' : null),
+      p => (Array.isArray(p.sources) && p.sources.length > MAX_OPML_SOURCES ? `Como máximo ${MAX_OPML_SOURCES} fuentes por importación.` : null),
+      p => (Array.isArray(p.sources) && p.sources.some(s => blank(s?.title) || !httpsUrl(s?.url, { feed: true })) ? 'Alguna fuente no tiene nombre o una URL HTTPS válida.' : null),
+      (p, ctx) => {
+        if (!Array.isArray(p.sources) || !p.sources.length) return null;
+        const known = new Set(newsSources(ctx).map(s => s.url));
+        return p.sources.every(s => known.has(httpsUrl(s?.url, { feed: true }))) ? 'Todas las fuentes del archivo ya están en tu directorio.' : null;
+      }
+    ],
+    // Imported sources stay paused: reading them needs a CSP/CORS review, and the person activates them one by one.
+    apply: (p, ctx) => {
+      const known = new Set(newsSources(ctx).map(s => s.url));
+      const save = [];
+      for (const s of p.sources) {
+        const url = httpsUrl(s.url, { feed: true });
+        if (known.has(url)) continue;
+        known.add(url);
+        save.push({ id: ctx.newId(), type: 'source', subtype: 'news', title: clip(s.title, 120), url, category: clip(s.category, 80), country: clip(s.country, 80),
+          language: clip(s.language, 40), projectId: '', projectName: '', active: false, createdAt: ctx.now });
+      }
+      return { save };
+    },
+    summary: (p, ctx) => {
+      const known = new Set(newsSources(ctx).map(s => s.url));
+      const fresh = new Set((p.sources || []).map(s => httpsUrl(s?.url, { feed: true })).filter(url => url && !known.has(url)));
+      return `${fresh.size} fuente(s) importadas desde OPML, pausadas`;
+    }
+  },
+  'news-source.set-active': {
+    label: 'Activar o pausar fuente', sensitive: false,
+    criteria: [
+      (p, ctx) => (ctx.get?.(p.id)?.type !== 'source' || ctx.get(p.id).subtype !== 'news' ? 'La fuente no existe.' : null),
+      p => (typeof p.active !== 'boolean' ? 'Indica si la fuente queda activa o pausada.' : null)
+    ],
+    apply: (p, ctx) => ({ save: [{ ...ctx.get(p.id), active: p.active }] }),
+    summary: (p, ctx) => `Fuente «${sourceLabel(ctx.get?.(p.id))}» ${p.active ? 'activada' : 'pausada'}`
+  },
+  'editorial-item.create': {
+    label: 'Crear ficha editorial', sensitive: false,
+    criteria: [
+      p => (blank(p.title) ? 'La ficha necesita el titular.' : null),
+      p => (!httpsUrl(p.canonicalUrl) ? 'La noticia necesita un enlace HTTPS sin usuario ni contraseña.' : null),
+      (p, ctx) => (listOf(ctx, 'editorial-item').some(r => r.canonicalUrl === httpsUrl(p.canonicalUrl)) ? 'Ya hay una ficha para esa noticia.' : null)
+    ],
+    // Only the reference and the person's own fields: the article text is not copied.
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'editorial-item', title: clip(p.title, 500), canonicalUrl: httpsUrl(p.canonicalUrl), sourceName: clip(p.sourceName, 200),
+      category: clip(p.category, 80), country: clip(p.country, 80), language: clip(p.language, 40), published: clip(p.published, 100),
+      // A news item read in this session can carry the project of a source whose project was deleted since: then it goes without one.
+      ...projectFields(p, ctx), notes: '', selectedForEmission: false, readState: 'unread', createdAt: ctx.now }] }),
+    summary: p => `Ficha editorial: «${clip(p.title, 120)}»`
+  },
+  'editorial-item.update': {
+    label: 'Actualizar ficha editorial', sensitive: false,
+    criteria: [
+      (p, ctx) => (ctx.get?.(p.id)?.type !== 'editorial-item' ? 'La ficha no existe.' : null),
+      p => (['readState', 'selectedForEmission', 'notes', 'projectId'].every(k => p[k] === undefined) ? 'No hay ningún cambio que guardar.' : null),
+      p => (p.readState !== undefined && !['read', 'unread'].includes(p.readState) ? 'El estado de lectura no es válido.' : null),
+      p => (p.selectedForEmission !== undefined && typeof p.selectedForEmission !== 'boolean' ? 'La selección para emisión no es válida.' : null),
+      p => (p.notes !== undefined && typeof p.notes !== 'string' ? 'Las notas no son válidas.' : null),
+      p => (typeof p.notes === 'string' && p.notes.trim().length > 3000 ? 'Las notas admiten hasta 3000 caracteres.' : null),
+      (p, ctx) => (p.projectId !== undefined ? projectCriterion(p, ctx) : null)
+    ],
+    // Reads the stored card, not the one on screen: two quick edits of the same card never undo each other.
+    apply: (p, ctx) => {
+      const changes = {};
+      if (p.readState !== undefined) changes.readState = p.readState;
+      if (p.selectedForEmission !== undefined) changes.selectedForEmission = p.selectedForEmission;
+      if (p.notes !== undefined) changes.notes = clip(p.notes, 3000);
+      if (p.projectId !== undefined) Object.assign(changes, projectFields(p, ctx));
+      return { save: [{ ...ctx.get(p.id), ...changes }] };
+    },
+    summary: (p, ctx) => {
+      const parts = [];
+      if (p.readState !== undefined) parts.push(p.readState === 'read' ? 'leída' : 'sin leer');
+      if (p.selectedForEmission !== undefined) parts.push(p.selectedForEmission ? 'incluida en emisión' : 'fuera de emisión');
+      if (p.notes !== undefined) parts.push('notas editadas');
+      if (p.projectId !== undefined) parts.push(blank(p.projectId) ? 'sin proyecto' : `proyecto «${clip(ctx.get?.(p.projectId)?.title, 60)}»`);
+      return `Ficha «${clip(ctx.get?.(p.id)?.title, 80)}»: ${parts.join(', ')}`;
+    }
+  },
+  'reference-channel.save': {
+    label: 'Guardar canal de referencia', sensitive: false,
+    criteria: [p => (!CHANNEL.test(String(p.channelId || '')) ? 'El ID del canal no es válido.' : null)],
+    // Only the ID and the person's own group and notes. The channel name from YouTube is not stored.
+    // An empty group or note keeps the one already saved for that channel.
+    apply: (p, ctx) => {
+      const existing = listOf(ctx, 'reference-channel').find(r => r.channelId === p.channelId);
+      return { save: [{ id: existing?.id || ctx.newId(), type: 'reference-channel', channelId: p.channelId, title: clip(existing?.title, 160),
+        group: clip(blank(p.group) ? existing?.group : p.group, 80), notes: clip(blank(p.note) ? existing?.notes : p.note, 2000), createdAt: existing?.createdAt || ctx.now }] };
+    },
+    summary: (p, ctx) => `Canal de referencia ${p.channelId}${listOf(ctx, 'reference-channel').some(r => r.channelId === p.channelId) ? ' actualizado' : ' añadido'}${blank(p.group) ? '' : ` (grupo «${clip(p.group, 40)}»)`}`
+  },
+  'backup.restore': {
+    label: 'Restaurar respaldo', sensitive: true,
+    criteria: [
+      p => (!Array.isArray(p.records) ? 'El respaldo no es válido.' : null),
+      p => (Array.isArray(p.records) && p.records.length > MAX_RESTORE_RECORDS ? `El respaldo admite hasta ${MAX_RESTORE_RECORDS} registros.` : null)
+    ],
+    // The records come already validated by backup.js. Everything is replaced in one transaction; this
+    // entry is written afterwards, so the restored history keeps a note of the restore itself.
+    apply: p => ({ replaceAll: p.records }),
+    summary: (p, ctx) => `Respaldo restaurado: ${p.records.length} registros sustituyen a ${(ctx.list?.() || []).length}`
+  },
   'object.delete': {
     label: 'Borrar objeto', sensitive: true,
     criteria: [(p, ctx) => (!ctx.get?.(p.id) ? 'El objeto no existe.' : null), (p, ctx) => (ctx.get?.(p.id)?.type === 'action-log' ? 'El registro de auditoría no se borra desde aquí.' : null)],
     apply: p => ({ remove: [p.id] }),
-    summary: (p, ctx) => `Borrado: ${ctx.get?.(p.id)?.title || p.id}`
+    summary: (p, ctx) => `Borrado (${ctx.get?.(p.id)?.type || 'objeto'}): ${sourceLabel(ctx.get?.(p.id)) || p.id}`
   }
 };
 
@@ -205,17 +403,20 @@ export function checkAction(name, params = {}, ctx = {}) {
   return { ok: failures.length === 0, failures };
 }
 
-/** Runs a validated action: writes, then appends an audit entry. ctx.store = { save(record), remove(id) }. */
+/** Runs a validated action: writes, then appends an audit entry. ctx.store = { save(record), remove(id), replaceAll(records) }. */
 export async function runAction(name, params, ctx) {
   const check = checkAction(name, params, ctx);
   if (!check.ok) { const e = new Error(check.failures.join(' ')); e.failures = check.failures; throw e; }
   const def = ACTION_TYPES[name];
-  const { save = [], remove = [] } = def.apply(params, ctx);
+  const { save = [], remove = [], replaceAll = null } = def.apply(params, ctx);
   const summary = def.summary(params, ctx);
+  if (replaceAll) await ctx.store.replaceAll(replaceAll);
+  // Types touched, read before the removal: listeners use them to skip changes that do not concern them.
+  const types = [...new Set([...(replaceAll || []), ...save].map(r => r.type).concat(remove.map(id => ctx.get?.(id)?.type)).filter(Boolean))];
   for (const record of save) await ctx.store.save(record);
   for (const id of remove) await ctx.store.remove(id);
   const log = { id: ctx.newId(), type: 'action-log', title: def.label, action: name, actor: ctx.actor, approvedBy: ctx.approval?.by || '', proposalId: ctx.approval?.proposalId || '',
     summary: summary.slice(0, 300), targetId: save[0]?.id || remove[0] || '', at: ctx.now };
   await ctx.store.save(log);
-  return { saved: save, removed: remove, log };
+  return { saved: save, removed: remove, replaced: replaceAll ? replaceAll.length : 0, types, log };
 }

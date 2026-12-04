@@ -1,0 +1,131 @@
+import { test, expect } from '@playwright/test';
+
+// Studio, newsroom, notes and backup restore through the action layer. Synthetic local data only.
+const rss = '<rss version="2.0"><channel><title>Fuente local</title><item><title>Noticia de prueba local</title><link>https://example.org/noticia/1</link><description>Resumen.</description></item></channel></rss>';
+
+const auditLog = page => page.evaluate(() => new Promise(resolve => {
+  const req = indexedDB.open('videoscope-local');
+  req.onsuccess = () => {
+    const all = req.result.transaction('records').objectStore('records').getAll();
+    all.onsuccess = () => resolve(all.result.filter(r => r.type === 'action-log').sort((a, b) => a.at.localeCompare(b.at) || 0).map(r => ({ action: r.action, actor: r.actor, summary: r.summary })));
+  };
+}));
+
+test('estudio: crear, borrar con confirmación (cancelable) y desvincular al borrar un proyecto; todo queda auditado', async ({ page }) => {
+  await page.goto('/#workspace');
+  await expect(page.locator('#workspace-status')).toContainText('Almacenamiento local listo');
+  await page.fill('#project-title', 'Serie documental');
+  await page.click('#project-form button[type=submit]');
+  await expect(page.locator('#projects-list')).toContainText('Serie documental');
+
+  // Without content the action refuses and says why (it used to do nothing).
+  await page.fill('#work-title', 'Guion piloto');
+  await page.click('#work-form button[type=submit]');
+  await expect(page.locator('#workspace-status')).toHaveText('El elemento necesita título y contenido.');
+  await page.selectOption('#work-project', { label: 'Serie documental' });
+  await page.fill('#work-body', 'Escena de apertura');
+  await page.click('#work-form button[type=submit]');
+  await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
+  await expect(page.locator('#work-list .kanban-card')).toContainText('Serie documental');
+
+  // Cancelling the dialog keeps the item; accepting deletes it.
+  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Guion piloto»'); dialog.dismiss(); });
+  await page.locator('#work-list').getByRole('button', { name: 'Eliminar Guion piloto' }).click();
+  await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
+
+  await page.fill('#work-title', 'Investigar archivo');
+  await page.selectOption('#work-project', { label: 'Serie documental' });
+  await page.fill('#work-body', 'Hemeroteca');
+  await page.click('#work-form button[type=submit]');
+  await expect(page.locator('#work-list .kanban-card')).toHaveCount(2);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#work-list').getByRole('button', { name: 'Eliminar Investigar archivo' }).click();
+  await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
+  await expect(page.locator('#workspace-status')).toContainText('registro de acciones');
+
+  // Deleting the project keeps its items, without the link.
+  page.once('dialog', dialog => { expect(dialog.message()).toContain('no se borran'); dialog.accept(); });
+  await page.locator('#projects-list').getByRole('button', { name: 'Eliminar Serie documental' }).click();
+  await expect(page.locator('#projects-list')).toContainText('Crea un proyecto para empezar.');
+  await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
+  await expect(page.locator('#work-list .kanban-card')).not.toContainText('Serie documental');
+
+  expect((await auditLog(page)).map(e => e.action)).toEqual(['project.create', 'work-item.create', 'work-item.create', 'object.delete', 'project.delete']);
+  await page.goto('/#growth');
+  await page.locator('summary', { hasText: 'Registro de acciones (auditoría)' }).click();
+  await expect(page.locator('#action-log')).toContainText('Proyecto borrado: «Serie documental» (1 elemento(s) quedan sin proyecto)');
+  await expect(page.locator('#action-log')).toContainText('Borrado (work-item): Investigar archivo');
+});
+
+test('fichas editoriales: dos cambios seguidos se conservan y las fuentes duplicadas se rechazan', async ({ page }) => {
+  await page.goto('/#workspace');
+  await page.locator('#feed-file').setInputFiles({ name: 'local.rss', mimeType: 'application/rss+xml', buffer: Buffer.from(rss) });
+  await page.locator('#feed-file-form button[type=submit]').click();
+  await page.locator('#feed-results .feed-item').getByRole('button', { name: 'Crear ficha editorial' }).click();
+  const card = page.locator('#editorial-items .editorial-card');
+  await expect(card).toHaveCount(1);
+  await expect(page.locator('#feed-results .feed-item').getByRole('button', { name: 'Ya está en fichas' })).toBeDisabled();
+  // Both checkboxes belong to the same card on screen; before, the second save restored the first field.
+  await card.getByLabel('Leída').check();
+  await card.getByLabel('Incluir en emisión').check();
+  await expect(page.locator('#home-selected-count')).toContainText('1');
+  await page.reload();
+  await expect(card.getByLabel('Leída')).toBeChecked();
+  await expect(card.getByLabel('Incluir en emisión')).toBeChecked();
+
+  await page.fill('#directory-name', 'Radio');
+  await page.fill('#directory-url', 'https://radio.example/feed.xml');
+  await page.click('#source-directory-form button[type=submit]');
+  await expect(page.locator('#source-directory')).toContainText('Radio');
+  await page.fill('#directory-name', 'Radio otra vez');
+  await page.fill('#directory-url', 'https://radio.example/feed.xml');
+  await page.click('#source-directory-form button[type=submit]');
+  await expect(page.locator('#feed-status')).toHaveText('Esa fuente ya está en tu directorio.');
+  await page.locator('#source-directory').getByRole('button', { name: 'Pausar' }).click();
+  await expect(page.locator('#source-directory')).toContainText('Pausada');
+
+  expect((await auditLog(page)).map(e => e.action)).toEqual(['editorial-item.create', 'editorial-item.update', 'editorial-item.update', 'news-source.create', 'news-source.set-active']);
+});
+
+test('bitácora: guardar una nota no borra la evidencia a medio escribir de la investigación', async ({ page }) => {
+  await page.goto('/#research');
+  await page.fill('#research-topic', 'Tranvías de Medellín');
+  await page.click('#research-form button[type=submit]');
+  await expect(page.getByLabel('Texto de la evidencia')).toBeVisible();
+  await page.getByLabel('Texto de la evidencia').fill('Observación a medias');
+  await page.fill('#note-topic', 'Tranvías');
+  await page.fill('#note-body', 'Buscar planos de 1921');
+  await page.click('#note-form button[type=submit]');
+  await expect(page.locator('#note-status')).toHaveText('Nota guardada en este dispositivo.');
+  await expect(page.locator('#notes')).toContainText('Buscar planos de 1921');
+  await expect(page.getByLabel('Texto de la evidencia')).toHaveValue('Observación a medias');
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click();
+  await expect(page.locator('#notes')).toContainText('Buscar planos de 1921');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click();
+  await expect(page.locator('#notes')).toContainText('Aún no hay notas.');
+  await expect(page.locator('#note-status')).toContainText('registro de acciones');
+});
+
+test('restaurar un respaldo reemplaza los registros y anota la restauración', async ({ page }) => {
+  await page.goto('/#workspace');
+  await page.fill('#project-title', 'Proyecto anterior');
+  await page.click('#project-form button[type=submit]');
+  await expect(page.locator('#projects-list')).toContainText('Proyecto anterior');
+  const at = '2026-12-01T09:00:00.000Z';
+  const backup = { format: 'videoscope-workspace', version: 1, exportedAt: at, records: [
+    { id: 'p1', type: 'project', title: 'Proyecto restaurado', body: '', createdAt: at, updatedAt: at },
+    { id: 'l1', type: 'action-log', title: 'Crear proyecto', action: 'project.create', actor: 'usuario', approvedBy: '', proposalId: '', summary: 'Proyecto creado: «Proyecto restaurado»', targetId: 'p1', at, updatedAt: at }] };
+  page.once('dialog', dialog => dialog.accept());
+  await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.check('#backup-replace-confirm');
+  await page.click('#backup-import');
+  await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado: 2 registros');
+  await expect(page.locator('#projects-list')).toContainText('Proyecto restaurado');
+  await expect(page.locator('#projects-list')).not.toContainText('Proyecto anterior');
+  const log = await auditLog(page);
+  expect(log.map(e => e.action)).toEqual(['project.create', 'backup.restore']);
+  expect(log[1].summary).toBe('Respaldo restaurado: 2 registros sustituyen a 2');
+});

@@ -213,10 +213,12 @@ test('IndexedDB almacena registros propios en esquema versionado y los módulos 
   assert.match(db, /createObjectStore\('records'/);
   assert.match(db, /createIndex\('refs', 'refs', \{ unique: false, multiEntry: true \}\)/);
   assert.match(db, /oldVersion > 0 && oldVersion < 2/, 'la migración v1→v2 rellena el índice de enlaces');
-  assert.match(workspace, /type: 'project'/);
-  assert.match(workspace, /type: 'work-item'/);
-  assert.match(workspace, /type: 'source'/);
-  assert.match(workspace, /type: 'document'/);
+  // The studio's record types are written by the action catalog; the studio module only invokes those actions.
+  const actions = await readFile(path.join(root, 'docs/js/actions.js'), 'utf8');
+  for (const type of ['project', 'work-item', 'source', 'document']) assert.match(actions, new RegExp(`type: '${type}'`));
+  for (const name of ['project.create', 'work-item.create', 'library-source.create', 'document.store']) {
+    assert.ok(workspace.includes(`perform('${name}'`), `workspace.js usa la acción ${name}`);
+  }
 });
 
 test('Service Worker limita caché al shell same-origin y excluye APIs, feeds y credenciales', async () => {

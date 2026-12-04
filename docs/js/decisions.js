@@ -1,7 +1,7 @@
 import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
 import { addDays, confirmable, decisionFromResearch, DECISION_STATUSES, dueReviews, findVideoInReports, VERDICTS } from './decisions-core.js';
 import { createLabForDecision } from './title-lab.js';
-import { perform } from './action-runner.js';
+import { concerns, perform } from './action-runner.js';
 import { researchSummary } from './research.js';
 import { allDatasets, formatMetric } from './own-analytics.js';
 import { COLUMNS } from './analytics.js';
@@ -196,6 +196,6 @@ export async function initDecisions() {
   });
   window.addEventListener('videoscope:records-replaced', () => renderDecisions().catch(console.error));
   window.addEventListener('videoscope:analytics-changed', () => renderDecisions().catch(console.error));
-  window.addEventListener('videoscope:objects-changed', () => renderDecisions().catch(console.error));
+  window.addEventListener('videoscope:objects-changed', event => { if (concerns(event, ['decision', 'research', 'growth-goal', 'title-lab'])) renderDecisions().catch(console.error); });
   await renderDecisions();
 }

@@ -1,0 +1,205 @@
+// Studio, newsroom, notes, reference channels and backup restore through the action layer.
+// Synthetic records only; nothing here touches a browser or the network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ACTION_TYPES, ACTORS, MAX_DOCUMENT_BYTES, checkAction, httpsUrl, runAction } from '../docs/js/actions.js';
+import { createBackup, validateBackup } from '../docs/js/backup.js';
+import { concerns } from '../docs/js/action-runner.js';
+
+const NOW = '2026-12-04T10:00:00.000Z';
+const CH = 'UC' + 'a'.repeat(22);
+
+function memoryStore(initial = []) {
+  const map = new Map(initial.map(r => [r.id, r]));
+  let n = 0;
+  const ctx = (extra = {}) => ({
+    actor: ACTORS.user, now: NOW, today: '2026-12-04', newId: () => `id${++n}`,
+    get: id => map.get(id), list: type => [...map.values()].filter(r => !type || r.type === type),
+    store: {
+      save: async r => { map.set(r.id, { ...r, updatedAt: NOW }); },
+      remove: async id => { map.delete(id); },
+      replaceAll: async records => { map.clear(); for (const r of records) map.set(r.id, r); }
+    },
+    ...extra
+  });
+  const logs = () => [...map.values()].filter(r => r.type === 'action-log');
+  return { map, ctx, logs };
+}
+
+test('httpsUrl: HTTPS sin credenciales; un feed además sin parámetros ni fragmento', () => {
+  assert.equal(httpsUrl(' https://example.org/a '), 'https://example.org/a');
+  assert.equal(httpsUrl('https://example.org'), 'https://example.org/');
+  assert.equal(httpsUrl('http://example.org/'), '');
+  assert.equal(httpsUrl('https://user:pw@example.org/'), '');
+  assert.equal(httpsUrl('javascript:alert(1)'), '');
+  assert.equal(httpsUrl('https://example.org/feed?x=1'), 'https://example.org/feed?x=1');
+  assert.equal(httpsUrl('https://example.org/feed?x=1', { feed: true }), '');
+  assert.equal(httpsUrl('https://example.org/feed#a', { feed: true }), '');
+});
+
+test('estudio: proyecto y elemento de producción validados, con proyecto resuelto y auditoría', async () => {
+  const { map, ctx, logs } = memoryStore();
+  assert.match(checkAction('project.create', { title: '  ' }, ctx()).failures.join(' '), /nombre/);
+  const { saved: [project] } = await runAction('project.create', { title: ' Serie documental ', body: 'Historia local' }, ctx());
+  assert.equal(project.title, 'Serie documental');
+  const bad = checkAction('work-item.create', { title: 'Guion', body: '', kind: 'otro', status: 'Hecho', dueDate: '04/12/2026', projectId: 'nope' }, ctx());
+  assert.equal(bad.failures.length, 5);
+  const { saved: [item], log } = await runAction('work-item.create', { title: 'Guion 1', body: 'Escena', kind: 'script', status: 'Guion', dueDate: '2026-12-20', projectId: project.id }, ctx());
+  assert.equal(item.projectName, 'Serie documental');
+  assert.equal(item.kind, 'script');
+  assert.equal(log.action, 'work-item.create');
+  assert.equal(log.targetId, item.id);
+  assert.equal(logs().length, 2);
+  assert.ok(map.has(item.id));
+});
+
+test('borrar un proyecto es sensible y sólo desvincula sus elementos', async () => {
+  const { map, ctx } = memoryStore([
+    { id: 'p', type: 'project', title: 'Proyecto' },
+    { id: 'w', type: 'work-item', title: 'Tarea', projectId: 'p', projectName: 'Proyecto' },
+    { id: 's', type: 'source', title: 'Libro', projectId: 'p', projectName: 'Proyecto' },
+    { id: 'e', type: 'editorial-item', title: 'Ficha', projectId: 'p', projectName: 'Proyecto' },
+    { id: 'o', type: 'work-item', title: 'Otra', projectId: 'q', projectName: 'Otro' }
+  ]);
+  await assert.rejects(runAction('project.delete', { id: 'p' }, ctx()), /confirmación/);
+  assert.ok(map.has('p'));
+  assert.match(checkAction('project.delete', { id: 'w' }, ctx({ confirmed: true })).failures.join(' '), /no existe/);
+  const { log, types } = await runAction('project.delete', { id: 'p' }, ctx({ confirmed: true }));
+  assert.deepEqual(types.sort(), ['editorial-item', 'project', 'source', 'work-item']);
+  assert.ok(!map.has('p'));
+  for (const id of ['w', 's', 'e']) assert.deepEqual([map.get(id).projectId, map.get(id).projectName], ['', '']);
+  assert.equal(map.get('o').projectId, 'q');
+  assert.match(log.summary, /3 elemento\(s\) quedan sin proyecto/);
+});
+
+test('biblioteca: URL opcional pero HTTPS; documento hasta 15 MB', async () => {
+  const { ctx } = memoryStore();
+  assert.match(checkAction('library-source.create', { title: 'Artículo', url: 'http://example.org' }, ctx()).failures.join(' '), /HTTPS/);
+  const { saved: [source] } = await runAction('library-source.create', { title: 'Libro', url: '', body: 'Cap. 3' }, ctx());
+  assert.equal(source.url, '');
+  assert.equal(source.subtype, undefined);
+  assert.match(checkAction('document.store', { title: 'Entrevista' }, ctx()).failures.join(' '), /Elige un archivo/);
+  const big = { size: MAX_DOCUMENT_BYTES + 1, name: 'x.pdf', type: 'application/pdf' };
+  Object.setPrototypeOf(big, Blob.prototype);
+  assert.match(checkAction('document.store', { title: 'Grande', file: big }, ctx()).failures.join(' '), /15 MB/);
+  const file = new File(['hola'], 'entrevista.txt', { type: 'text/plain' });
+  const { saved: [doc], log } = await runAction('document.store', { title: 'Entrevista 1987', file }, ctx());
+  assert.equal(doc.fileName, 'entrevista.txt');
+  assert.equal(doc.mimeType, 'text/plain');
+  assert.equal(doc.blob, file);
+  assert.match(log.summary, /1 KB/);
+});
+
+test('redacción: fuentes sin duplicados, OPML pausado y deduplicado, activar y pausar', async () => {
+  const { map, ctx, logs } = memoryStore();
+  assert.match(checkAction('news-source.create', { title: 'Radio', url: 'https://radio.example/feed?x=1' }, ctx()).failures.join(' '), /parámetros/);
+  const { saved: [radio] } = await runAction('news-source.create', { title: 'Radio', url: 'https://radio.example/feed.xml', category: 'Actualidad' }, ctx());
+  assert.equal(radio.subtype, 'news');
+  assert.equal(radio.active, true);
+  assert.match(checkAction('news-source.create', { title: 'Otra', url: 'https://radio.example/feed.xml' }, ctx()).failures.join(' '), /ya está/);
+
+  const sources = [{ title: 'Radio', url: 'https://radio.example/feed.xml' }, { title: 'Diario', url: 'https://diario.example/rss' }, { title: 'Diario bis', url: 'https://diario.example/rss' }];
+  const { saved, log } = await runAction('news-source.import', { sources }, ctx());
+  assert.deepEqual(saved.map(s => [s.title, s.active]), [['Diario', false]]);
+  assert.equal(log.summary, '1 fuente(s) importadas desde OPML, pausadas');
+  assert.match(checkAction('news-source.import', { sources: [{ title: 'Diario', url: 'https://diario.example/rss' }] }, ctx()).failures.join(' '), /ya están/);
+  assert.deepEqual(checkAction('news-source.import', { sources: [] }, ctx()).failures, ['El archivo no contiene fuentes nuevas.']);
+
+  await runAction('news-source.set-active', { id: saved[0].id, active: true }, ctx());
+  assert.equal(map.get(saved[0].id).active, true);
+  assert.match(checkAction('news-source.set-active', { id: radio.id, active: 'sí' }, ctx()).failures.join(' '), /activa o pausada/);
+  assert.equal(logs().length, 3);
+});
+
+test('fichas editoriales: sin duplicados y dos ediciones seguidas no se pisan', async () => {
+  const { map, ctx } = memoryStore([{ id: 'p', type: 'project', title: 'Noticiero' }]);
+  const news = { title: 'Noticia', canonicalUrl: 'https://example.org/n/1', sourceName: 'Fuente', projectId: 'borrado' };
+  const { saved: [card] } = await runAction('editorial-item.create', news, ctx());
+  // The project of a source deleted since then is dropped instead of leaving a dangling link.
+  assert.deepEqual([card.projectId, card.readState, card.selectedForEmission, card.notes], ['', 'unread', false, '']);
+  assert.match(checkAction('editorial-item.create', news, ctx()).failures.join(' '), /Ya hay una ficha/);
+  assert.match(checkAction('editorial-item.create', { ...news, canonicalUrl: 'http://example.org/n/2' }, ctx()).failures.join(' '), /HTTPS/);
+
+  // Both edits start from the same card on screen; each only carries its own change.
+  await runAction('editorial-item.update', { id: card.id, readState: 'read' }, ctx());
+  await runAction('editorial-item.update', { id: card.id, selectedForEmission: true }, ctx());
+  const { log } = await runAction('editorial-item.update', { id: card.id, notes: '  Abrir con esta  ', projectId: 'p' }, ctx());
+  const stored = map.get(card.id);
+  assert.deepEqual([stored.readState, stored.selectedForEmission, stored.notes, stored.projectName], ['read', true, 'Abrir con esta', 'Noticiero']);
+  assert.equal(log.summary, 'Ficha «Noticia»: notas editadas, proyecto «Noticiero»');
+  const bad = checkAction('editorial-item.update', { id: card.id, readState: 'x', selectedForEmission: 'sí', notes: 'n'.repeat(3001), projectId: 'nope' }, ctx());
+  assert.equal(bad.failures.length, 4);
+  assert.match(checkAction('editorial-item.update', { id: card.id }, ctx()).failures.join(' '), /ningún cambio/);
+});
+
+test('canales de referencia: un registro por canal, sin el nombre de YouTube', async () => {
+  const { map, ctx } = memoryStore();
+  assert.match(checkAction('reference-channel.save', { channelId: 'UCcorto' }, ctx()).failures.join(' '), /no es válido/);
+  const first = await runAction('reference-channel.save', { channelId: CH, group: 'Historia', note: 'Formatos largos' }, ctx());
+  assert.equal(first.log.summary, `Canal de referencia ${CH} añadido (grupo «Historia»)`);
+  const again = await runAction('reference-channel.save', { channelId: CH }, ctx());
+  assert.equal(again.saved[0].id, first.saved[0].id);
+  assert.deepEqual([again.saved[0].group, again.saved[0].notes, again.saved[0].title], ['Historia', 'Formatos largos', '']);
+  assert.match(again.log.summary, /actualizado/);
+  assert.equal([...map.values()].filter(r => r.type === 'reference-channel').length, 1);
+});
+
+test('notas de la bitácora y borrados: confirmación obligatoria y resumen legible', async () => {
+  const { map, ctx } = memoryStore([{ id: 'r', type: 'reference-channel', channelId: CH, title: '' }]);
+  const { saved: [note] } = await runAction('observation.create', { title: 'Tema', body: 'Pregunta abierta' }, ctx());
+  assert.equal(note.type, 'editorial-note');
+  await assert.rejects(runAction('object.delete', { id: note.id }, ctx()), /confirmación/);
+  const { log } = await runAction('object.delete', { id: 'r' }, ctx({ confirmed: true }));
+  assert.equal(log.summary, `Borrado (reference-channel): ${CH}`);
+  assert.ok(!map.has('r'));
+});
+
+test('restaurar un respaldo es sensible, reemplaza todo y deja constancia después', async () => {
+  const { map, ctx, logs } = memoryStore([{ id: 'viejo', type: 'project', title: 'Antiguo' }, { id: 'nota', type: 'editorial-note', title: 'N', body: 'b' }]);
+  const records = [{ id: 'nuevo', type: 'project', title: 'Restaurado' }, { id: 'l0', type: 'action-log', title: 'Anterior', action: 'project.create', actor: 'usuario', summary: 's', at: NOW }];
+  await assert.rejects(runAction('backup.restore', { records }, ctx()), /confirmación/);
+  assert.ok(map.has('viejo'));
+  assert.match(checkAction('backup.restore', { records: 'x' }, ctx({ confirmed: true })).failures.join(' '), /no es válido/);
+  const result = await runAction('backup.restore', { records }, ctx({ confirmed: true }));
+  assert.equal(result.replaced, 2);
+  assert.ok(!map.has('viejo') && map.has('nuevo'));
+  // The restored history is kept and the restore itself is appended to it.
+  assert.deepEqual(logs().map(l => l.action).sort(), ['backup.restore', 'project.create']);
+  assert.equal(result.log.summary, 'Respaldo restaurado: 2 registros sustituyen a 2');
+});
+
+test('lo que escriben las acciones nuevas cabe en un respaldo válido', async () => {
+  const { map, ctx } = memoryStore();
+  const c = () => ctx();
+  const { saved: [p] } = await runAction('project.create', { title: 'P' }, c());
+  await runAction('work-item.create', { title: 'T', body: 'B', kind: 'idea', status: 'Idea', projectId: p.id }, c());
+  await runAction('library-source.create', { title: 'L', url: 'https://example.org/libro' }, c());
+  await runAction('document.store', { title: 'D', file: new File(['x'], 'd.txt', { type: 'text/plain' }) }, c());
+  await runAction('news-source.create', { title: 'F', url: 'https://example.org/rss' }, c());
+  await runAction('news-source.import', { sources: [{ title: 'G', url: 'https://example.org/atom' }] }, c());
+  const { saved: [card] } = await runAction('editorial-item.create', { title: 'N', canonicalUrl: 'https://example.org/n?id=3' }, c());
+  await runAction('editorial-item.update', { id: card.id, readState: 'read', notes: 'mía' }, c());
+  await runAction('observation.create', { title: 'O', body: 'texto' }, c());
+  await runAction('reference-channel.save', { channelId: CH, group: 'G' }, c());
+  const bundle = JSON.parse(await createBackup([...map.values()], NOW));
+  const restored = validateBackup(bundle);
+  assert.equal(restored.length, map.size);
+  assert.equal(restored.filter(r => r.type === 'action-log').length, 10);
+});
+
+test('los módulos migrados no escriben directamente en IndexedDB', () => {
+  for (const file of ['docs/js/workspace.js', 'docs/js/references.js']) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
+  }
+  for (const name of ['project.delete', 'object.delete', 'backup.restore']) assert.equal(ACTION_TYPES[name].sensitive, true, name);
+});
+
+test('cada módulo sólo se redibuja con los cambios que le conciernen', () => {
+  const event = types => ({ detail: { action: 'x', ids: [], types } });
+  assert.equal(concerns(event(['editorial-note']), ['research', 'growth-goal']), false);
+  assert.equal(concerns(event(['reference-channel']), ['research', 'growth-goal']), false);
+  assert.equal(concerns(event(['growth-goal']), ['research', 'growth-goal']), true);
+  assert.equal(concerns({ detail: {} }, ['research']), true, 'sin tipos, se redibuja por prudencia');
+});

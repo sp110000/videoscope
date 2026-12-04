@@ -1,4 +1,5 @@
 import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
+import { concerns } from './action-runner.js';
 import { researchSummary } from './research.js';
 
 const TYPE = 'research';
@@ -218,6 +219,7 @@ export async function initResearch(config) {
     status('Investigación creada y activa. Usa el explorador para añadir ejemplos y canales.');
   });
   $('research-active').addEventListener('change', () => render());
-  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed']) window.addEventListener(event, () => render().catch(console.error));
+  window.addEventListener('videoscope:records-replaced', () => render().catch(console.error));
+  window.addEventListener('videoscope:objects-changed', event => { if (concerns(event, ['research', 'growth-goal'])) render().catch(console.error); });
   await render();
 }
