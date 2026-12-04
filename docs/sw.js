@@ -1,4 +1,4 @@
-const CACHE = 'videoscope-shell-v18';
+const CACHE = 'videoscope-shell-v19';
 const CORE = [
   './', './index.html', './styles.css', './manifest.webmanifest', './icon.svg',
   './icons/icon-192.svg', './icons/icon-512.svg', './js/app.js', './js/youtube.js',

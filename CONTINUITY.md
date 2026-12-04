@@ -322,3 +322,46 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Publicada con el PR 
 1. Propietario: ejecutar el script con una exportación propia y compartir la salida.
 2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
 3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).
+
+## Fase 8 (2026-12-04): estudio, redacción, bitácora y referencias con acciones auditadas (0.8.0, sin publicar)
+Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security-hardening`; sin PR ni despliegue, porque el propietario no lo ha pedido para esta versión.
+
+### Qué se hizo
+- **Tarea 1 del roadmap (9b9fdf9):**
+  - `workspace.js` y `references.js` ya no escriben directamente en IndexedDB.
+  - 12 acciones nuevas en `actions.js`. Los borrados piden confirmación (`confirmAndDelete()` en `action-runner.js`) y ejecutan la acción sensible.
+  - La restauración del respaldo es una acción sensible: reemplaza todo en una transacción y se anota después.
+- **Correcciones encontradas al migrar:**
+  - pérdida de cambios en las fichas editoriales;
+  - elemento sin contenido descartado sin aviso;
+  - feeds con parámetros que luego rompían la restauración;
+  - fuentes de noticias mezcladas en la biblioteca;
+  - restauración que no refrescaba la redacción;
+  - errores de la bitácora en la vista equivocada.
+
+  Detalle en CHANGELOG 0.8.0.
+- **Redibujado selectivo:** el aviso `objects-changed` lleva `types`. Investigación, laboratorio y decisiones sólo se redibujan si les concierne.
+
+### Decisiones técnicas
+- **Confirmación de borrados:** diálogo nativo del navegador (`window.confirm`), como ya hacía la restauración. Es accesible sin trabajo adicional y bloquea la página hasta responder. La respuesta es lo que se pasa como `confirmed: true`; nada la presupone.
+- **Borrar un proyecto** es su propia acción, porque escribe varios registros (desvincular) además de borrar. Desvincula tareas, referencias, documentos y fichas; antes las fichas quedaban apuntando a un proyecto inexistente. No toca `decision.projectRef`: cambiar el estado de una decisión al borrar su proyecto sería una decisión de producto que nadie ha pedido.
+- **Ediciones parciales:** `editorial-item.update` recibe sólo el campo cambiado y lo aplica sobre el registro leído dentro de `exclusive()`. Así se corrige la pérdida de cambios sin bloquear la interfaz.
+- **Validación:** los mismos límites que `backup.js`. Se eligió así para que nada guardado pueda romper una restauración, y una prueba lo comprueba. Consecuencia visible: un feed con `?…` o `#…` ya no se acepta en el directorio (el respaldo y el OPML ya lo rechazaban).
+- **Notas de la bitácora:** usan `observation.create`, la misma acción que propone el analista. El tipo de registro y los límites son los mismos; el registro distingue al actor (`usuario` o `asistente-ia`).
+- **Redibujado:** el problema apareció en la prueba de aceptación. Guardar un canal de referencia ahora emite `objects-changed`, la investigación se redibujaba y borraba el texto de la evidencia. Se filtró por tipo en los módulos que redibujan formularios. Crecimiento, el globo, el grafo y el centro de mando siguen redibujándose con cualquier acción porque muestran el registro de acciones o todos los objetos.
+- **Versión 0.8.0 y caché v19:** cambia el comportamiento (confirmaciones y validaciones nuevas), no sólo corrige. Los archivos en caché son los mismos.
+
+### Pruebas
+- `npm run test:web`: 161/161 (12 nuevas en `tests/workspace-actions.test.js`; `web.test.js` ahora comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones).
+- Playwright local: 49/49 dos veces seguidas. Nuevo `workspace-actions.spec.js` con 4 pruebas.
+- La prueba de aceptación y la nueva, repetidas 5 veces con 3 trabajadores: 25/25.
+- Se comprobó que la prueba de la bitácora falla con el redibujado anterior: el campo de la evidencia queda vacío.
+- Comprobación de secretos limpia.
+
+### Bloqueos reales (requieren al propietario)
+- Los de la fase 7: exportación original de Studio y clave real en el dominio.
+- Publicar la 0.8.0 requiere que el propietario lo pida (PR, fusión y despliegue).
+
+### Siguiente acción exacta
+1. Propietario: si quiere publicar la 0.8.0, pedir el PR, la fusión y el despliegue.
+2. Siguiente trabajo de producto: tarea 10 del roadmap. Migrar a acciones la investigación, las decisiones, el laboratorio y las importaciones de analítica, en ese orden; la investigación es la que más escribe.

@@ -2,6 +2,47 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.8.0] — 2026-12-04 — Sin publicar (rama `security-hardening`)
+
+**Todo cambio del estudio, la redacción, la bitácora y las referencias queda auditado**
+- Estos módulos ya no escriben directamente en IndexedDB. Cada cambio pasa por una acción: se valida antes de escribir, se serializa y deja una entrada en el registro de acciones (Crecimiento → «Registro de acciones (auditoría)»).
+- 12 acciones nuevas, documentadas en [ACTIONS.md](ACTIONS.md):
+  - proyectos: `project.create` y `project.delete`;
+  - producción y biblioteca: `work-item.create`, `library-source.create` y `document.store`;
+  - redacción: `news-source.create`, `news-source.import` (OPML), `news-source.set-active`, `editorial-item.create` y `editorial-item.update`;
+  - `reference-channel.save` y `backup.restore`.
+
+  Las notas de la bitácora usan `observation.create`.
+- **Borrados:** piden confirmación en el diálogo del navegador y ejecutan la acción sensible `object.delete`. Si cancelas, no cambia nada. Afecta a proyectos, tareas, referencias, documentos, fuentes, fichas, notas y canales de referencia.
+- **Borrar un proyecto** es una acción sensible propia. Sus tareas, referencias, documentos y fichas no se borran: quedan sin proyecto. Antes, las fichas editoriales conservaban un vínculo a un proyecto inexistente.
+- **Restaurar un respaldo** es una acción sensible. Reemplaza todo en una transacción y después anota la restauración, de modo que el historial restaurado la incluye.
+- Los límites son los mismos que aplica el validador del respaldo: lo que se guarda siempre se puede restaurar.
+
+**Correcciones encontradas durante la migración**
+- **Fichas editoriales:** marcar «Leída» y después «Incluir en emisión» deshacía el primer cambio, porque se guardaba la copia de la pantalla. Ahora cada cambio se aplica sobre la ficha guardada.
+- **Estudio:** un elemento sin contenido se descartaba sin aviso. Ahora se indica el motivo.
+- **Directorio de fuentes:** aceptaba feeds con parámetros o fragmento que después impedían restaurar el respaldo. Ahora se rechazan al guardar, como ya hacían el respaldo y el OPML.
+- **Biblioteca:** mezclaba las fuentes de noticias con la bibliografía. Ahora sólo aparecen en el directorio de la redacción.
+- **Restauración:** ahora refresca también el directorio de fuentes y las fichas.
+- **Bitácora:** tiene su propia línea de estado. Antes los errores aparecían en la vista Estudio.
+- **Redibujado:** el aviso `objects-changed` incluye los tipos de registro afectados. Investigación, laboratorio y decisiones sólo se redibujan si les concierne. Sin esto, guardar una nota borraba la evidencia que se estaba escribiendo en la misma vista; lo detectó la prueba de aceptación.
+
+**Pruebas**
+- `tests/workspace-actions.test.js` (12 pruebas):
+  - criterios de cada acción, confirmación de las sensibles;
+  - ediciones parciales sin pérdida;
+  - un respaldo con lo que escriben las acciones nuevas pasa la validación;
+  - `workspace.js` y `references.js` no usan `saveRecord` ni `deleteRecord`.
+- `tests/browser/workspace-actions.spec.js` (4 pruebas):
+  - borrar con cancelación y con aceptación; borrar un proyecto;
+  - dos cambios seguidos en una ficha;
+  - fuente duplicada; nota con investigación abierta;
+  - restaurar un respaldo y su anotación.
+
+**Sin cambios**
+- Investigación, decisiones (salvo `decision.to-project`), laboratorio e importaciones de analítica todavía escriben directamente. Es la tarea 10 del roadmap.
+- Service worker `videoscope-shell-v19`; mismos archivos en caché.
+
 ## [0.7.1] — 2026-12-04 — Publicada en `main` (bb41091, PR #4)
 
 **Accesibilidad y móvil (auditoría automatizada de las 13 vistas)**

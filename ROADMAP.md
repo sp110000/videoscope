@@ -86,10 +86,11 @@
 | 0.6.1 | Publicada en `main` (02333e9, SW v16); `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
 | 0.7.0 | Publicada en `main` (6f1ac32, PR #3, SW v17); `production-update.spec.js` en verde en el dominio | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
 | 0.7.1 | **Publicada en `main` (bb41091, PR #4, SW v18)**; `production-update.spec.js` en verde en el dominio | Auditoría de accesibilidad de las 13 vistas; panel de acceso más ligero; importador de Studio: tipo de archivo, serie por contenido, exportación completa con comprobación cruzada y script local; estructura de títulos de las referencias |
+| 0.8.0 | Preparada en `security-hardening` (SW v19), **sin publicar** | Estudio, redacción, bitácora, canales de referencia y restauración del respaldo pasan por acciones auditadas; borrados con confirmación |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
-1. Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.
+1. ~~Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.~~ **Hecho (9b9fdf9, 0.8.0 sin publicar):** 12 acciones nuevas (ver [ACTIONS.md](ACTIONS.md)); borrados con confirmación; prueba que impide volver a escribir directamente desde esos módulos.
 2. ~~Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.~~ **Hecho (publicado en 0.7.1):** `title-structure.js`, en Canales y en el Laboratorio. Pendiente: probarlo con canales reales.
 3. ~~Auditar accesibilidad y uso en móvil en cada vista.~~ **Hecho (4286aa9, publicado en 0.7.1):** `tests/helpers/a11y.js` y `a11y.spec.js`. Pendiente: probar con un lector de pantalla real.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
@@ -98,6 +99,7 @@
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
 8. ~~Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada.~~ **Hecho (4286aa9).** Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
 9. Importador de Studio: cerrar el contraste del formato con una exportación original del propietario (`scripts/check-studio-export.mjs`). Si aparece otra configuración regional, añadir sus encabezados sólo con esa evidencia.
+10. Migrar a acciones lo que todavía escribe directamente: investigación, decisiones (salvo `decision.to-project`), laboratorio de contenido e importaciones de analítica. Lista en [ACTIONS.md](ACTIONS.md#quién-escribe-todavía-directamente).
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.

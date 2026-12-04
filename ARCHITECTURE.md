@@ -41,6 +41,9 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
    - `exclusive()` serializa las secuencias leer-modificar-escribir.
    - Migración v1→v2 probada.
 4. **Acciones:** `actions.js` (criterios, sensibles, auditoría, aprobación humana para la IA) y `action-runner.js`. Ver [ACTIONS.md](ACTIONS.md).
+   - Desde la 0.8.0 escriben mediante acciones el estudio, la redacción y la bitácora (`workspace.js`), los canales de referencia (`references.js`) y la restauración del respaldo, además de Crecimiento, el globo, el mapa y el analista.
+   - Los borrados usan `confirmAndDelete()`: diálogo del navegador y acción sensible.
+   - Todavía escriben directamente: `research-ui.js`, `decisions.js`, `title-lab.js`, `own-analytics.js` y `oauth-ui.js` (tarea 10 del roadmap).
 5. **Motores (núcleos puros, probados en Node):**
 
    | Motor | Módulo |
@@ -63,7 +66,7 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
 
 Eventos entre módulos (`CustomEvent` en `window`):
 - `videoscope:records-replaced` (restauración)
-- `videoscope:objects-changed` (acciones)
+- `videoscope:objects-changed` (acciones; `detail.types` lista los tipos afectados y `concerns()` evita redibujar formularios por cambios ajenos)
 - `videoscope:analytics-changed`
 - `videoscope:decision-saved`
 - `videoscope:workspace-changed`
