@@ -129,3 +129,39 @@ test('restaurar un respaldo reemplaza los registros y anota la restauración', a
   expect(log.map(e => e.action)).toEqual(['project.create', 'backup.restore']);
   expect(log[1].summary).toBe('Respaldo restaurado: 2 registros sustituyen a 2');
 });
+
+test('investigación: cada cambio queda auditado, el formulario no se duplica y borrar pide confirmación', async ({ page }) => {
+  await page.goto('/#research');
+  await page.fill('#research-topic', 'Puentes de Bogotá');
+  await page.click('#research-form button[type=submit]');
+  const detail = page.locator('#research-detail');
+  await detail.getByLabel('Nuevo término').fill('puente');
+  await detail.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await expect(detail).toContainText('puente · propio');
+  await detail.getByLabel('Nuevo término').fill('puente');
+  await detail.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await expect(page.locator('#research-status')).toHaveText('Ya está en la investigación.');
+  await detail.getByLabel('Texto de la evidencia').fill('Ningún video muestra el puente de 1905');
+  await page.locator('#research-detail form', { has: page.getByLabel('Texto de la evidencia') }).getByRole('button', { name: 'Registrar evidencia' }).click();
+  await expect(detail).toContainText('A favor: Ningún video muestra el puente de 1905');
+  await detail.getByLabel('Oportunidad editorial').fill('Comparar fotos de archivo');
+  await detail.getByLabel('Estado de la investigación').selectOption('propuesta');
+  await expect(detail.getByLabel('Estado de la investigación')).toHaveValue('propuesta');
+  // Several actions in a row, each followed by two renders: the form must appear once.
+  await expect(detail.getByLabel('Título de trabajo')).toHaveCount(1);
+  await expect(detail.getByLabel('Oportunidad editorial')).toHaveValue('Comparar fotos de archivo');
+  await detail.locator('.record-item', { hasText: 'Ningún video muestra' }).getByRole('button', { name: 'Quitar' }).click();
+  await expect(detail).not.toContainText('A favor: Ningún video muestra');
+
+  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Puentes de Bogotá»'); dialog.dismiss(); });
+  await detail.getByRole('button', { name: 'Borrar investigación' }).click();
+  await expect(detail).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await detail.getByRole('button', { name: 'Borrar investigación' }).click();
+  await expect(page.locator('#research-status')).toContainText('Investigación borrada');
+  await expect(detail).toBeHidden();
+
+  const log = await auditLog(page);
+  expect(log.map(e => e.action)).toEqual(['research.create', 'research.add', 'research.add-evidence', 'research.edit', 'research.edit', 'research.remove', 'object.delete']);
+  expect(log[5].summary).toBe('«Puentes de Bogotá»: evidencia quitada: Ningún video muestra el puente de 1905');
+});

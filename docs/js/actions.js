@@ -50,6 +50,26 @@ const projectFields = (p, ctx) => {
 const feedCriterion = p => (!httpsUrl(p.url, { feed: true }) ? 'Usa una URL de feed HTTPS sin usuario, contraseña, parámetros ni fragmento.' : null);
 const sourceLabel = r => clip(r?.title || r?.channelId || r?.id, 80);
 
+// Research files: the limits of backup.js (STRUCTURED.research).
+export const RESEARCH_STATUSES = ['abierta', 'propuesta', 'descartada'];
+export const RESEARCH_STANCES = ['favor', 'contra', 'neutral'];
+export const PROPOSAL_FORMATS = ['Video largo', 'Short', 'Directo', 'Serie'];
+const VIDEO = /^[A-Za-z0-9_-]{11}$/;
+const RESEARCH_LIMITS = { terms: 200, examples: 500, channels: 200, evidence: 500 };
+const researchOf = (p, ctx) => (ctx.get?.(p.id)?.type === 'research' ? ctx.get(p.id) : null);
+const researchCriterion = (p, ctx) => (!researchOf(p, ctx) ? 'Elige o crea una investigación activa.' : null);
+const researchLabel = (p, ctx) => clip(ctx.get?.(p.id)?.title, 80);
+/** New items of research.add, without the ones already in the file or repeated in the request. */
+function researchAdditions(p, r) {
+  const terms = [], examples = [], channels = [];
+  const seen = { terms: new Set((r?.terms || []).map(t => t.text)), examples: new Set((r?.examples || []).map(e => e.videoId)), channels: new Set((r?.channels || []).map(c => c.channelId)) };
+  for (const t of p.terms || []) { const text = clip(t?.text, 80); if (text && !seen.terms.has(text)) { seen.terms.add(text); terms.push({ text, origin: t.origin === 'muestra' ? 'muestra' : 'propio' }); } }
+  for (const id of p.videoIds || []) if (!seen.examples.has(id)) { seen.examples.add(id); examples.push({ videoId: id, stance: 'neutral', note: '' }); }
+  for (const id of p.channelIds || []) if (!seen.channels.has(id)) { seen.channels.add(id); channels.push({ channelId: id, note: '' }); }
+  return { terms, examples, channels };
+}
+const RESEARCH_PARTS = { term: ['terms', 'text', 'término quitado'], example: ['examples', 'videoId', 'ejemplo quitado'], channel: ['channels', 'channelId', 'canal quitado'], evidence: ['evidence', 'id', 'evidencia quitada'] };
+
 function addDays(isoDate, days) {
   const d = new Date(`${isoDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -369,6 +389,109 @@ export const ACTION_TYPES = {
         group: clip(blank(p.group) ? existing?.group : p.group, 80), notes: clip(blank(p.note) ? existing?.notes : p.note, 2000), createdAt: existing?.createdAt || ctx.now }] };
     },
     summary: (p, ctx) => `Canal de referencia ${p.channelId}${listOf(ctx, 'reference-channel').some(r => r.channelId === p.channelId) ? ' actualizado' : ' añadido'}${blank(p.group) ? '' : ` (grupo «${clip(p.group, 40)}»)`}`
+  },
+  'research.create': {
+    label: 'Crear investigación', sensitive: false,
+    criteria: [p => (blank(p.title) ? 'Escribe un tema para la investigación.' : null)],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'research', title: clip(p.title, 160), terms: [], examples: [], channels: [], evidence: [], opportunity: '', proposal: {}, status: 'abierta', createdAt: ctx.now }] }),
+    summary: p => `Investigación creada: «${clip(p.title, 120)}»`
+  },
+  'research.add': {
+    label: 'Añadir a la investigación', sensitive: false,
+    criteria: [
+      researchCriterion,
+      p => ((p.videoIds || []).some(id => !VIDEO.test(String(id))) ? 'ID de video no válido.' : null),
+      p => ((p.channelIds || []).some(id => !CHANNEL.test(String(id))) ? 'ID de canal no válido.' : null),
+      p => ((p.terms || []).some(t => blank(t?.text)) ? 'Algún término está vacío.' : null),
+      (p, ctx) => {
+        const r = researchOf(p, ctx);
+        if (!r) return null;
+        const add = researchAdditions(p, r);
+        if (!add.terms.length && !add.examples.length && !add.channels.length) return 'Ya está en la investigación.';
+        const full = Object.entries(add).find(([k, list]) => (r[k] || []).length + list.length > RESEARCH_LIMITS[k]);
+        return full ? `La investigación admite como máximo ${RESEARCH_LIMITS[full[0]]} elementos de ese tipo.` : null;
+      }
+    ],
+    apply: (p, ctx) => {
+      const r = researchOf(p, ctx), add = researchAdditions(p, r);
+      return { save: [{ ...r, terms: [...(r.terms || []), ...add.terms], examples: [...(r.examples || []), ...add.examples], channels: [...(r.channels || []), ...add.channels] }] };
+    },
+    summary: (p, ctx) => {
+      const add = researchAdditions(p, researchOf(p, ctx));
+      const parts = [[add.terms, 'término(s)'], [add.examples, 'ejemplo(s)'], [add.channels, 'canal(es)']].filter(([l]) => l.length).map(([l, n]) => `${l.length} ${n}`);
+      return `«${researchLabel(p, ctx)}»: ${parts.join(', ')} añadido(s)`;
+    }
+  },
+  'research.remove': {
+    label: 'Quitar de la investigación', sensitive: false,
+    criteria: [
+      researchCriterion,
+      p => (!RESEARCH_PARTS[p.part] ? 'No se reconoce qué quitar.' : null),
+      (p, ctx) => {
+        const r = researchOf(p, ctx), part = RESEARCH_PARTS[p.part];
+        return r && part && !(r[part[0]] || []).some(x => x[part[1]] === p.key) ? 'Ese elemento ya no está en la investigación.' : null;
+      }
+    ],
+    apply: (p, ctx) => { const r = researchOf(p, ctx), [field, key] = RESEARCH_PARTS[p.part]; return { save: [{ ...r, [field]: r[field].filter(x => x[key] !== p.key) }] }; },
+    // The removed text goes into the log, so an evidence removed by mistake can be written again.
+    summary: (p, ctx) => {
+      const r = researchOf(p, ctx), [field, key, label] = RESEARCH_PARTS[p.part];
+      const item = (r?.[field] || []).find(x => x[key] === p.key);
+      return `«${researchLabel(p, ctx)}»: ${label}: ${clip(item?.text || p.key, 160)}`;
+    }
+  },
+  'research.annotate-example': {
+    label: 'Anotar un ejemplo', sensitive: false,
+    criteria: [
+      researchCriterion,
+      (p, ctx) => (researchOf(p, ctx) && !(researchOf(p, ctx).examples || []).some(e => e.videoId === p.videoId) ? 'Ese ejemplo ya no está en la investigación.' : null),
+      p => (p.stance === undefined && p.note === undefined ? 'No hay ningún cambio que guardar.' : null),
+      p => (p.stance !== undefined && !RESEARCH_STANCES.includes(p.stance) ? 'La postura no es válida.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = researchOf(p, ctx);
+      const examples = r.examples.map(e => (e.videoId !== p.videoId ? e : { ...e, ...(p.stance !== undefined ? { stance: p.stance } : {}), ...(p.note !== undefined ? { note: clip(p.note, 300) } : {}) }));
+      return { save: [{ ...r, examples }] };
+    },
+    summary: (p, ctx) => `«${researchLabel(p, ctx)}»: ejemplo ${p.videoId}${p.stance !== undefined ? ` (${p.stance})` : ''}${p.note !== undefined ? ', nota editada' : ''}`
+  },
+  'research.add-evidence': {
+    label: 'Registrar evidencia', sensitive: false,
+    criteria: [
+      researchCriterion,
+      p => (blank(p.text) ? 'Escribe la evidencia: una observación verificable.' : null),
+      p => (!RESEARCH_STANCES.includes(p.stance) ? 'Indica si la evidencia es a favor, en contra o de contexto.' : null),
+      (p, ctx) => ((researchOf(p, ctx)?.evidence || []).length >= RESEARCH_LIMITS.evidence ? `Como máximo ${RESEARCH_LIMITS.evidence} evidencias por investigación.` : null)
+    ],
+    apply: (p, ctx) => { const r = researchOf(p, ctx); return { save: [{ ...r, evidence: [...(r.evidence || []), { id: ctx.newId(), text: clip(p.text, 500), stance: p.stance, ref: clip(p.ref, 300) }] }] }; },
+    summary: (p, ctx) => `«${researchLabel(p, ctx)}»: evidencia ${p.stance}: ${clip(p.text, 150)}`
+  },
+  'research.edit': {
+    label: 'Editar investigación', sensitive: false,
+    criteria: [
+      researchCriterion,
+      p => (['opportunity', 'proposal', 'status', 'goalId'].every(k => p[k] === undefined) ? 'No hay ningún cambio que guardar.' : null),
+      p => (p.status !== undefined && !RESEARCH_STATUSES.includes(p.status) ? 'El estado de la investigación no es válido.' : null),
+      p => (p.proposal !== undefined && (typeof p.proposal !== 'object' || p.proposal === null) ? 'La propuesta no es válida.' : null),
+      p => (p.proposal?.format !== undefined && !PROPOSAL_FORMATS.includes(p.proposal.format) ? 'Elige un formato de la lista.' : null),
+      (p, ctx) => (!blank(p.goalId) && ctx.get?.(p.goalId)?.type !== 'growth-goal' ? 'El objetivo indicado no existe.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = researchOf(p, ctx), changes = {};
+      if (p.opportunity !== undefined) changes.opportunity = clip(p.opportunity, 3000);
+      if (p.proposal !== undefined) changes.proposal = { title: clip(p.proposal.title, 150), angle: clip(p.proposal.angle, 2000), format: p.proposal.format || PROPOSAL_FORMATS[0] };
+      if (p.status !== undefined) changes.status = p.status;
+      if (p.goalId !== undefined) changes.goalId = blank(p.goalId) ? '' : p.goalId;
+      return { save: [{ ...r, ...changes }] };
+    },
+    summary: (p, ctx) => {
+      const parts = [];
+      if (p.opportunity !== undefined) parts.push('oportunidad editada');
+      if (p.proposal !== undefined) parts.push('propuesta editada');
+      if (p.status !== undefined) parts.push(`estado ${p.status}`);
+      if (p.goalId !== undefined) parts.push(blank(p.goalId) ? 'sin objetivo' : `objetivo «${clip(ctx.get?.(p.goalId)?.title, 60)}»`);
+      return `«${researchLabel(p, ctx)}»: ${parts.join(', ')}`;
+    }
   },
   'backup.restore': {
     label: 'Restaurar respaldo', sensitive: true,

@@ -189,7 +189,7 @@ test('lo que escriben las acciones nuevas cabe en un respaldo válido', async ()
 });
 
 test('los módulos migrados no escriben directamente en IndexedDB', () => {
-  for (const file of ['docs/js/workspace.js', 'docs/js/references.js']) {
+  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
   }
@@ -202,4 +202,44 @@ test('cada módulo sólo se redibuja con los cambios que le conciernen', () => {
   assert.equal(concerns(event(['reference-channel']), ['research', 'growth-goal']), false);
   assert.equal(concerns(event(['growth-goal']), ['research', 'growth-goal']), true);
   assert.equal(concerns({ detail: {} }, ['research']), true, 'sin tipos, se redibuja por prudencia');
+});
+
+test('investigación: crear, añadir sin duplicados, anotar, evidencias, editar y quitar con rastro', async () => {
+  const VID = 'abcdefghijk';
+  const { map, ctx, logs } = memoryStore([{ id: 'g', type: 'growth-goal', title: 'Publicar 2 videos', status: 'activa' }]);
+  assert.match(checkAction('research.create', { title: ' ' }, ctx()).failures.join(' '), /tema/);
+  const { saved: [r] } = await runAction('research.create', { title: 'Tranvías de Medellín' }, ctx());
+  assert.deepEqual([r.status, r.examples, r.evidence], ['abierta', [], []]);
+
+  assert.match(checkAction('research.add', { id: 'nope', videoIds: [VID] }, ctx()).failures.join(' '), /investigación activa/);
+  assert.match(checkAction('research.add', { id: r.id, videoIds: ['corto'], channelIds: ['UCx'] }, ctx()).failures.join(' '), /video no válido.*canal no válido/);
+  const added = await runAction('research.add', { id: r.id, videoIds: [VID, VID], channelIds: [CH], terms: [{ text: 'tranvía', origin: 'muestra' }, { text: 'tranvía', origin: 'propio' }] }, ctx());
+  assert.equal(added.log.summary, '«Tranvías de Medellín»: 1 término(s), 1 ejemplo(s), 1 canal(es) añadido(s)');
+  assert.deepEqual(map.get(r.id).terms, [{ text: 'tranvía', origin: 'muestra' }]);
+  assert.match(checkAction('research.add', { id: r.id, videoIds: [VID] }, ctx()).failures.join(' '), /Ya está en la investigación/);
+
+  await runAction('research.annotate-example', { id: r.id, videoId: VID, stance: 'favor' }, ctx());
+  await runAction('research.annotate-example', { id: r.id, videoId: VID, note: 'Usa mapas antiguos' }, ctx());
+  assert.deepEqual(map.get(r.id).examples, [{ videoId: VID, stance: 'favor', note: 'Usa mapas antiguos' }]);
+  assert.match(checkAction('research.annotate-example', { id: r.id, videoId: VID, stance: 'quizá' }, ctx()).failures.join(' '), /postura/);
+
+  assert.equal(checkAction('research.add-evidence', { id: r.id, text: '', stance: 'otra' }, ctx()).failures.length, 2);
+  const { saved: [withEvidence] } = await runAction('research.add-evidence', { id: r.id, text: ' Ningún video usa planos de 1921 ', stance: 'favor', ref: 'Revisión manual' }, ctx());
+  const evidence = withEvidence.evidence[0];
+  assert.equal(evidence.text, 'Ningún video usa planos de 1921');
+
+  assert.equal(checkAction('research.edit', { id: r.id, status: 'cerrada', proposal: { format: 'Podcast' }, goalId: 'x' }, ctx()).failures.length, 3);
+  await runAction('research.edit', { id: r.id, opportunity: 'Mapas superpuestos', proposal: { title: 'Medellín en tranvía', angle: 'Antes y ahora', format: 'Video largo' }, status: 'propuesta', goalId: 'g' }, ctx());
+  const edited = map.get(r.id);
+  assert.deepEqual([edited.opportunity, edited.proposal.format, edited.status, edited.goalId], ['Mapas superpuestos', 'Video largo', 'propuesta', 'g']);
+
+  const removed = await runAction('research.remove', { id: r.id, part: 'evidence', key: evidence.id }, ctx());
+  assert.equal(removed.log.summary, '«Tranvías de Medellín»: evidencia quitada: Ningún video usa planos de 1921');
+  assert.equal(map.get(r.id).evidence.length, 0);
+  assert.match(checkAction('research.remove', { id: r.id, part: 'evidence', key: evidence.id }, ctx()).failures.join(' '), /ya no está/);
+  assert.match(checkAction('research.remove', { id: r.id, part: 'otra', key: 'x' }, ctx()).failures.join(' '), /qué quitar/);
+  // create, add, two annotations, evidence, edit and remove.
+  assert.equal(logs().length, 7);
+  // What the actions wrote is still a restorable backup.
+  assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
 });
