@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.12.0] — 2026-12-04 — Publicada en `main` (caché v27)
+
+**Tarea 9: informe «Ubicación geográfica» de Studio.**
+- Se reconoce la columna «Área geográfica», según los encabezados de la exportación original del propietario. Se importa como informe de audiencia por país, la misma forma que el de la API, y el globo lo usa en «Tu audiencia en este país» y en «Colorear por».
+- Sus valores todavía no se han visto (el canal no tenía visualizaciones). Por eso sólo se aceptan códigos ISO o nombres de país en español exactos (`countryCode`, sin distinguir mayúsculas ni tildes). Cualquier otra fila se omite con aviso: no se adivina.
+- Alias nuevo: «Duración media de las visualizaciones».
+- El estado del formato pasa a: encabezados y estructura contrastados con una exportación original; valores aún sin contrastar.
+- Prueba de navegador estabilizada: el alto del globo en móvil se mide cuando el globo está listo.
+
 ## [0.11.1] — 2026-12-04 — Publicada en `main` (caché v26)
 
 **Tarea 9, primer contraste con una exportación original del propietario** (Studio en español, canal sin videos todavía: 0 visualizaciones). Sólo se contrastó la **estructura**; los valores eran todos cero.

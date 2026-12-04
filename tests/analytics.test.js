@@ -336,3 +336,23 @@ test('Studio es (exportación original del propietario, 2026-12-04): cabeceras d
   assert.deepEqual(studioNamePeriod('Contenido 2026-11-06_2026-12-04 Canal'), { start: '2026-11-06', end: '2026-12-03' });
   assert.equal(studioNamePeriod('Datos de la tabla.csv'), null);
 });
+
+test('Studio «Ubicación geográfica» (encabezados de la exportación original del propietario): tabla por país sin adivinar', async () => {
+  const { analyzeStudioCsv: analyze, countryCode } = await import('../docs/js/analytics.js');
+  assert.equal(countryCode('CO'), 'CO');
+  assert.equal(countryCode('México'), 'MX');
+  assert.equal(countryCode('espana'), 'ES');
+  assert.equal(countryCode('Atlántida'), null);
+  // Headers as exported; rows are synthetic test data.
+  const csv = 'Área geográfica,Visualizaciones,Tiempo de visualización (horas),Duración media de las visualizaciones\nTotal,30,1.5,0:03:00\nCO,20,1.0,0:03:00\nMéxico,9,0.4,0:02:40\nDesconocido,1,0.1,0:06:00\n';
+  const a = analyze(csv);
+  assert.equal(a.reportType, 'country');
+  assert.deepEqual(a.unknown, []);
+  assert.deepEqual(a.countries.map(c => c.country), ['CO', 'MX']);
+  assert.equal(a.countries[0].metrics.views, 20);
+  assert.equal(a.totals.views, 30);
+  assert.ok(a.issues.some(i => i.includes('Desconocido') && i.includes('no se adivina')));
+  const empty = analyze('Área geográfica,Visualizaciones,Tiempo de visualización (horas),Duración media de las visualizaciones\nTotal,0,0,0:00:00\n');
+  assert.equal(empty.reportType, 'country');
+  assert.deepEqual(empty.countries, []);
+});

@@ -24,6 +24,9 @@ test('inicio en Pixel 5: el globo cabe sin desbordes ni objetivos pequeños', as
   const page = await context.newPage();
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  // The canvas is sized after the countries load; measure once the globe reports it is ready.
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox()).height).toBeGreaterThanOrEqual(300);
   const box = await page.locator('#geo-canvas').boundingBox();
   expect(box.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(box.height).toBeGreaterThanOrEqual(300);

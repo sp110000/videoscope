@@ -15,7 +15,7 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
   await page.goto('/#analytics');
   await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-02-01 Canal.csv', csv(100, 4)));
   await page.click('#oa-form button[type=submit]');
-  await expect(page.locator('#oa-preview')).toContainText('sin comprobar con una exportación original');
+  await expect(page.locator('#oa-preview')).toContainText('valores aún sin contrastar');
   await expect(page.locator('#oa-preview')).toContainText('fila «Total» detectada');
   await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
   await page.click('#oa-save');
@@ -166,4 +166,21 @@ test('exportación completa de Studio: tres archivos a la vez, periodo de las se
   await expect(page.locator('#oa-save')).toBeHidden();
   expect(await auditView(page)).toEqual([]);
   expect(network).toBe(0);
+});
+
+test('importa «Ubicación geográfica» de Studio y el globo muestra la audiencia de ese país', async ({ page }) => {
+  // Headers of the owner's original export (es); rows are synthetic test data.
+  const geo = 'Área geográfica,Visualizaciones,Tiempo de visualización (horas),Duración media de las visualizaciones\nTotal,40,2,0:03:00\nCO,30,1.5,0:03:00\nMéxico,10,0.5,0:03:00\n';
+  await page.goto('/#analytics');
+  await page.setInputFiles('#oa-file', file('Datos de la tabla.csv', geo));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-preview')).toContainText('2 país(es)');
+  await page.fill('#oa-start', '2026-11-06'); await page.fill('#oa-end', '2026-12-03');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
+  await page.goto('/#globe');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-audience')).toContainText('75');
 });

@@ -6,12 +6,15 @@
 // and the documentation of an MIT-licensed third-party importer. It has NOT been checked against an original
 // export downloaded by the channel owner; the UI says so until one is.
 
-export const FORMAT_STATUS = 'coherente con una muestra pública y con documentación de terceros; sin comprobar con una exportación original';
+export const FORMAT_STATUS = 'encabezados y estructura contrastados con una exportación original en español de un canal sin datos (2026-12-04); valores aún sin contrastar';
 
 // kind: count (additive), hours (additive), seconds-avg (average, needs views), percent (ratio, needs denominator),
 // date, id, text, duration (seconds of the video).
 export const COLUMNS = {
   day: { kind: 'day', label: 'Fecha (serie diaria)', aliases: ['date', 'fecha', 'día', 'dia', 'day'] },
+  // «Área geográfica»: header seen in the owner's original export (es, 2026-12-04). Its values have not been seen yet
+  // (the channel had no views): only ISO codes and exact Spanish country names are accepted; anything else is reported.
+  country: { kind: 'place', label: 'Área geográfica (país)', aliases: ['área geográfica'] },
   content: { kind: 'id', label: 'Contenido (ID de video)', aliases: ['content', 'contenido', 'video', 'video id', 'id del video'] },
   title: { kind: 'text', label: 'Título', aliases: ['video title', 'título del video', 'titulo del video', 'título del vídeo', 'title', 'título'] },
   publishedAt: { kind: 'date', label: 'Publicación', aliases: ['video publish time', 'hora de publicación del video', 'hora de publicación del vídeo', 'fecha de publicación', 'publish time'] },
@@ -26,7 +29,7 @@ export const COLUMNS = {
   // Engaged views: denominator of average view duration (support.google.com/youtube/answer/12220281).
   // No header aliases until the exact Studio label is verified with a real export.
   engagedViews: { kind: 'count', label: 'Visualizaciones interesadas', aliases: [] },
-  avgViewDuration: { kind: 'seconds-avg', label: 'Duración media de visualización', denominator: 'engagedViews', aliases: ['average view duration', 'duración media de visualización', 'duración promedio de visualización'] },
+  avgViewDuration: { kind: 'seconds-avg', label: 'Duración media de visualización', denominator: 'engagedViews', aliases: ['average view duration', 'duración media de visualización', 'duración promedio de visualización', 'duración media de las visualizaciones'] },
   avgPercentViewed: { kind: 'percent', label: 'Porcentaje medio visto (%)', denominator: null, aliases: ['average percentage viewed (%)', 'porcentaje medio visto (%)', 'porcentaje promedio visto (%)'] },
   likes: { kind: 'count', label: 'Me gusta', aliases: ['likes', 'me gusta'] },
   comments: { kind: 'count', label: 'Comentarios', aliases: ['comments added', 'comments', 'comentarios añadidos', 'comentarios agregados', 'comentarios'] },
@@ -120,7 +123,7 @@ export async function fingerprint(text) {
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const METRIC_KEYS = Object.keys(COLUMNS).filter(key => !['id', 'text', 'date', 'day'].includes(COLUMNS[key].kind));
+export const METRIC_KEYS = Object.keys(COLUMNS).filter(key => !['id', 'text', 'date', 'day', 'place'].includes(COLUMNS[key].kind));
 
 /** Parses a calendar date in the chosen format to YYYY-MM-DD; null if invalid. */
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -169,6 +172,24 @@ const isAdditive = key => ['count', 'hours'].includes(COLUMNS[key].kind) && !COL
 // Sums of decimal hours accumulate binary rounding noise (0.1 + 0.2); six decimals are far below Studio's precision.
 const round = value => Math.round(value * 1e6) / 1e6;
 
+let COUNTRY_NAMES = null;
+/** ISO 3166-1 alpha-2 code for an exact code or an exact Spanish country name (Intl, case and accents ignored); null otherwise. */
+export function countryCode(value) {
+  const v = String(value || '').trim();
+  if (/^[A-Z]{2}$/.test(v)) return v;
+  if (!COUNTRY_NAMES) {
+    COUNTRY_NAMES = new Map();
+    const names = new Intl.DisplayNames(['es'], { type: 'region' });
+    const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (let a = 65; a <= 90; a += 1) for (let b = 65; b <= 90; b += 1) {
+      const code = String.fromCharCode(a, b), name = names.of(code);
+      if (name && name !== code && !['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ'].includes(code)) COUNTRY_NAMES.set(fold(name), code);
+    }
+    COUNTRY_NAMES.fold = fold;
+  }
+  return COUNTRY_NAMES.get(COUNTRY_NAMES.fold(v)) || null;
+}
+
 function autoMapping(headers) {
   const used = new Set();
   return headers.map(header => {
@@ -213,11 +234,12 @@ export function analyzeStudioCsv(text, options = {}) {
   const decimal = options.decimal === ',' || options.decimal === '.' ? options.decimal : detectDecimal(rows, delimiter);
   const dayIndex = mapping.indexOf('day');
   const contentIndex = mapping.indexOf('content');
-  const reportType = dayIndex >= 0 ? 'daily' : contentIndex >= 0 ? 'video' : null;
+  const countryIndex = mapping.indexOf('country');
+  const reportType = dayIndex >= 0 ? 'daily' : contentIndex >= 0 ? 'video' : countryIndex >= 0 ? 'country' : null;
   // Layout of the file within a Studio export: per-video table, per-content daily series («Chart data») or channel
   // daily series («Totals»). Inferred from the columns, never from the file name.
   const layout = dayIndex >= 0 ? (contentIndex >= 0 ? 'content-daily' : 'channel-daily') : 'table';
-  if (!reportType) throw new Error('Falta una columna de fecha (serie diaria) o de «Content/Contenido» (tabla por video). Asígnala manualmente si el encabezado no se reconoció.');
+  if (!reportType) throw new Error('Falta una columna de fecha (serie diaria), de «Content/Contenido» (tabla por video) o de «Área geográfica» (tabla por país). Asígnala manualmente si el encabezado no se reconoció.');
   const dateColumn = dayIndex >= 0 ? dayIndex : mapping.indexOf('publishedAt');
   const dateFormat = ['iso', 'dmy', 'mdy', 'text'].includes(options.dateFormat) ? options.dateFormat
     : detectDateFormat(dateColumn >= 0 ? rows.slice(1).map(r => r[dateColumn]).filter(v => !/^total/i.test(v || '')) : []);
@@ -238,7 +260,7 @@ export function analyzeStudioCsv(text, options = {}) {
   for (let r = 1; r < rows.length; r += 1) {
     const cells = rows[r];
     const record = { metrics: {} };
-    let rawDay = '';
+    let rawDay = '', rawPlace = '';
     mapping.forEach((key, index) => {
       if (key === 'ignore') return;
       const raw = cells[index] ?? '';
@@ -247,6 +269,7 @@ export function analyzeStudioCsv(text, options = {}) {
       else if (kind === 'text') record.title = raw.trim().slice(0, 300);
       else if (kind === 'date') { const v = parseDay(raw, publishFormat) || raw.trim().slice(0, 64); if (v) record.publishedAt = v; }
       else if (kind === 'day') rawDay = raw.trim();
+      else if (kind === 'place') rawPlace = raw.trim();
       else {
         const value = parseCell(key, raw, opts);
         record.metrics[key] = value;
@@ -255,8 +278,16 @@ export function analyzeStudioCsv(text, options = {}) {
         if (value !== null && ((kind === 'percent' && (value < 0 || value > 100)) || (kind !== 'percent' && value < 0 && key !== 'subscribers'))) stats[key].outOfRange += 1;
       }
     });
-    const label = reportType === 'daily' ? rawDay : record.videoId;
+    const label = reportType === 'daily' ? rawDay : reportType === 'country' ? rawPlace : record.videoId;
     if (/^(total|totales)$/i.test(label || '')) { totals = record.metrics; continue; }
+    if (reportType === 'country') {
+      const code = countryCode(rawPlace);
+      if (!code) { issues.push(`Fila ${r + 1}: «${rawPlace.slice(0, 60)}» no es un código ISO ni un nombre de país reconocido; se omite (no se adivina).`); continue; }
+      if (seen.has(code)) { issues.push(`Fila ${r + 1}: país repetido ${code}; se omite.`); continue; }
+      seen.add(code);
+      out.push({ country: code, metrics: record.metrics });
+      continue;
+    }
     if (reportType === 'daily') {
       const date = parseDay(rawDay, dateFormat);
       if (!date) { issues.push(`Fila ${r + 1}: fecha «${rawDay}» no interpretable con el formato elegido; se omite.`); continue; }
@@ -322,7 +353,7 @@ export function analyzeStudioCsv(text, options = {}) {
     reportType, layout, longFormat, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
     recognized: mapping.map((key, i) => key === 'ignore' ? null : { key, header: headers[i] }).filter(Boolean),
     unknown: headers.filter((_, i) => mapping[i] === 'ignore'),
-    metrics, videos: reportType === 'video' ? out : [], days: reportType === 'daily' ? out : [], contents: [...contents.values()],
+    metrics, videos: reportType === 'video' ? out : [], countries: reportType === 'country' ? out : [], days: reportType === 'daily' ? out : [], contents: [...contents.values()],
     dataPeriod: reportType === 'daily' && out.length ? { start: out[0].date, end: out[out.length - 1].date, count: out.length } : null,
     totals, issues, columnChecks, blocking: Boolean(bad)
   };

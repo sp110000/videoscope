@@ -74,7 +74,7 @@ function renderMapping(analysis) {
     select.value = analysis.mapping[i];
     select.addEventListener('change', () => reanalyze());
     const check = analysis.columnChecks.find(c => c.key === analysis.mapping[i]);
-    const sample = (analysis.reportType === 'daily' ? analysis.days : analysis.videos).slice(0, 3)
+    const sample = (analysis.reportType === 'daily' ? analysis.days : analysis.reportType === 'country' ? analysis.countries : analysis.videos).slice(0, 3)
       .map(r => analysis.mapping[i] in COLUMNS && METRIC_KEYS.includes(analysis.mapping[i]) ? formatMetric(analysis.mapping[i], r.metrics[analysis.mapping[i]]) : '').filter(Boolean).join(' · ');
     const verdict = el('span', check ? (check.verdict === 'ok' ? 'Valores válidos' : check.verdict === 'warning' ? `Revisar: ${check.unparsed} no numéricos, ${check.outOfRange} fuera de rango` : `Incompatible: ${check.unparsed} de ${check.filled} no numéricos`) : '', check ? `verdict-${check.verdict}` : '');
     return [header, select, sample || '—', verdict];
@@ -88,6 +88,7 @@ export function describeAnalysis(a) {
   const total = ` · fila «Total» ${a.totals ? 'detectada (total oficial)' : 'no encontrada (totales calculados sólo cuando sean válidos)'}`;
   if (a.layout === 'content-daily') return `Serie por contenido y día: ${a.contents.length} contenido(s), ${a.days.length} días${periodText(a)}; cada día suma sólo esos contenidos, no el canal${total}`;
   if (a.reportType === 'daily') return `Serie diaria del canal: ${a.days.length} días${periodText(a)}${total}`;
+  if (a.reportType === 'country') return `Tabla por país («Ubicación geográfica»): ${a.countries.length} país(es)${total}; las filas que no son un país reconocido se omiten`;
   return `Tabla por video: ${a.videos.length} publicaciones${total}`;
 }
 
@@ -199,7 +200,7 @@ function recordFrom(part, { start, end, channelLabel, now }) {
   return { id: crypto.randomUUID(), type: TYPE, source: 'studio-csv', reportType: a.reportType, layout: a.layout, title: part.fileName, fileName: part.fileName,
     channelLabel, fingerprint: part.fingerprint, importedAt: now, periodStart: start, periodEnd: end,
     parseOptions: { delimiter: a.delimiter, decimal: a.decimal, dateFormat: a.dateFormat, durationUnit: a.durationUnit, watchUnit: a.watchUnit },
-    recognized: a.recognized, metrics: a.metrics, videos: a.videos, days: a.days, ...(a.contents.length ? { contents: a.contents } : {}), totals: a.totals, createdAt: now };
+    recognized: a.recognized, metrics: a.metrics, videos: a.videos, days: a.days, ...(a.contents.length ? { contents: a.contents } : {}), ...(a.reportType === 'country' ? { countries: a.countries } : {}), totals: a.totals, createdAt: now };
 }
 
 async function onSave() {

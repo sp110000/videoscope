@@ -31,7 +31,7 @@ for (const path of files) {
     console.log(`  tipo ${a.layout} · separador ${JSON.stringify(a.delimiter)} · decimal «${a.decimal}» · fechas ${a.dateFormat} · fila Total ${a.totals ? 'sí' : 'no'}`);
     console.log(`  columnas: ${a.headers.map((h, i) => `${h} → ${a.mapping[i]}`).join(' | ')}`);
     if (a.unknown.length) console.log(`  sin reconocer: ${a.unknown.join(' | ')}`);
-    console.log(`  filas: ${a.videos.length} videos · ${a.days.length} días · ${a.contents.length} contenidos${a.dataPeriod ? ` · ${a.dataPeriod.start} a ${a.dataPeriod.end}` : ''}`);
+    console.log(`  filas: ${a.videos.length} videos · ${a.days.length} días · ${a.contents.length} contenidos · ${a.countries.length} países${a.dataPeriod ? ` · ${a.dataPeriod.start} a ${a.dataPeriod.end}` : ''}`);
     const unparsedDates = a.videos.filter(v => v.publishedAt && !/^\d{4}-\d{2}-\d{2}$/.test(v.publishedAt)).length
       + a.contents.filter(c => c.publishedAt && !/^\d{4}-\d{2}-\d{2}$/.test(c.publishedAt)).length;
     if (unparsedDates) { failed = true; console.log(`  fechas de publicación no interpretadas: ${unparsedDates}`); }
