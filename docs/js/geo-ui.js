@@ -100,7 +100,13 @@ export function buildControls() {
   const rotate = $('geo-rotate');
   S.autoRotate = rotate.checked = !reduceMotion() && rotate.checked;
   rotate.addEventListener('change', () => { S.autoRotate = rotate.checked; requestDraw(); });
-  $('geo-nomap').addEventListener('change', e => { S.noMap = e.target.checked; $('geo-stage').hidden = S.noMap; if (!S.noMap) { resize(); requestDraw(); } });
+  $('geo-nomap').addEventListener('change', e => { S.noMap = e.target.checked; $('geo-stage').hidden = S.noMap; setImmersive(); if (!S.noMap) { resize(); requestDraw(); } });
+  // Drawer with view options, layers, filters, legend and the list of places (left side over the globe on wide screens).
+  const toggle = $('geo-drawer-toggle'), drawer = $('geo-drawer');
+  const setDrawer = open => { toggle.setAttribute('aria-expanded', String(open)); drawer.classList.toggle('open', open); };
+  toggle.addEventListener('click', () => setDrawer(toggle.getAttribute('aria-expanded') !== 'true'));
+  drawer.addEventListener('keydown', e => { if (e.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') { e.stopPropagation(); setDrawer(false); toggle.focus(); } });
+  setImmersive();
   renderLegend();
 }
 
@@ -130,6 +136,9 @@ export function renderUnresolved() {
 }
 
 // ---------- lifecycle ----------
+/** Globe/map fill the screen (menu on the right, controls over the globe) unless «Ver sin mapa» is on; CSS applies it on wide screens. */
+export function setImmersive() { document.body.classList.toggle('geo-immersive', !S.noMap); }
+
 export function onView(view) {
   if (!['globe', 'map'].includes(view)) return;
   if (S.mode !== view) { S.mode = view; S.zoom = 1; S.panX = 0; S.panY = 0; }

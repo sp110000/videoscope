@@ -254,9 +254,14 @@ export function resize() {
   const w = stage.clientWidth;
   if (!w) return;
   // Home view: the Earth fills most of the screen height (Google Earth-like), never less than 300 px.
+  // Immersive (wide screens): the stage fills the area left of the menu, so the canvas takes its full height.
+  const immersive = document.body.classList.contains('geo-immersive') && window.matchMedia?.('(min-width: 900px)').matches;
+  // Panels over the globe start below the floating toolbar, whatever its height (it wraps on narrower screens).
+  const bar = document.querySelector('#geo .geo-toolbar');
+  if (bar) $('geo').style.setProperty('--geo-top', `${bar.offsetTop + bar.offsetHeight + 10}px`);
   const top = stage.getBoundingClientRect().top + window.scrollY;
   const room = window.innerHeight - Math.min(top, 220) - 40;
-  const h = Math.round(Math.max(300, Math.min(S.mode === 'globe' ? w : w * 0.6, room)));
+  const h = immersive ? Math.max(300, stage.clientHeight) : Math.round(Math.max(300, Math.min(S.mode === 'globe' ? w : w * 0.6, room)));
   S.dpr = Math.min(2, window.devicePixelRatio || 1);
   S.w = w; S.h = h;
   S.backing = 0; setBacking(S.dpr);

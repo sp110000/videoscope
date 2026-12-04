@@ -315,12 +315,20 @@ export function renderPanel() {
   const root = $('geo-panel');
   if (!root) return;
   root.replaceChildren();
+  // Immersive layout: the panel only appears over the globe when there is something to show (see styles.css).
+  $('geo')?.toggleAttribute('data-panel-open', Boolean(S.selected || S.recordContext));
+  if (S.selected) {
+    const close = el('button', '✕ Cerrar', 'button tertiary geo-panel-close'); close.type = 'button';
+    close.setAttribute('aria-label', 'Cerrar el panel y quitar la selección');
+    close.addEventListener('click', () => selectPlace('', { focus: false }));
+    root.append(close);
+  }
   if (S.recordContext && !S.selected) {
     const rec = S.graph?.nodes.get(S.recordContext);
     if (rec) root.append(el('p', `«${rec.title || rec.statement}» no tiene lugares asociados. Un objeto puede existir sin ubicación; para asociarlo, busca y selecciona un lugar.`, 'module-status'));
   }
   if (!S.selected) {
-    root.append(el('h3', 'Elige un lugar'), el('p', 'Haz clic en un país del globo o del mapa, búscalo por nombre o usa la lista de lugares (debajo). Verás sus expedientes, señales y acciones.', 'module-help'));
+    root.append(el('h3', 'Elige un lugar'), el('p', 'Haz clic en un país del globo o del mapa, búscalo por nombre o usa la lista de lugares («Capas, vista y lugares»). Verás sus expedientes, señales y acciones.', 'module-help'));
     const s = el('p', `${S.places.size} lugar(es) con relaciones · ${S.filtered.length} relación(es) visibles · ${S.all.rejected.length} descartada(s) por falta de evidencia · ${S.all.unresolved.length} dato(s) sin ubicación asignable.`, 'source-note');
     root.append(s);
     return;

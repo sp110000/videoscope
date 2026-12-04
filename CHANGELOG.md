@@ -2,6 +2,18 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.14.0] — 2026-12-04 — Publicada en `main` (caché v31)
+
+**Globo a pantalla completa** (petición del propietario, con capturas de referencia). En pantallas de 900 px o más, en las vistas Globo 3D y Mapa 2D:
+- La Tierra ocupa toda la pantalla salvo el menú, que pasa al lado derecho junto con el tema y el pie.
+- Sobre el globo flotan las vistas, la búsqueda, la región, la rotación y el zoom.
+- «☰ Capas, vista y lugares» abre a la izquierda un panel con todo lo demás: sin mapa, noche y día, relieve, colorear por, capas y filtros, leyenda, lista de lugares y datos sin ubicación. Escape lo cierra.
+- El panel del país aparece sobre el globo al seleccionar un lugar y tiene un botón «Cerrar».
+- **No se quitó ninguna función.** Son los mismos elementos y los mismos identificadores, reorganizados.
+- En móvil y en las demás vistas, la disposición no cambia. «Ver sin mapa» vuelve a la disposición normal.
+- El título de la vista sigue disponible para lectores de pantalla.
+- Prueba nueva de la disposición; las pruebas del globo abren el panel lateral antes de usar sus controles.
+
 ## [0.13.2] — 2026-12-04 — Publicada en `main` (caché v30)
 
 **Calidad y seguridad, sin cambios de comportamiento.**

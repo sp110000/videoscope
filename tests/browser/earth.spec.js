@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
 // Owner's vision: the app revolves around the Earth, without removing any view.
@@ -91,6 +92,7 @@ test('colorear por audiencia u oportunidades sólo colorea países con evidencia
   await page.goto('/#globe');
   await page.reload();
   await expect(page.locator('#geo-status')).toContainText('Listo');
+  await openGeoDrawer(page);
   const legend = page.locator('#geo-legend');
   await page.selectOption('#geo-color', 'audiencia');
   await expect(legend).toContainText('2 país(es) con datos');
@@ -140,6 +142,7 @@ test('noche y día aproximados: opcionales, explicados en la leyenda y sin datos
   page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1')) external.push(r.url()); });
   await page.goto('/');
   await expect(page.locator('#geo-status')).toContainText('Listo');
+  await openGeoDrawer(page);
   await expect(page.locator('#geo-daynight')).not.toBeChecked();
   await page.check('#geo-daynight');
   await expect(page.locator('#geo-legend')).toContainText('Noche ahora, aproximada');
@@ -152,6 +155,7 @@ test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el pr
   page.on('request', r => requests.push(r.url()));
   await page.goto('/');
   await expect(page.locator('#geo-status')).toContainText('Listo');
+  await openGeoDrawer(page);
   await expect(page.locator('#geo-relief')).not.toBeChecked();
   expect(requests.some(u => u.includes('relief-'))).toBe(false);
   const centre = () => page.evaluate(() => { const c = document.getElementById('geo-canvas'); const x = c.getContext('2d'); const d = x.getImageData(c.width / 2, c.height / 2, 1, 1).data; return [...d]; });
@@ -174,4 +178,33 @@ test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el pr
   expect(errors).toEqual([]);
   await page.click('a[data-geo-mode="map"]');
   await expect(page.locator('#geo-relief')).toBeChecked();
+});
+
+test('pantalla ancha: el globo ocupa la pantalla, el menú está a la derecha y los paneles aparecen al pedirlos', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const nav = await page.locator('.sidebar').boundingBox();
+  expect(nav.x).toBeGreaterThan(900);
+  await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox()).height).toBeGreaterThan(760);
+  // Controls float over the globe; the drawer and the place panel stay closed until asked for.
+  await expect(page.locator('#geo-drawer')).toBeHidden();
+  await expect(page.locator('#geo-panel')).toBeHidden();
+  await page.click('#geo-drawer-toggle');
+  await expect(page.locator('#geo-drawer-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#geo-relief')).toBeVisible();
+  await page.locator('#geo-relief').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#geo-drawer')).toBeHidden();
+  await expect(page.locator('#geo-drawer-toggle')).toBeFocused();
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel')).toBeVisible();
+  await expect(page.locator('#geo-panel')).toContainText('Colombia');
+  await page.click('.geo-panel-close');
+  await expect(page.locator('#geo-panel')).toBeHidden();
+  // Other views keep the usual layout (menu on the left).
+  await page.click('.sidebar a[href="#discover"]');
+  await expect.poll(async () => (await page.locator('.sidebar').boundingBox()).x).toBe(0);
+  expect(await auditView(page, { targets: true })).toEqual([]);
 });

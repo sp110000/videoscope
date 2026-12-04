@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
 // Geospatial journey (globe → country → dossier → research → evidence → hypothesis → decision → project).
@@ -44,6 +45,7 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await expect(page.locator('#view-title')).toHaveText('Globo 3D');
 
   // Nothing is placed without evidence: the audio research has no place and no place names.
+  await openGeoDrawer(page);
   await expect(page.locator('#geo-list')).not.toContainText('Edición de audio');
   // A plain mention is a low-certainty signal, never part of the dossier.
   await page.locator('#geo-list').getByRole('button', { name: 'Perú' }).click();
@@ -161,6 +163,7 @@ test('señales de YouTube: ubicación declarada, mención y restricción regiona
   await show(page, 'globe');
   await expect(page.locator('#geo-status')).toContainText('Listo: 177');
   const panel = page.locator('#geo-panel');
+  await openGeoDrawer(page);
   await page.locator('#geo-list').getByRole('button', { name: 'España' }).click();
   await expect(panel).toContainText('Ubicación declarada del video (1)');
   await expect(panel).toContainText('Coordenadas declaradas 40.417, -3.704');
@@ -204,6 +207,7 @@ test.describe('móvil', () => {
     await expect(page.locator('#geo-status')).toContainText('Listo: 177');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    await openGeoDrawer(page);
     await page.check('#geo-nomap');
     await expect(page.locator('#geo-stage')).toBeHidden();
     const row = page.locator('#geo-list').getByRole('button', { name: 'Colombia' });
