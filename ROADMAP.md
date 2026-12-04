@@ -7,7 +7,7 @@ Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La apl
 | Versión | Estado | Alcance |
 | --- | --- | --- |
 | 0.2.0 Python | Legacy | Consulta de canales y videos con YouTube Data API v3. |
-| 0.3.0 web | En consolidación | PWA, búsquedas públicas, presentación adaptable, consentimiento y documentación básica. |
+| 0.3.0 web | Vista previa publicada (2026-12-03) | PWA, búsquedas públicas, presentación adaptable, consentimiento y documentación básica. CI y despliegue comprobados; no es release estable. |
 | 0.4.0 investigación | Pendiente | Proyectos y notas propias, sin métricas derivadas de YouTube. |
 | 0.5.0 competencia | Parcial / sujeto a política | Mostrar estadísticas originales; comparar por separado, sin agregarlas ni calcular crecimiento. Revisar permisos antes de habilitar cualquier análisis. |
 | 0.6.0 IA | No activada | Requiere evaluación de política, consentimiento expreso y diseño que no envíe API Data a modelos. |
@@ -23,7 +23,7 @@ Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La apl
 3. Endurecer CSP, caché y actualización PWA; ejecutar auditoría de accesibilidad y prueba responsive automatizada.
 4. Validar búsquedas reales con credenciales del propietario en un navegador, sin registrar ni guardar claves.
 5. Obtener revisión humana de política de privacidad, términos, autorización de YouTube y titularidad/licencia.
-6. Confirmar plan de GitHub Pages, configurar dominio/DNS y verificar HTTPS en producción.
+6. GitHub Pages, dominio/DNS y HTTPS están configurados y verificados para la vista previa; volver a comprobar tras cada despliegue.
 7. Completar metadatos, guía, ficha de tienda, capturas reales y notas de versión.
 
 ## Bloqueos externos conocidos
