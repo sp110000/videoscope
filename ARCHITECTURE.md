@@ -68,7 +68,8 @@ Eventos entre módulos (`CustomEvent` en `window`):
 Cada `init*` se protege contra doble registro.
 
 ## Datos de YouTube y políticas
-- La clave se envía en `X-Goog-Api-Key`, se guarda sólo en memoria y no aparece en URL, almacenamiento ni caché.
+- La clave se envía en `X-Goog-Api-Key` y no aparece en URL, IndexedDB, respaldos ni caché. Por defecto vive sólo en memoria.
+- Persistencia opcional: con «Recordar esta clave en este dispositivo» se guarda en localStorage (`key-store.js`, el único módulo que accede a ella; UI en `key-ui.js`). El campo queda bloqueado (`readOnly`) y enmascarado. Desmarcar o «Borrar clave» la elimina. Si el almacenamiento está bloqueado, lleno o no existe, se informa y la clave funciona sólo en la sesión. No se cifra porque una clave que JavaScript recupera sola no quedaría protegida; ver [SECURITY.md](SECURITY.md).
 - Las respuestas de Data API viven en memoria. Se persisten sólo IDs y notas propias.
 - Los informes de Analytics API se guardan sólo si el usuario lo pide, con purga a 30 días y borrado más revocación al desconectar.
 - Los cálculos propios se etiquetan como tales (política de métricas derivadas).

@@ -77,3 +77,6 @@ body:not([data-active-research="yes"]) .research-actions { display: none; }
 @media(max-width:760px){.geo-filter-grid{grid-template-columns:1fr}.geo-toolbar .form-label{min-width:0;flex:1 1 140px}.geo-zoom button{width:40px;height:40px}}
 /* Layout fix: the main column no longer overflows the viewport by the sidebar width (width:100% + margin). */
 .main{width:auto;max-width:1440px}
+/* API key field: optional remembered key */
+.key-row{display:flex;align-items:flex-end;gap:10px}.key-field{display:grid;flex:1;gap:6px;color:var(--muted);font-size:11px;font-weight:700}.key-field input{width:100%;height:40px;padding:0 11px;border:1px solid var(--line);border-radius:7px;background:var(--surface);outline:none}.key-field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}.key-field input.key-locked{background:var(--surface-2);border-style:dashed;cursor:default}.key-row .button{min-height:40px;white-space:nowrap}.key-options{margin-top:10px}.key-options label{font-size:11px;font-weight:700;color:var(--text)}.key-state{margin:6px 0 0}.key-state.key-saved{color:var(--green);font-weight:700}.key-state.error{color:var(--red)}.key-warning{margin:4px 0 0;font-size:10px}
+@media(max-width:680px){.key-row{flex-direction:column;align-items:stretch}.key-row .button{width:100%}}

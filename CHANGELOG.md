@@ -2,6 +2,25 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.7.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Recordar la clave de YouTube (opcional)**
+- Casilla «Recordar esta clave en este dispositivo», desactivada por defecto, junto a un botón «Borrar clave».
+  - Al marcarla, la clave se guarda en localStorage (`key-store.js`). El campo queda bloqueado (`readOnly`) y enmascarado y se indica «Clave guardada en este dispositivo».
+  - Al desmarcarla, la copia guardada se elimina al instante y la clave sigue en la sesión hasta recargar.
+  - «Borrar clave» elimina la copia guardada y la de la sesión, y vacía y desbloquea el campo.
+  - «Limpiar» en Descubrir ya no borra una clave recordada.
+- No se guarda nunca una clave vacía o con formato imposible. Un valor dañado se descarta.
+- Con el almacenamiento bloqueado, lleno o inexistente, se explica el problema y la clave funciona sólo en la sesión.
+- Otra pestaña que borra la clave desbloquea el campo en esta.
+- El consentimiento se sigue pidiendo en cada sesión. La clave nunca va en la URL, los respaldos, los registros ni los mensajes de error.
+- Aviso de riesgo en la interfaz, la privacidad, la ayuda y SECURITY.md: una clave recordada no está cifrada ni protegida frente a quien use este navegador.
+- Corrección: con el almacenamiento bloqueado, el selector de tema dejaba de responder.
+- Pruebas:
+  - `tests/key-store.test.js`: 9 pruebas, incluidas la de almacenamiento lleno o bloqueado y la de que sólo `key-store.js` accede a la clave;
+  - `tests/browser/api-key.spec.js`: 5 pruebas que cubren los 12 escenarios de aceptación.
+- Service Worker `videoscope-shell-v17`.
+
 ## [0.6.1] — 2026-12-04 — Publicada en `main` (02333e9, PR #2)
 
 **Corrección**

@@ -14,6 +14,7 @@ import { initGrowth } from './growth-ui.js';
 import { initGraph } from './graph-ui.js';
 import { initAnalyst } from './analyst-ui.js';
 import { initCommand } from './command-ui.js';
+import { clearSessionKey, initApiKey } from './key-ui.js';
 
 const $ = id => document.getElementById(id);
 const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
@@ -259,14 +260,13 @@ function setTheme(value) {
   $('theme').value = value;
 }
 
-try {
-  const theme = localStorage.getItem('videoscope.theme') || 'system';
-  setTheme(theme);
-  $('theme').addEventListener('change', () => {
-    setTheme($('theme').value);
-    localStorage.setItem('videoscope.theme', $('theme').value);
-  });
-} catch { setTheme('system'); }
+// Storage can be blocked or full: the theme still works for the session.
+try { setTheme(localStorage.getItem('videoscope.theme') || 'system'); } catch { setTheme('system'); }
+$('theme').addEventListener('change', () => {
+  setTheme($('theme').value);
+  try { localStorage.setItem('videoscope.theme', $('theme').value); } catch { /* session only */ }
+});
+initApiKey();
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   if ($('theme').value === 'system') setTheme('system');
@@ -375,7 +375,7 @@ $('clear').addEventListener('click', () => {
   $('result-terms').hidden = true;
   state.comparison = null;
   $('query').value = '';
-  $('key').value = '';
+  const keyCleared = clearSessionKey();
   $('filter').value = '';
   $('filter').disabled = true;
   $('analysis-filters').hidden = true;
@@ -385,7 +385,7 @@ $('clear').addEventListener('click', () => {
   const title = document.createElement('h3'); title.textContent = 'Tu investigación aparecerá aquí';
   const detail = document.createElement('p'); detail.textContent = 'Elige un tipo de búsqueda, introduce tu consulta y acepta las condiciones.';
   empty.append(icon, title, detail); $('results').replaceChildren(empty);
-  setStatus('Se limpió la consulta y la clave de esta sesión.');
+  setStatus(keyCleared ? 'Se limpió la consulta y la clave de esta sesión.' : 'Se limpió la consulta. La clave guardada en este dispositivo se mantiene; usa «Borrar clave» para eliminarla.');
 });
 
 // The geographic interface is optional and loaded on demand: if it fails, every other view keeps working.

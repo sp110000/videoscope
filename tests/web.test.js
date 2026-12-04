@@ -43,7 +43,8 @@ test('canal exacto evita búsqueda aproximada', async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('no escribe la clave API en almacenamiento persistente', async () => {
+// Persistence of the key is opt-in and lives only in key-store.js (see tests/key-store.test.js); app.js never stores it.
+test('app.js no escribe la clave API en almacenamiento persistente', async () => {
   const source = await (await import('node:fs/promises')).readFile(new URL('../docs/js/app.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /localStorage\.(?:setItem|getItem)\([^)]*(?:key|api)/i);
   assert.doesNotMatch(source, /indexedDB.*(?:key|api)/is);

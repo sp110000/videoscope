@@ -62,7 +62,7 @@ En CI también se ejecutan auditorías de dependencias, revisión de patrones de
 
 La aplicación Python/Streamlit en `app.py` se conserva como legacy. La PWA es el producto activo.
 
-La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL ni almacenamiento persistente. Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
+La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL; sólo se guarda en el navegador si el usuario marca «Recordar esta clave en este dispositivo» (desactivado por defecto). Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
 
 El prototipo de respaldo cifrado Web Crypto todavía no está conectado a la interfaz.
 
