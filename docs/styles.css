@@ -20,3 +20,12 @@
 .reference-table th, .reference-table td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line, #d6dbe3); vertical-align: top; }
 .reference-table td:nth-child(3), .reference-table td:nth-child(4), .reference-table td:nth-child(5) { font-variant-numeric: tabular-nums; }
 .reference-table td button { margin: 0 .25rem .25rem 0; }
+.line-chart { width: 100%; max-width: 720px; height: auto; display: block; margin: .5rem 0 1rem; }
+.chart-grid { stroke: var(--line, #d6dbe3); stroke-width: 1; }
+.chart-axis { font-size: 11px; fill: currentColor; opacity: .75; }
+.chart-line { stroke: var(--accent, #2f6fde); stroke-width: 2; }
+.chart-dot { fill: var(--accent, #2f6fde); }
+.mapping-table select { max-width: 14rem; }
+.verdict-error { color: #b3261e; font-weight: 600; }
+.verdict-warning { color: #8a5a00; }
+.state-pill { display: inline-block; font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; border: 1px solid currentColor; margin-left: .35rem; }

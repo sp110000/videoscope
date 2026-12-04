@@ -14,7 +14,7 @@ const FIELDS = {
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
-  'analytics-import': ['id', 'type', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
+  'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
 };
@@ -79,6 +79,14 @@ function validateAnalyticsImport(record) {
   for (const d of [record.periodStart, record.periodEnd]) if (d !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(d || '')) bad();
   if (!Array.isArray(record.metrics) || !record.metrics.every(k => ANALYTICS_KEYS.has(k))) bad();
   if (!Array.isArray(record.recognized) || record.recognized.length > 100) bad();
+  if (record.source !== undefined && !['studio-csv', 'youtube-analytics-api'].includes(record.source)) bad();
+  if (record.reportType !== undefined && !['video', 'daily'].includes(record.reportType)) bad();
+  assertText(record.channelLabel, 'El canal', 160);
+  if (record.parseOptions !== undefined && (!isObject(record.parseOptions) || Object.values(record.parseOptions).some(v => typeof v !== 'string' || v.length > 10))) bad();
+  if (record.days !== undefined) {
+    if (!Array.isArray(record.days) || record.days.length > 4000) bad();
+    for (const d of record.days) if (!isObject(d) || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '') || !validMetricMap(d.metrics)) bad();
+  }
   if (!Array.isArray(record.videos) || record.videos.length > 20000) bad();
   for (const v of record.videos) {
     if (!isObject(v) || typeof v.videoId !== 'string' || v.videoId.length > 64 || !validMetricMap(v.metrics)) bad();

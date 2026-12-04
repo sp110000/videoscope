@@ -126,3 +126,50 @@ test('periodo: un periodo detectado del archivo anterior no se arrastra al nuevo
   assert.doesNotMatch(d3.message, /^Periodo tomado del nombre/);
   assert.equal(decidePeriod(jan, 'manual', null).start, '2026-01-01');
 });
+
+test('serie diaria: periodo deducido de los datos, fila Total y fechas d/m/a', () => {
+  const daily = 'Fecha;Vistas;Tiempo de reproducción (horas)\nTotal;30;3,5\n02/01/2026;10;1,5\n01/01/2026;20;2\n31/01/2026;;\n';
+  const r = analyzeStudioCsv(daily);
+  assert.equal(r.reportType, 'daily');
+  assert.equal(r.dateFormat, 'dmy');
+  assert.equal(r.decimal, ',');
+  assert.deepEqual(r.dataPeriod, { start: '2026-01-01', end: '2026-01-31', count: 3 });
+  assert.equal(r.days[0].date, '2026-01-01');
+  assert.equal(r.days[2].metrics.views, null, 'celda vacía = sin dato');
+  assert.equal(r.totals.watchHours, 3.5);
+});
+
+test('mapeo manual: una columna no reconocida se asigna y se valida su contenido', () => {
+  const csv = 'Content,Engaged views,Average view duration,Mystery\nv1,100,60,abc\nv2,900,10,def\n';
+  const auto = analyzeStudioCsv(csv);
+  assert.ok(auto.unknown.includes('Engaged views'));
+  const mapped = analyzeStudioCsv(csv, { mapping: ['content', 'engagedViews', 'avgViewDuration', 'ignore'] });
+  assert.equal(periodValue({ ...mapped, totals: null }, 'avgViewDuration').value, 15);
+  const wrong = analyzeStudioCsv(csv, { mapping: ['content', 'engagedViews', 'avgViewDuration', 'views'] });
+  assert.equal(wrong.blocking, true);
+  assert.match(wrong.issues[0], /no numéricos/);
+  assert.throws(() => analyzeStudioCsv(csv, { mapping: ['content', 'views', 'views', 'ignore'] }), /una sola vez/);
+});
+
+test('opciones de separador, decimales y unidades', () => {
+  const tsv = 'Content\tAverage view duration\tWatch time (hours)\nv1\t2,5\t90\n';
+  const r = analyzeStudioCsv(tsv, { decimal: ',', durationUnit: 'minutes', watchUnit: 'minutes' });
+  assert.equal(r.delimiter, '\t');
+  assert.equal(r.videos[0].metrics.avgViewDuration, 150);
+  assert.equal(r.videos[0].metrics.watchHours, 1.5);
+});
+
+test('porcentaje fuera de rango se marca como advertencia', () => {
+  const r = analyzeStudioCsv('Content,Impressions click-through rate (%)\nv1,150\nv2,5\n');
+  assert.equal(r.columnChecks.find(c => c.key === 'ctr').verdict, 'warning');
+});
+
+import { coverage } from '../docs/js/analytics.js';
+test('cobertura de serie diaria y aviso en la comparación', () => {
+  const a = { ...analyzeStudioCsv('Date,Views\n2026-01-01,1\n2026-01-02,1\n'), id: 'a', title: 'A', periodStart: '2026-01-01', periodEnd: '2026-01-03' };
+  assert.deepEqual(coverage(a), { expectedDays: 3, present: 2, missingDays: 1 });
+  const b = { ...analyzeStudioCsv('Date,Views\n2026-02-01,1\n2026-02-02,1\n2026-02-03,1\n'), id: 'b', title: 'B', periodStart: '2026-02-01', periodEnd: '2026-02-03' };
+  const cmp = comparePeriods(a, b);
+  assert.match(cmp.notes.join(' '), /faltan 1 de 3 días/);
+  assert.equal(cmp.rows.find(r => r.key === 'views').before.value, 2);
+});

@@ -73,3 +73,26 @@ test('al cambiar de archivo no se guarda el periodo detectado del archivo anteri
   await expect(page.locator('#oa-start')).toHaveValue('');
   await expect(page.locator('#oa-status')).toContainText('Indica el periodo');
 });
+
+test('serie diaria: mapeo manual de una columna no reconocida, gráfico y periodo deducido', async ({ page }) => {
+  await page.goto('/');
+  const daily = 'Fecha;Vistas;Visualizaciones X\n01/03/2026;10;4\n02/03/2026;;5\n03/03/2026;0;6\n';
+  await page.setInputFiles('#oa-file', file('Chart data.csv', daily));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-preview')).toContainText('Serie diaria: 3 días');
+  await expect(page.locator('#oa-start')).toHaveValue('2026-03-01');
+  await expect(page.locator('#oa-status')).toContainText('de las fechas del archivo');
+  await page.getByLabel('Interpretación de la columna Visualizaciones X').selectOption('engagedViews');
+  await expect(page.locator('#oa-mapping')).toContainText('Valores válidos');
+  await page.getByLabel('Interpretación de la columna Visualizaciones X').selectOption('ctr');
+  await page.getByLabel('Interpretación de la columna Vistas').selectOption('ignore');
+  await page.getByLabel('Interpretación de la columna Visualizaciones X').selectOption('engagedViews');
+  await page.getByLabel('Interpretación de la columna Vistas').selectOption('views');
+  await page.fill('#oa-channel', 'Canal de prueba');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-imports')).toContainText('Canal de prueba');
+  const id = await page.locator('#oa-view option').nth(1).getAttribute('value');
+  await page.selectOption('#oa-view', id);
+  await expect(page.locator('#oa-detail svg.line-chart')).toBeVisible();
+  await expect(page.locator('#oa-detail')).toContainText('Visualizaciones interesadas');
+});
