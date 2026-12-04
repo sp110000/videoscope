@@ -6,7 +6,7 @@ import { listAllRecords } from './db.js';
 import { perform } from './action-runner.js';
 import { buildGraph, describeObject, isPlaceKey, LINK_LABELS } from './ontology.js';
 import { decodeCountries, equirectangular, GEO_DATA_URL, greatCircle, orthographic, projectRing, countryAt, searchPlaces, REGIONS_ES } from './geo.js';
-import { aggregateByPlace, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PLACEABLE, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
+import { aggregateByPlace, audienceInCountry, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PLACEABLE, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
 import { geoObservations, observeRegionResults } from './geo-observations.js';
 import { currentSelection, placeLabel, select } from './selection.js';
 import { openResearch } from './research-ui.js';
@@ -529,6 +529,32 @@ function youtubeBlock(key) {
   return box;
 }
 
+const fmtN = n => (n === null || n === undefined ? 'sin dato' : n.toLocaleString('es-CO'));
+const fmtPct = x => `${(x * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`;
+
+/** Your authorized audience in this country, only when a country report exists (saved or in memory). */
+function audienceBlock(key) {
+  const c = countryOf(key);
+  const reports = [...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])];
+  const a = c?.code ? audienceInCountry(reports, c.code) : null;
+  if (!a) return null;
+  const box = el('div', undefined, 'geo-audience');
+  box.id = 'geo-audience';
+  const src = a.current.source === 'youtube-analytics-api' ? 'YouTube Analytics API, autorizado' : 'informe importado';
+  box.append(el('h4', 'Tu audiencia en este país'));
+  box.append(el('p', a.views === null
+    ? `Sin visualizaciones registradas en ${nameOf(key)} del ${a.current.periodStart} al ${a.current.periodEnd}.`
+    : `${fmtN(a.views)} visualizaciones del ${a.current.periodStart} al ${a.current.periodEnd} (${a.days} días)${a.share !== null ? `: ${fmtPct(a.share)} de las visualizaciones con país identificado` : ''}.`));
+  if (a.comparison) {
+    const { previous, before, change, relative } = a.comparison;
+    box.append(el('p', change === null
+      ? `Periodo anterior comparable (${previous.periodStart} a ${previous.periodEnd}): ${fmtN(before)}; no hay dato en ambos periodos para calcular el cambio.`
+      : `Periodo anterior comparable (${previous.periodStart} a ${previous.periodEnd}, mismos días): ${fmtN(before)}. Cambio: ${change > 0 ? '+' : ''}${fmtN(change)}${relative !== null ? ` (${relative > 0 ? '+' : ''}${fmtPct(relative)})` : ''}.`));
+  } else box.append(el('p', `Sin comparación: ${a.reason}`, 'module-help'));
+  box.append(el('p', `Fuente: ${src}. Es la audiencia de tu canal, no la de YouTube en el país. Un cambio entre dos periodos no explica su causa.`, 'source-note'));
+  return box;
+}
+
 function renderPanel() {
   const root = $('geo-panel');
   if (!root) return;
@@ -550,6 +576,9 @@ function renderPanel() {
   nav.append(button('Ver en el grafo', () => { select(key, 'geo'); location.hash = 'graph'; }), button('Ver en el centro de mando', () => { select(key, 'geo'); location.hash = 'overview'; }),
     button(S.mode === 'globe' ? 'Ver en el mapa 2D' : 'Ver en el globo 3D', () => { location.hash = S.mode === 'globe' ? 'map' : 'globe'; }));
   root.append(nav);
+
+  const audience = audienceBlock(key);
+  if (audience) root.append(audience);
 
   const rels = S.filtered.filter(r => r.place === key);
   const dossier = rels.filter(r => r.relation === 'tema').map(r => [r, S.graph.nodes.get(r.subject.ref)]).filter(([, rec]) => rec);

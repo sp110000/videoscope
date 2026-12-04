@@ -234,3 +234,30 @@ export function connections(relations, observations = {}) {
   }
   return out;
 }
+
+const periodDays = r => Math.round((Date.parse(`${r.periodEnd}T00:00:00Z`) - Date.parse(`${r.periodStart}T00:00:00Z`)) / 86400000) + 1;
+
+/**
+ * Your audience in one country from authorized country reports (saved or in memory). Uses the most recent report
+ * and, only when valid, compares it with an earlier one: same channel label, same number of days, no overlap.
+ * Shares are over the countries listed in the report (views YouTube could not place are not in it).
+ */
+export function audienceInCountry(reports, code) {
+  const usable = (reports || []).filter(r => r?.reportType === 'country' && r.periodStart && r.periodEnd && Array.isArray(r.countries))
+    .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || (b.importedAt || '').localeCompare(a.importedAt || ''));
+  if (!usable.length) return null;
+  const views = (r, c) => { const v = r.countries.find(row => row.country === c)?.metrics?.views; return typeof v === 'number' ? v : null; };
+  const total = r => r.countries.reduce((sum, row) => sum + (typeof row.metrics?.views === 'number' ? row.metrics.views : 0), 0);
+  const current = usable[0];
+  const now = views(current, code), share = now !== null && total(current) ? now / total(current) : null;
+  const candidates = usable.slice(1).filter(r => (r.channelLabel || '') === (current.channelLabel || ''));
+  const previous = candidates.find(r => r.periodEnd < current.periodStart && periodDays(r) === periodDays(current)) || null;
+  let comparison = null, reason = '';
+  if (previous) {
+    const before = views(previous, code);
+    comparison = { previous, before, change: before !== null && now !== null ? now - before : null, relative: before && now !== null ? (now - before) / before : null };
+  } else if (!candidates.length) reason = 'Sólo hay un informe de país: hace falta otro de un periodo anterior para comparar.';
+  else if (candidates.some(r => !(r.periodEnd < current.periodStart))) reason = 'Los otros informes se solapan con el más reciente: la comparación contaría días dos veces.';
+  else reason = 'Los otros informes cubren un número de días distinto: sus totales no son comparables.';
+  return { current, views: now, share, comparison, reason, days: periodDays(current) };
+}

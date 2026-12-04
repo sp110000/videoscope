@@ -211,3 +211,21 @@ test('respaldo: lugares, hipótesis y audiencia por país hacen ida y vuelta; un
   const bad2 = structuredClone(bundle); bad2.records[2].countries[0].country = 'Colombia';
   assert.throws(() => validateBackup(bad2), /analítica/);
 });
+
+test('audiencia por país: último informe, cuota sobre países identificados y comparación sólo si es válida', async () => {
+  const { audienceInCountry } = await import('../docs/js/geo-model.js');
+  const rep = (id, start, end, co, us, extra = {}) => ({ id, reportType: 'country', periodStart: start, periodEnd: end, importedAt: `${end}T12:00:00Z`, channelLabel: 'Mi canal',
+    countries: [{ country: 'CO', metrics: { views: co } }, { country: 'US', metrics: { views: us } }], ...extra });
+  assert.equal(audienceInCountry([], 'CO'), null);
+  const nov = rep('nov', '2026-11-01', '2026-11-30', 600, 400), oct = rep('oct', '2026-10-02', '2026-10-31', 300, 300);
+  const only = audienceInCountry([nov], 'CO');
+  assert.deepEqual([only.views, only.share, only.days, only.comparison], [600, 0.6, 30, null]);
+  assert.match(only.reason, /Sólo hay un informe/);
+  const both = audienceInCountry([oct, nov], 'CO');
+  assert.equal(both.current.id, 'nov');
+  assert.deepEqual([both.comparison.before, both.comparison.change, both.comparison.relative], [300, 300, 1]);
+  assert.match(audienceInCountry([rep('o', '2026-11-15', '2026-12-14', 1, 1), nov], 'CO').reason, /se solapan/);
+  assert.match(audienceInCountry([rep('o', '2026-10-01', '2026-10-31', 1, 1), nov], 'CO').reason, /número de días distinto/);
+  assert.equal(audienceInCountry([{ ...oct, channelLabel: 'Otro canal' }, nov], 'CO').comparison, null, 'no compara canales distintos');
+  assert.equal(audienceInCountry([nov], 'FR').views, null);
+});

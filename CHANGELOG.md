@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.8.3] — 2026-12-04 — Publicada en `main` (caché v22)
+
+- **Tu audiencia en este país** (globo y mapa, tarea 7 del roadmap). Con un informe de país autorizado (API de YouTube Analytics) o importado, el panel del país muestra sus visualizaciones en el último periodo y su porcentaje sobre las visualizaciones con país identificado.
+- **Comparación sólo si es válida:** frente a un periodo anterior del mismo canal, con los mismos días y sin solaparse. Si no se puede comparar, explica por qué. Sin informe no aparece ningún dato. Aclara que es la audiencia de tu canal, no la de YouTube en el país, y que un cambio no explica su causa.
+- Pruebas: 1 unitaria y 2 de navegador (`geo-audience.spec.js`) con informes sintéticos. No se ha probado con un informe real.
+
 ## [0.8.2] — 2026-12-04 — Publicada en `main` (caché v21)
 
 - **Señales de monetización** (Canales, tarea 12 del roadmap). Para cada canal del grupo elegido muestra qué promociona según sus datos públicos, no lo que gana:
