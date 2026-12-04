@@ -533,7 +533,7 @@ function initBackup() {
       link.download = `videoscope-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
-      $('backup-status').textContent = 'Respaldo descargado. Contiene únicamente registros del estudio creados por ti; no incluye datos de YouTube.';
+      $('backup-status').textContent = 'Respaldo descargado. Incluye tus registros locales: estudio, notas, canales de referencia (ID y notas propias) e importaciones de YouTube Studio que guardaste. Excluye claves API y respuestas de consultas a la API de YouTube.';
     } catch (error) { $('backup-status').textContent = error.message; }
     finally { button.disabled = false; }
   });
@@ -557,7 +557,7 @@ function initBackup() {
       // Other modules (reference channels, own analytics) refresh their views and drop in-memory caches.
       window.dispatchEvent(new CustomEvent('videoscope:records-replaced'));
       $('backup-form').reset();
-      $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. No se importó información de YouTube.`;
+      $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. Puede incluir tus importaciones de YouTube Studio; no contiene claves ni respuestas de la API.`;
     } catch (error) { $('backup-status').textContent = error.message; }
     finally { button.disabled = false; }
   });

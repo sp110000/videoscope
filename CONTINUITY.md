@@ -37,3 +37,16 @@ Revisión de f579930 confirmó y se corrigieron: CI sólo ejecutaba tests/web.te
 ### Siguiente acción exacta
 1. Con el CSV real: ajustar alias/formato numérico y cambiar FORMAT_STATUS a «comprobado (fecha, idioma)».
 2. Importar «Chart data.csv» para series diarias; registro de decisiones con fecha de revisión.
+
+### Revisión de e25db9c (2026-12-04)
+- Duración media: se pondera por **visualizaciones interesadas** (support.google.com/youtube/answer/12220281), no por vistas. Prioridad: fila Total de Studio; sin ella y sin esa columna → «No agregable con las columnas disponibles». La columna `engagedViews` existe en el modelo pero **sin alias de encabezado** hasta verificar la etiqueta exacta en un CSV real.
+- Periodo: se distingue el periodo detectado del escrito a mano; un periodo detectado de un archivo anterior nunca se arrastra; un manual que contradice el nombre del nuevo archivo se mantiene con aviso de conflicto. Cambiar el archivo invalida la vista previa.
+- Respaldo/privacidad: interfaz, privacy.html y ARCHITECTURE.md indican que el respaldo incluye canales de referencia e importaciones de Studio y excluye claves y respuestas de la API.
+
+### Integración y verificación posterior (preparadas)
+1. Propietario: fusionar el PR #1 en `main` → `pages.yml` despliega y ejecuta `playwright.production.config.js`.
+2. `tests/browser/production-update.spec.js` comprueba en el dominio: caché del SW igual a la versión de `docs/sw.js`, nuevos módulos servidos y un registro IndexedDB que sobrevive a `registration.update()` + recarga.
+3. Comprobación manual con un navegador que ya tenía la versión anterior: abrir el dominio, pulsar «Actualizar aplicación» y confirmar que notas/proyectos siguen ahí (la base `videoscope-local` v1 no cambia de versión; no hay migración).
+
+### Validación del CSV real (pendiente de muestra)
+Con el archivo: comprobar encabezados, separador, decimales, fila Total, periodo (nombre del archivo/zip) y valores interpretados; añadir alias verificados (incl. visualizaciones interesadas); fijar FORMAT_STATUS a «comprobado: <idioma>, <fecha>» y documentarlo en PRODUCT.md.

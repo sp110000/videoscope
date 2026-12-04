@@ -6,6 +6,8 @@ const TYPE = 'analytics-import';
 const MAX_FILE = 5 * 1024 * 1024;
 const $ = id => document.getElementById(id);
 let pending = null;
+// Tracks where the period fields came from: 'detected' (file name), 'manual' (typed by the user) or ''.
+let periodSource = '';
 let initialized = false;
 
 const el = (tag, text, className) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; };
@@ -45,6 +47,32 @@ function renderPreview() {
   if (a.issues.length) root.append(el('p', a.issues.slice(0, 10).join(' '), 'module-help'));
 }
 
+/**
+ * Decides the period fields for a newly analysed file. A period detected from a previous file is never
+ * carried over; a manual period is kept only if it does not contradict the new file name.
+ */
+export function decidePeriod(current, source, detected) {
+  if (detected) {
+    if (source === 'manual' && current.start && current.end && (current.start !== detected.start || current.end !== detected.end)) {
+      return { start: current.start, end: current.end, source: 'manual', conflict: true,
+        message: `El nombre del archivo indica ${detected.start} a ${detected.end}, pero se mantiene el periodo escrito a mano (${current.start} a ${current.end}). Revísalo antes de guardar.` };
+    }
+    return { start: detected.start, end: detected.end, source: 'detected', message: `Periodo tomado del nombre del archivo (${detected.start} a ${detected.end}); corrígelo si no es exacto.` };
+  }
+  if (source === 'manual' && current.start && current.end) {
+    return { ...current, source: 'manual', message: `El archivo no indica periodo; se mantiene el escrito a mano (${current.start} a ${current.end}). Confírmalo antes de guardar.` };
+  }
+  return { start: '', end: '', source: '', message: 'Indica el periodo que exportaste: el archivo no lo incluye y es necesario para comparar.' };
+}
+
+function applyPeriodForNewFile(detected) {
+  const decision = decidePeriod({ start: $('oa-start').value, end: $('oa-end').value }, periodSource, detected);
+  $('oa-start').value = decision.start;
+  $('oa-end').value = decision.end;
+  periodSource = decision.source;
+  return decision.message;
+}
+
 async function onAnalyze(event) {
   event.preventDefault();
   pending = null;
@@ -55,9 +83,9 @@ async function onAnalyze(event) {
     const text = await file.text();
     const analysis = analyzeStudioCsv(text);
     const detected = detectPeriodFromFileName(file.name);
-    if (detected && !$('oa-start').value && !$('oa-end').value) { $('oa-start').value = detected.start; $('oa-end').value = detected.end; }
+    const message = applyPeriodForNewFile(detected);
     pending = { analysis, fileName: file.name.slice(0, 200), fingerprint: await fingerprint(text) };
-    status(detected ? 'Vista previa lista. Periodo tomado del nombre del archivo; corrígelo si no es exacto.' : 'Vista previa lista. Indica el periodo que exportaste: el archivo no lo incluye y es necesario para comparar.');
+    status(`Vista previa lista. ${message}`);
   } catch (error) { status(error.message, true); }
   renderPreview();
 }
@@ -74,6 +102,7 @@ async function onSave() {
   await saveRecord({ id: crypto.randomUUID(), type: TYPE, title: pending.fileName, fileName: pending.fileName, fingerprint: pending.fingerprint,
     importedAt: now, periodStart: start, periodEnd: end, recognized: a.recognized, metrics: a.metrics, videos: a.videos, totals: a.totals, createdAt: now });
   pending = null;
+  periodSource = '';
   $('oa-form').reset();
   renderPreview();
   status('Importación guardada en este dispositivo.');
@@ -148,6 +177,8 @@ export async function initOwnAnalytics() {
   if (!$('oa-form') || initialized) return;
   initialized = true;
   $('oa-form').addEventListener('submit', onAnalyze);
+  for (const id of ['oa-start', 'oa-end']) $(id).addEventListener('input', () => { periodSource = $('oa-start').value || $('oa-end').value ? 'manual' : ''; });
+  $('oa-file').addEventListener('change', () => { pending = null; renderPreview(); });
   $('oa-save').addEventListener('click', () => onSave().catch(error => status(error.message, true)));
   for (const id of ['oa-view', 'oa-sort', 'oa-a', 'oa-b']) $(id).addEventListener('change', () => renderImports());
   window.addEventListener('videoscope:records-replaced', () => { pending = null; renderPreview(); renderImports().catch(console.error); });

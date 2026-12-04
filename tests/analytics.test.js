@@ -100,3 +100,29 @@ test('respaldo de importaciones de analítica: ida y vuelta y rechazo de datos m
   bad.records[0].videos[0].metrics.views = '<script>';
   assert.throws(() => validateBackup(bad), /analítica/);
 });
+
+test('duración media: pondera por visualizaciones interesadas, no por vistas', () => {
+  const ds = { totals: null, metrics: ['views', 'engagedViews', 'avgViewDuration'], videos: [
+    { videoId: 'A', metrics: { views: 1000, engagedViews: 100, avgViewDuration: 60 } },
+    { videoId: 'B', metrics: { views: 1000, engagedViews: 900, avgViewDuration: 10 } }] };
+  assert.equal(periodValue(ds, 'avgViewDuration').value, 15);
+  const noEngaged = { totals: null, metrics: ['views', 'avgViewDuration'], videos: ds.videos.map(v => ({ ...v, metrics: { views: v.metrics.views, avgViewDuration: v.metrics.avgViewDuration } })) };
+  const r = periodValue(noEngaged, 'avgViewDuration');
+  assert.equal(r.value, null);
+  assert.match(r.reason, /No agregable con las columnas disponibles/);
+  assert.equal(periodValue({ ...noEngaged, totals: { avgViewDuration: 20 } }, 'avgViewDuration').value, 20, 'la fila Total tiene prioridad');
+});
+
+import { decidePeriod } from '../docs/js/own-analytics.js';
+test('periodo: un periodo detectado del archivo anterior no se arrastra al nuevo', () => {
+  const jan = { start: '2026-01-01', end: '2026-01-31' }, feb = { start: '2026-02-01', end: '2026-02-28' };
+  const d1 = decidePeriod(jan, 'detected', feb);
+  assert.deepEqual([d1.start, d1.end, d1.source], ['2026-02-01', '2026-02-28', 'detected']);
+  const d2 = decidePeriod(jan, 'detected', null);
+  assert.deepEqual([d2.start, d2.end], ['', ''], 'sin periodo en el nuevo nombre, se vacía y se pide');
+  const d3 = decidePeriod(jan, 'manual', feb);
+  assert.equal(d3.conflict, true);
+  assert.equal(d3.start, '2026-01-01');
+  assert.doesNotMatch(d3.message, /^Periodo tomado del nombre/);
+  assert.equal(decidePeriod(jan, 'manual', null).start, '2026-01-01');
+});

@@ -20,7 +20,10 @@ export const COLUMNS = {
   subscribersLost: { kind: 'count', label: 'Suscriptores perdidos', aliases: ['subscribers lost', 'suscriptores perdidos'] },
   impressions: { kind: 'count', label: 'Impresiones', aliases: ['impressions', 'impresiones'] },
   ctr: { kind: 'percent', label: 'CTR de impresiones (%)', denominator: 'impressions', aliases: ['impressions click-through rate (%)', 'porcentaje de clics de las impresiones (%)', 'tasa de clics de las impresiones (%)'] },
-  avgViewDuration: { kind: 'seconds-avg', label: 'Duración media de visualización', denominator: 'views', aliases: ['average view duration', 'duración media de visualización', 'duración promedio de visualización'] },
+  // Engaged views: denominator of average view duration (support.google.com/youtube/answer/12220281).
+  // No header aliases until the exact Studio label is verified with a real export.
+  engagedViews: { kind: 'count', label: 'Visualizaciones interesadas', aliases: [] },
+  avgViewDuration: { kind: 'seconds-avg', label: 'Duración media de visualización', denominator: 'engagedViews', aliases: ['average view duration', 'duración media de visualización', 'duración promedio de visualización'] },
   avgPercentViewed: { kind: 'percent', label: 'Porcentaje medio visto (%)', denominator: null, aliases: ['average percentage viewed (%)', 'porcentaje medio visto (%)', 'porcentaje promedio visto (%)'] },
   likes: { kind: 'count', label: 'Me gusta', aliases: ['likes', 'me gusta'] },
   comments: { kind: 'count', label: 'Comentarios', aliases: ['comments added', 'comments', 'comentarios añadidos', 'comentarios agregados', 'comentarios'] },
@@ -152,9 +155,12 @@ export function periodValue(dataset, key) {
   }
   if ((def.kind === 'percent' || def.kind === 'seconds-avg') && def.denominator) {
     let num = 0, den = 0;
+    if (!dataset.metrics?.includes(def.denominator) && !rows.some(row => row.metrics[def.denominator] !== undefined)) {
+      return { value: null, reason: `No agregable con las columnas disponibles (falta ${COLUMNS[def.denominator].label})` };
+    }
     for (const row of rows) {
       const v = row.metrics[key], d = row.metrics[def.denominator];
-      if (v === null || v === undefined || d === null || d === undefined) return { value: null, reason: `Falta ${COLUMNS[def.denominator].label} en alguna fila; no se puede ponderar` };
+      if (v === null || v === undefined || d === null || d === undefined) return { value: null, reason: `No agregable con las columnas disponibles (falta ${COLUMNS[def.denominator].label} en alguna fila)` };
       num += v * d; den += d;
     }
     if (!den) return { value: null, reason: `${COLUMNS[def.denominator].label} suma 0` };

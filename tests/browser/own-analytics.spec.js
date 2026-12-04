@@ -57,3 +57,19 @@ test('restaurar respaldo refresca la analítica importada sin recargar', async (
   await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(0);
 });
+
+test('al cambiar de archivo no se guarda el periodo detectado del archivo anterior', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
+  await page.setInputFiles('#oa-file', file('Content 2026-02-01_2026-02-28 B.csv', csv(2, 2)));
+  await expect(page.locator('#oa-save')).toBeHidden();
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-start')).toHaveValue('2026-02-01');
+  await expect(page.locator('#oa-status')).toContainText('2026-02-01 a 2026-02-28');
+  await page.setInputFiles('#oa-file', file('Table data.csv', csv(3, 3)));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-start')).toHaveValue('');
+  await expect(page.locator('#oa-status')).toContainText('Indica el periodo');
+});

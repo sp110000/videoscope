@@ -67,7 +67,7 @@ async function toBackupRecord(record) {
   return result;
 }
 
-const ANALYTICS_KEYS = new Set(['duration', 'views', 'watchHours', 'subscribers', 'subscribersGained', 'subscribersLost', 'impressions', 'ctr', 'avgViewDuration', 'avgPercentViewed', 'likes', 'comments', 'shares', 'uniqueViewers']);
+const ANALYTICS_KEYS = new Set(['duration', 'views', 'engagedViews', 'watchHours', 'subscribers', 'subscribersGained', 'subscribersLost', 'impressions', 'ctr', 'avgViewDuration', 'avgPercentViewed', 'likes', 'comments', 'shares', 'uniqueViewers']);
 function validMetricMap(map) {
   return isObject(map) && Object.entries(map).every(([k, v]) => ANALYTICS_KEYS.has(k) && (v === null || (typeof v === 'number' && Number.isFinite(v))));
 }
