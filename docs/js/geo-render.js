@@ -1,0 +1,369 @@
+// Canvas drawing of the globe and the map: projection, relief, countries, arcs, labels, input and camera.
+import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint } from './geo.js';
+import { audienceInCountry } from './geo-model.js';
+import { geoObservations } from './geo-observations.js';
+import { select } from './selection.js';
+import { $, reduceMotion, COLORS, S, reliefOn, status, visible, countryOf, nameOf, inRegion, INITIAL } from './geo-state.js';
+import { renderList, renderPanel } from './geo-panel.js';
+
+export function shading() {
+  const mode = S.colorBy || 'relaciones';
+  const map = new Map();
+  if (mode === 'audiencia') {
+    const reports = [...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])];
+    for (const c of S.countries) {
+      if (!c.code) continue;
+      const a = audienceInCountry(reports, c.code);
+      if (a?.share) map.set(c.key, a.share);
+    }
+  } else if (mode === 'oportunidades') {
+    for (const r of S.all.relations) {
+      if (r.relation !== 'tema') continue;
+      const rec = S.graph?.nodes.get(r.subject.ref);
+      if (rec?.type === 'hypothesis' && rec.status === 'abierta') map.set(r.place, (map.get(r.place) || 0) + 1);
+    }
+  }
+  const max = Math.max(0, ...map.values());
+  return { mode, map, max };
+}
+
+export function shadeColor(c) {
+  const v = S.shade?.map.get(c.key);
+  if (!v || !S.shade.max) return COLORS.land;
+  const t = 0.25 + 0.75 * (v / S.shade.max);
+  return S.shade.mode === 'audiencia' ? `rgba(244,162,97,${t.toFixed(2)})` : `rgba(233,196,106,${t.toFixed(2)})`;
+}
+
+// ---------- projection and drawing ----------
+export function projection() {
+  if (S.mode === 'globe') return orthographic({ lon0: S.lon0, lat0: S.lat0, r: Math.min(S.w, S.h) * 0.44 * S.zoom, cx: S.w / 2, cy: S.h / 2 });
+  return equirectangular({ k: (S.w / 360) * S.zoom, cx: S.w / 2 + S.panX, cy: S.h / 2 + S.panY });
+}
+
+export function clampPan() {
+  const k = (S.w / 360) * S.zoom;
+  const mx = Math.max(0, (360 * k - S.w) / 2), my = Math.max(0, (180 * k - S.h) / 2);
+  S.panX = Math.max(-mx, Math.min(mx, S.panX)); S.panY = Math.max(-my, Math.min(my, S.panY));
+}
+
+// Cheap back-face cull for compact countries: if every bbox corner and the centre lie well behind the limb,
+// nothing of the country can be visible (large or antimeridian-spanning boxes are always drawn).
+export function hiddenOnGlobe(c, proj) {
+  if (proj.kind !== 'globe') return false;
+  const [w, s, e, n] = c.bbox;
+  if (e - w > 90 || n - s > 60) return false;
+  for (const [lon, lat] of [[w, s], [w, n], [e, s], [e, n], [(w + e) / 2, (s + n) / 2]]) if (proj.project(lon, lat)[2] > -0.1) return false;
+  return true;
+}
+
+export function countryPath(c, proj) {
+  if (hiddenOnGlobe(c, proj)) return null;
+  const path = new Path2D();
+  let any = false;
+  for (const poly of c.polygons) for (const ring of poly) {
+    const pts = projectRing(ring, proj);
+    if (!pts) continue;
+    any = true;
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i += 1) path.lineTo(pts[i][0], pts[i][1]);
+    path.closePath();
+  }
+  return any ? path : null;
+}
+
+export const GRATICULE = [
+  ...Array.from({ length: 12 }, (_, k) => Array.from({ length: 37 }, (_, i) => [-180 + k * 30, -90 + i * 5])),
+  ...[-60, -30, 0, 30, 60].map(lat => Array.from({ length: 73 }, (_, i) => [-180 + i * 5, lat]))
+];
+
+export function polyline(ctx, points, proj) {
+  ctx.beginPath();
+  let pen = false, prevLon = null;
+  for (const [lon, lat] of points) {
+    const [x, y, c] = proj.project(lon, lat);
+    const wrap = proj.kind === 'map' && prevLon !== null && Math.abs(lon - prevLon) > 180;
+    prevLon = lon;
+    if ((proj.kind === 'globe' && c < 0) || wrap) { pen = false; if (!wrap) continue; }
+    if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+export const RELIEF_URL = 'data/relief-ne1-50m-2048.jpg';
+/** Loads the self-hosted Natural Earth relief once, only when asked for. */
+export function loadRelief() {
+  if (S.relief.loading) return S.relief.loading;
+  S.relief.loading = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      S.relief.img = img; S.relief.src = x.getImageData(0, 0, c.width, c.height); resolve();
+    };
+    img.onerror = () => { S.relief.loading = null; reject(new Error('relief')); };
+    img.src = RELIEF_URL;
+  });
+  return S.relief.loading;
+}
+// The worker paints; the main thread draws the latest painted disc. While the globe moves, that disc can be one
+// request behind (a fraction of a degree at the rotation speeds used); it is exact again as soon as it stops.
+export function reliefWorker() {
+  if (S.relief.worker !== undefined) return S.relief.worker;
+  try {
+    const w = new Worker(new URL('./relief-worker.js', import.meta.url), { type: 'module' });
+    const copy = new Uint8ClampedArray(S.relief.src.data);
+    w.postMessage({ type: 'texture', width: S.relief.src.width, height: S.relief.src.height, buffer: copy.buffer }, [copy.buffer]);
+    w.onmessage = ({ data }) => {
+      S.relief.pending = '';
+      const c = S.relief.cache && S.relief.cache.width === data.n ? S.relief.cache : Object.assign(document.createElement('canvas'), { width: data.n, height: data.n });
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), data.n, data.n), 0, 0);
+      S.relief.cache = c; S.relief.key = data.key; S.relief.lastMs = data.ms;
+      requestDraw();
+    };
+    w.onerror = () => { w.terminate(); S.relief.worker = null; S.relief.pending = ''; requestDraw(); };
+    S.relief.worker = w;
+  } catch { S.relief.worker = null; }
+  return S.relief.worker;
+}
+export function drawReliefGlobe(ctx, proj) {
+  const moving = Boolean(S.drag || S.autoRotate || S.anim);
+  const n = Math.max(64, Math.min(moving ? 480 : 900, Math.round(2 * proj.r * S.backing)));
+  const key = `${n}|${proj.lon0.toFixed(2)}|${proj.lat0.toFixed(2)}`;
+  if (S.relief.key !== key) {
+    const worker = reliefWorker();
+    if (worker) {
+      // One request at a time; the next frame asks again with the orientation of that moment.
+      if (!S.relief.pending) { S.relief.pending = key; worker.postMessage({ type: 'paint', n, lon0: proj.lon0, lat0: proj.lat0, key }); }
+    } else {
+      if (!S.relief.cache || S.relief.cache.width !== n) { S.relief.cache = document.createElement('canvas'); S.relief.cache.width = S.relief.cache.height = n; }
+      const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(n, n);
+      const t = performance.now();
+      paintOrthographic(S.relief.src, out, { lon0: proj.lon0, lat0: proj.lat0 });
+      S.relief.lastMs = performance.now() - t;
+      cx.putImageData(out, 0, 0); S.relief.key = key;
+    }
+  }
+  if (moving && !S.relief.sharpen) S.relief.sharpen = setTimeout(() => { S.relief.sharpen = 0; requestDraw(); }, 250);
+  if (S.relief.cache) ctx.drawImage(S.relief.cache, proj.cx - proj.r, proj.cy - proj.r, 2 * proj.r, 2 * proj.r);
+}
+
+export function draw() {
+  const { ctx, w, h } = S;
+  if (!ctx || !w) return;
+  ctx.setTransform(S.backing, 0, 0, S.backing, 0, 0);
+  ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, w, h);
+  const proj = projection();
+  if (proj.kind === 'globe') {
+    // Atmosphere: a soft halo just outside the sphere (drawn, no imagery).
+    const halo = ctx.createRadialGradient(proj.cx, proj.cy, proj.r * 0.98, proj.cx, proj.cy, proj.r * 1.12);
+    halo.addColorStop(0, 'rgba(110,180,255,0.35)'); halo.addColorStop(1, 'rgba(110,180,255,0)');
+    ctx.beginPath(); ctx.arc(proj.cx, proj.cy, proj.r * 1.12, 0, Math.PI * 2); ctx.fillStyle = halo; ctx.fill();
+    const g = ctx.createRadialGradient(proj.cx - proj.r * 0.3, proj.cy - proj.r * 0.35, proj.r * 0.1, proj.cx, proj.cy, proj.r);
+    g.addColorStop(0, '#12304f'); g.addColorStop(1, COLORS.sphere);
+    ctx.beginPath(); ctx.arc(proj.cx, proj.cy, proj.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(80,170,255,0.12)'; ctx.stroke();
+    if (reliefOn()) drawReliefGlobe(ctx, proj);
+  } else {
+    const [x0, y0] = proj.project(-180, 90), [x1, y1] = proj.project(180, -90);
+    ctx.fillStyle = COLORS.sphere; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    if (reliefOn()) ctx.drawImage(S.relief.img, x0, y0, x1 - x0, y1 - y0);
+  }
+  ctx.lineWidth = 1; ctx.strokeStyle = COLORS.grid;
+  for (const line of GRATICULE) polyline(ctx, line, proj);
+
+  if (S.dayNight) S.sun = subsolarPoint(new Date());
+  for (const c of S.countries) {
+    const path = countryPath(c, proj);
+    if (!path) continue;
+    const info = S.places.get(c.key);
+    const plain = c.key !== S.selected && !(S.shade && S.shade.mode !== 'relaciones') && !info;
+    // With relief, plain land stays almost clear so the terrain shows; countries with evidence keep a tint.
+    ctx.globalAlpha = (inRegion(c) ? 1 : 0.35) * (reliefOn() ? (plain ? 0.08 : 0.6) : 1);
+    ctx.fillStyle = c.key === S.selected ? COLORS.selected : S.shade && S.shade.mode !== 'relaciones' ? shadeColor(c) : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land;
+    ctx.fill(path, 'evenodd');
+    ctx.globalAlpha = inRegion(c) ? 1 : 0.35;
+    ctx.lineWidth = 0.6; ctx.strokeStyle = COLORS.border; ctx.stroke(path);
+    if (S.dayNight && S.sun && isNightAt(c.label, S.sun)) { ctx.fillStyle = 'rgba(2,6,20,0.5)'; ctx.fill(path, 'evenodd'); }
+    if (c.key === S.hover && c.key !== S.selected) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(path); }
+    if (c.key === S.selected) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffd166'; ctx.stroke(path); }
+  }
+  ctx.globalAlpha = 1;
+
+  if (S.layers.has('conexiones')) {
+    ctx.lineWidth = 1.6;
+    for (const a of S.arcs) {
+      ctx.strokeStyle = a.kind === 'expediente' ? COLORS.arcDossier : COLORS.arcChannel;
+      ctx.setLineDash(a.kind === 'expediente' ? [] : [5, 4]);
+      polyline(ctx, greatCircle(countryOf(a.from).label, countryOf(a.to).label, 48), proj);
+    }
+    ctx.setLineDash([]);
+  }
+  if (S.layers.has('puntos')) {
+    for (const r of S.filtered.filter(x => x.relation === 'ubicacion-declarada' && x.value)) {
+      const [x, y, c] = proj.project(r.value.longitude, r.value.latitude);
+      if (proj.kind === 'globe' && c < 0) continue;
+      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fillStyle = COLORS.point; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke();
+    }
+  }
+  ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  for (const [key, info] of S.places) {
+    const c = countryOf(key);
+    if (!c) continue;
+    const [x, y, cos] = proj.project(c.label[0], c.label[1]);
+    if (proj.kind === 'globe' && cos < 0.05) continue;
+    const n = info.relations.length, radius = 4 + Math.min(10, Math.sqrt(n) * 2);
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = info.dossier ? 'rgba(42,157,143,0.9)' : 'rgba(110,125,200,0.9)'; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = '#e8f1ff'; ctx.stroke();
+    if (S.zoom >= 1.4 || key === S.selected) { ctx.fillStyle = COLORS.text; ctx.fillText(`${key === S.selected ? `${c.name} · ` : ''}${n}`, x + radius + 3, y); }
+  }
+  if (S.selected && !S.places.has(S.selected) && countryOf(S.selected)) {
+    const c = countryOf(S.selected), [x, y, cos] = proj.project(c.label[0], c.label[1]);
+    if (proj.kind !== 'globe' || cos > 0) { ctx.fillStyle = COLORS.text; ctx.fillText(c.name, x + 6, y); }
+  }
+}
+
+export function tick(t) {
+  S.frame = 0;
+  const dt = S.last ? Math.min(64, t - S.last) : 16;
+  S.last = t;
+  let again = false;
+  if (S.anim) {
+    // A hidden canvas finishes the movement at once: a half-applied animation must not override later input.
+    const k = visible() ? Math.min(1, (t - S.anim.start) / S.anim.duration) : 1, e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
+    for (const [prop, [a, b]] of Object.entries(S.anim.props)) S[prop] = a + (b - a) * e;
+    if (k >= 1) S.anim = null; else again = true;
+  } else if (S.autoRotate && S.mode === 'globe' && !document.hidden && t > S.pausedUntil && !S.drag) {
+    S.lon0 = ((S.lon0 + (dt * 6) / 1000 + 540) % 360) - 180;
+    again = true;
+  }
+  // Adaptive resolution: 1× while the globe moves (fill rate dominates on modest phones), full sharpness at rest.
+  if (visible()) { setBacking(again || S.drag ? Math.min(1, S.dpr) : S.dpr); draw(); }
+  if (again && visible()) requestDraw(); else S.last = 0;
+}
+export function setBacking(dpr) {
+  if (S.backing === dpr || !S.canvas) return;
+  S.backing = dpr;
+  S.canvas.width = Math.round(S.w * dpr); S.canvas.height = Math.round(S.h * dpr);
+}
+export function requestDraw() { if (!S.frame && S.canvas) S.frame = requestAnimationFrame(tick); }
+
+export function resize() {
+  const stage = $('geo-stage');
+  if (!stage || !S.canvas) return;
+  const w = stage.clientWidth;
+  if (!w) return;
+  // Home view: the Earth fills most of the screen height (Google Earth-like), never less than 300 px.
+  const top = stage.getBoundingClientRect().top + window.scrollY;
+  const room = window.innerHeight - Math.min(top, 220) - 40;
+  const h = Math.round(Math.max(300, Math.min(S.mode === 'globe' ? w : w * 0.6, room)));
+  S.dpr = Math.min(2, window.devicePixelRatio || 1);
+  S.w = w; S.h = h;
+  S.backing = 0; setBacking(S.dpr);
+  S.canvas.style.height = `${h}px`;
+  if (S.mode === 'map') clampPan();
+  requestDraw();
+}
+
+export function focusPlace(key) {
+  const c = countryOf(key);
+  if (!c) return;
+  const [a, b, cMax, d] = c.bbox, extent = Math.max(cMax - a, (d - b) * 1.3, 1);
+  const zoom = Math.max(1, Math.min(S.mode === 'globe' ? 2.2 : 6, (S.mode === 'globe' ? 45 : 120) / extent));
+  const props = {};
+  if (S.mode === 'globe') {
+    const dLon = ((c.label[0] - S.lon0 + 540) % 360) - 180;
+    Object.assign(props, { lon0: [S.lon0, S.lon0 + dLon], lat0: [S.lat0, Math.max(-60, Math.min(60, c.label[1]))], zoom: [S.zoom, zoom] });
+  } else {
+    const k = (S.w / 360) * zoom;
+    Object.assign(props, { zoom: [S.zoom, zoom], panX: [S.panX, -c.label[0] * k], panY: [S.panY, c.label[1] * k] });
+  }
+  S.pausedUntil = performance.now() + 8000;
+  if (reduceMotion()) { for (const [p, [, v]] of Object.entries(props)) S[p] = v; if (S.mode === 'map') clampPan(); requestDraw(); return; }
+  S.anim = { start: performance.now(), duration: 650, props };
+  requestDraw();
+  if (S.mode === 'map') setTimeout(() => { clampPan(); requestDraw(); }, 700);
+}
+
+// ---------- selection ----------
+export function selectPlace(key, { origin = 'geo', focus = true } = {}) {
+  S.selected = key || '';
+  if (origin === 'geo') { S.recordContext = ''; select(S.selected, 'geo'); }
+  if (focus && key) focusPlace(key);
+  renderList(); renderPanel(); requestDraw();
+  if (key) {
+    const info = S.places.get(key);
+    status(`Seleccionado: ${nameOf(key)} · ${info?.dossier || 0} en el expediente · ${info?.signals || 0} señales con los filtros actuales.`);
+  }
+}
+
+export function placeAtEvent(clientX, clientY) {
+  const rect = S.canvas.getBoundingClientRect();
+  const p = projection().invert(clientX - rect.left, clientY - rect.top);
+  return p ? countryAt(p, S.countries) : null;
+}
+
+// ---------- interaction ----------
+export function bindCanvas() {
+  const cv = S.canvas;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    S.drag = { x: e.clientX, y: e.clientY, moved: 0, zoom: S.zoom, dist: null };
+    S.anim = null; S.pausedUntil = performance.now() + 8000;
+  });
+  cv.addEventListener('pointermove', e => {
+    if (S.pointers.has(e.pointerId)) S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (S.drag && S.pointers.size === 2) {
+      const [a, b] = [...S.pointers.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      S.drag.dist ??= dist;
+      setZoom(S.drag.zoom * (dist / S.drag.dist)); S.drag.moved = 99;
+      return;
+    }
+    if (S.drag) {
+      const dx = e.clientX - S.drag.x, dy = e.clientY - S.drag.y;
+      S.drag.moved += Math.abs(dx) + Math.abs(dy); S.drag.x = e.clientX; S.drag.y = e.clientY;
+      if (S.mode === 'globe') {
+        const r = Math.min(S.w, S.h) * 0.44 * S.zoom, deg = 180 / Math.PI / r;
+        S.lon0 = ((S.lon0 - dx * deg + 540) % 360) - 180; S.lat0 = Math.max(-85, Math.min(85, S.lat0 + dy * deg));
+      } else { S.panX += dx; S.panY += dy; clampPan(); }
+      requestDraw();
+      return;
+    }
+    const c = placeAtEvent(e.clientX, e.clientY), key = c?.key || '';
+    if (key !== S.hover) { S.hover = key; requestDraw(); }
+    const tip = $('geo-hover');
+    if (c) {
+      const info = S.places.get(c.key), rect = S.canvas.getBoundingClientRect();
+      tip.textContent = `${c.name}${info ? ` · ${info.dossier} en expediente · ${info.signals} señales` : ' · sin relaciones con los filtros actuales'}`;
+      tip.style.left = `${Math.min(rect.width - 220, e.clientX - rect.left + 12)}px`; tip.style.top = `${e.clientY - rect.top + 12}px`; tip.hidden = false;
+    } else tip.hidden = true;
+  });
+  const end = e => {
+    S.pointers.delete(e.pointerId);
+    if (S.drag && S.drag.moved < 6 && S.pointers.size === 0) { const c = placeAtEvent(e.clientX, e.clientY); selectPlace(c?.key || '', { focus: !!c }); }
+    if (S.pointers.size === 0) { S.drag = null; requestDraw(); } // final frame at full resolution
+  };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', e => { S.pointers.delete(e.pointerId); S.drag = null; requestDraw(); });
+  cv.addEventListener('pointerleave', () => { $('geo-hover').hidden = true; if (S.hover) { S.hover = ''; requestDraw(); } });
+  cv.addEventListener('wheel', e => { e.preventDefault(); S.pausedUntil = performance.now() + 8000; setZoom(S.zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  cv.addEventListener('keydown', e => {
+    const step = 10 / S.zoom;
+    const keys = {
+      ArrowLeft: () => (S.mode === 'globe' ? (S.lon0 -= step) : (S.panX += 40)), ArrowRight: () => (S.mode === 'globe' ? (S.lon0 += step) : (S.panX -= 40)),
+      ArrowUp: () => (S.mode === 'globe' ? (S.lat0 = Math.min(85, S.lat0 + step)) : (S.panY += 40)), ArrowDown: () => (S.mode === 'globe' ? (S.lat0 = Math.max(-85, S.lat0 - step)) : (S.panY -= 40)),
+      '+': () => setZoom(S.zoom * 1.25), '=': () => setZoom(S.zoom * 1.25), '-': () => setZoom(S.zoom / 1.25), Home: () => resetView(),
+      Enter: () => { const p = projection().invert(S.w / 2, S.h / 2); const c = p ? countryAt(p, S.countries) : null; if (c) selectPlace(c.key, { focus: false }); else status('No hay ningún país en el centro de la vista.'); },
+      Escape: () => selectPlace('', { focus: false })
+    };
+    if (!keys[e.key]) return;
+    e.preventDefault(); S.pausedUntil = performance.now() + 8000; S.anim = null;
+    keys[e.key]();
+    if (S.mode === 'map') clampPan();
+    requestDraw();
+  });
+}
+
+export function setZoom(z) { S.anim = null; S.zoom = Math.max(1, Math.min(S.mode === 'globe' ? 8 : 10, z)); if (S.mode === 'map') clampPan(); requestDraw(); }
+export function resetView() { S.anim = null; S.zoom = 1; S.panX = 0; S.panY = 0; S.lon0 = INITIAL.lon0; S.lat0 = INITIAL.lat0; requestDraw(); }

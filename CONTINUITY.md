@@ -400,3 +400,10 @@ Por indicación expresa del propietario, desde aquí se trabaja sólo en `main`.
 - **Siguiente:** quedan las tareas 4, 6 y 9 (bloqueadas por datos reales o sin necesidad todavía). Bloqueos del propietario: exportación original de Studio, clave real en el dominio, probar señales y audiencia con datos reales, y decidir sobre imágenes de satélite.
 
 - **0.11.0:** relieve autoalojado de Natural Earth (opción `#geo-relief`, `paintOrthographic`). Regla del propietario: nada que dependa de terceros; sólo coste 0, dominio público o código abierto. El propietario va a exportar sus datos de Studio para cerrar la tarea 9 (y después la 4).
+
+## Fase 11 (2026-12-04): sin datos reales todavía (0.11.0 a 0.13.2)
+- **0.11.x–0.12.0:** relieve de Natural Earth autoalojado. Importador de Studio contrastado con la exportación original del propietario: canal sin datos, sólo estructura.
+- **0.13.0:** plan de lanzamiento de los primeros 3 videos (`launch-plan.js`). Se deriva de los registros existentes y no guarda nada propio.
+- **0.13.1:** relieve en un Web Worker (`relief-worker.js`), medido con la CPU frenada 4×.
+- **0.13.2:** división de `geo-ui.js` en `geo-state`, `geo-render`, `geo-panel` y `geo-ui`. Enlaces a YouTube codificados, con prueba de guarda.
+- **Pendiente con datos reales:** tarea 9 (valores de Studio: nombres de país, duraciones) y tarea 4 (reglas v2 del asesor). Pendiente con la clave real en el dominio: seguimiento de canales de referencia.

@@ -1,10 +1,10 @@
-const CACHE = 'videoscope-shell-v29';
+const CACHE = 'videoscope-shell-v30';
 const CORE = [
   './', './index.html', './styles.css', './manifest.webmanifest', './icon.svg',
   './icons/icon-192.svg', './icons/icon-512.svg', './js/app.js', './js/youtube.js',
   './help.html', './privacy.html', './terms.html', './audit-youtube.html',
   './js/db.js', './js/workspace.js', './js/rss.js', './js/feed-sources.js', './js/opml.js', './js/local-ai.js', './js/advanced.js', './js/backup.js', './js/references.js', './js/title-structure.js', './js/monetization-signals.js', './js/provenance.js', './js/analytics.js', './js/own-analytics.js', './js/charts.js', './js/youtube-analytics.js', './js/oauth-ui.js', './js/research.js', './js/research-ui.js', './js/decisions-core.js', './js/decisions.js', './js/editorial-checks.js', './js/title-lab.js', './js/ontology.js', './js/actions.js', './js/action-runner.js', './js/growth.js', './js/growth-ui.js', './js/launch-plan.js', './js/graph-ui.js', './js/views.js', './js/script-review.js', './js/analyst.js', './js/analyst-ui.js', './js/ai-providers.js',
-  './js/geo.js', './js/geo-model.js', './js/geo-observations.js', './js/geo-ui.js', './js/relief-worker.js', './js/selection.js', './js/command-ui.js', './js/key-store.js', './js/key-ui.js', './data/countries-110m.json'
+  './js/geo.js', './js/geo-model.js', './js/geo-observations.js', './js/geo-ui.js', './js/geo-state.js', './js/geo-render.js', './js/geo-panel.js', './js/relief-worker.js', './js/selection.js', './js/command-ui.js', './js/key-store.js', './js/key-ui.js', './data/countries-110m.json'
 ];
 
 self.addEventListener('install', event => {

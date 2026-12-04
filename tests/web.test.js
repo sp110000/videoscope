@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { channelReference, searchYouTube } from '../docs/js/youtube.js';
 import { generateLocalText, localAiProvider } from '../docs/js/local-ai.js';
 import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, ownChannelAnalyticsStatus } from '../docs/js/advanced.js';
@@ -325,4 +326,15 @@ test('páginas enlazan a políticas y páginas locales existentes', async () => 
       assert.ok((await readFile(resolved)).length > 0, `${file} -> ${target}`);
     }
   }
+});
+
+test('los enlaces a YouTube codifican el identificador (un respaldo manipulado no añade rutas ni parámetros)', () => {
+  const files = readdirSync(new URL('../docs/js/', import.meta.url)).filter(f => f.endsWith('.js'));
+  const offenders = [];
+  for (const f of files) {
+    const text = readFileSync(new URL(`../docs/js/${f}`, import.meta.url), 'utf8');
+    for (const m of text.matchAll(/youtube\.com\/(?:watch\?v=|channel\/)\$\{([^}]+)\}/g)) if (!/^encodeURIComponent\(/.test(m[1])) offenders.push(`${f}: ${m[1]}`);
+  }
+  // decisions.js validates the id with /^[A-Za-z0-9_-]{11}$/ on the same line before building the link.
+  assert.deepEqual(offenders.filter(o => !o.startsWith('decisions.js: e.ref')), []);
 });

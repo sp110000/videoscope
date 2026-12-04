@@ -25,7 +25,7 @@ function nodeLink(id) {
   const ext = parseExternalKey(id);
   if (ext && ext.kind !== 'place') {
     const a = el('a', nodeLabel(id));
-    a.href = ext.kind === 'video' ? `https://www.youtube.com/watch?v=${ext.id}` : `https://www.youtube.com/channel/${ext.id}`;
+    a.href = ext.kind === 'video' ? `https://www.youtube.com/watch?v=${encodeURIComponent(ext.id)}` : `https://www.youtube.com/channel/${encodeURIComponent(ext.id)}`;
     a.target = '_blank'; a.rel = 'noopener noreferrer';
     return a;
   }

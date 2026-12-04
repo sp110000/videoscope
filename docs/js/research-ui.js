@@ -153,7 +153,7 @@ async function renderNow() {
   for (const ex of r.examples || []) {
     const note = el('input'); note.maxLength = 300; note.value = ex.note || ''; note.placeholder = 'Qué observas'; note.setAttribute('aria-label', 'Nota del ejemplo');
     note.addEventListener('change', () => actOrSay('research.annotate-example', { videoId: ex.videoId, note: note.value }));
-    root.append(removable([link(`https://www.youtube.com/watch?v=${ex.videoId}`, ex.videoId)], () => actOrSay('research.remove', { part: 'example', key: ex.videoId }),
+    root.append(removable([link(`https://www.youtube.com/watch?v=${encodeURIComponent(ex.videoId)}`, ex.videoId)], () => actOrSay('research.remove', { part: 'example', key: ex.videoId }),
       [stanceSelect(ex.stance, v => actOrSay('research.annotate-example', { videoId: ex.videoId, stance: v })), note]));
   }
 
@@ -162,7 +162,7 @@ async function renderNow() {
   for (const ch of r.channels || []) {
     const save = el('button', 'Guardar como referencia', 'button tertiary'); save.type = 'button';
     save.addEventListener('click', () => hooks.saveReference(ch.channelId).then(() => status('Canal guardado en referencias.')).catch(e => status(e.message, true)));
-    root.append(removable([link(`https://www.youtube.com/channel/${ch.channelId}`, ch.channelId)], () => actOrSay('research.remove', { part: 'channel', key: ch.channelId }), [save]));
+    root.append(removable([link(`https://www.youtube.com/channel/${encodeURIComponent(ch.channelId)}`, ch.channelId)], () => actOrSay('research.remove', { part: 'channel', key: ch.channelId }), [save]));
   }
 
   // 4. Evidence

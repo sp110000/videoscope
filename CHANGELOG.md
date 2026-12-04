@@ -2,6 +2,16 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.13.2] — 2026-12-04 — Publicada en `main` (caché v30)
+
+**Calidad y seguridad, sin cambios de comportamiento.**
+- `geo-ui.js` (956 líneas) se divide en cuatro módulos: `geo-state.js` (estado y utilidades), `geo-render.js` (lienzo, relieve, cámara y entrada), `geo-panel.js` (panel del lugar y lista) y `geo-ui.js` (datos, controles, leyenda e inicio). Ningún nombre queda sin definir (análisis estático) y las 67 pruebas de navegador pasan sin cambios. Los módulos nuevos están en la caché sin conexión.
+- **Revisión de seguridad** del código de las fases 9 y 10 (importador de Studio, relieve y worker, señales de monetización, plan de lanzamiento, panel geográfico):
+  - No hay inserción de HTML: todo usa `textContent`.
+  - El worker sólo recibe mensajes de la propia página.
+  - Los CSV están limitados a 5 MB y nunca se ejecutan.
+- **Corregido:** cuatro enlaces a YouTube (panel geográfico, grafo, investigación) insertaban el identificador sin codificar. Un respaldo manipulado podía añadir rutas o parámetros dentro de youtube.com. Ahora usan `encodeURIComponent`, y una prueba lo vigila en todo `docs/js`.
+
 ## [0.13.1] — 2026-12-04 — Publicada en `main` (caché v29)
 
 **Rendimiento del relieve.** La proyección del relieve sobre el globo se calcula en un Web Worker de módulo propio (`relief-worker.js`), con la misma función pura `paintOrthographic`. Si el navegador no admite workers, se usa el camino síncrono anterior.
