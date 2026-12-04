@@ -1,0 +1,4 @@
+const CACHE='videoscope-shell-v1';
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest','./icon.svg']))));
+self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('videoscope-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
+self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin||!['','index.html','manifest.webmanifest','icon.svg'].includes(url.pathname.slice(new URL(self.registration.scope).pathname.length))||url.search)return;event.respondWith(fetch(event.request).catch(()=>caches.match(event.request)));});
