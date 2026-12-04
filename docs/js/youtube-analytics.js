@@ -1,5 +1,5 @@
 // Own-channel analytics through OAuth 2.0 (Google Identity Services token model, browser-only) and the
-// YouTube Analytics API v2. The access token lives only in memory; nothing is sent to SP Technologies.
+// YouTube Analytics API v2. The access token lives only in memory; nothing is sent to any VideoScope server.
 // Docs checked 2026-12-04: developers.google.com/youtube/analytics/reference/reports/query,
 // developers.google.com/youtube/analytics/metrics, developers.google.com/identity/oauth2/web/guides/use-token-model.
 

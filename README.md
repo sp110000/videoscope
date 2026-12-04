@@ -1,6 +1,6 @@
 # VideoScope
 
-Sistema operativo de inteligencia y crecimiento para creadores de video, de SP Technologies. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
+Sistema operativo de inteligencia y crecimiento para creadores de video. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
 
 - Versión publicada (0.7.1): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
 

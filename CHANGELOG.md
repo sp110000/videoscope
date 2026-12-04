@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.15.0] — 2026-12-04 — Publicada en `main` (caché v33)
+
+**Logo oficial de VideoScope** (proporcionado por el propietario).
+- **Icono de pestaña:** `favicon.ico` (16/32/48) e `icons/logo-32.png`, `logo-192.png`, más `logo-180.png` para iOS.
+- **Icono de la aplicación instalada:** `logo-192.png` y `logo-512.png`, más versiones «maskable» con fondo oscuro y el logo dentro de la zona segura.
+- **Logo de página:** el logo sustituye a la «V» del menú en todas las páginas.
+- El fondo blanco exterior se volvió transparente sin tocar el triángulo ni las barras blancas. Se retiraron los iconos SVG anteriores.
+- **Se eliminan las referencias a «SP Technologies»** en la app, las páginas legales, la documentación y los metadatos. En privacidad y términos, el responsable y el proveedor pasan a «titular de VideoScope (identidad legal pendiente de confirmar antes del lanzamiento público)». El historial del CHANGELOG no se reescribe.
+
 ## [0.14.1] — 2026-12-04 — Publicada en `main` (caché v32)
 
 - El mensaje de estado del globo se desplaza a la derecha cuando el panel «Capas, vista y lugares» está abierto, para que no quede tapado.

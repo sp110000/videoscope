@@ -205,3 +205,4 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) .top-actions{bottom:54p
 }
 @media(min-width:900px){body.geo-immersive:is([data-view=globe],[data-view=map]) #geo .module-heading,body.geo-immersive:is([data-view=globe],[data-view=map]) #geo .module-heading *{color:#e8f1ff}}
 @media(min-width:900px){body.geo-immersive:is([data-view=globe],[data-view=map]) #geo:has(.geo-drawer.open) #geo-status{left:calc(min(380px,40%) + 24px)}}
+.brand-logo{width:40px;height:40px;flex:none;object-fit:contain}
