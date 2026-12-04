@@ -24,3 +24,16 @@
 
 ## Fase 2 (2026-12-04) — cierre de explorador y canales
 Revisión de f579930 confirmó y se corrigieron: CI sólo ejecutaba tests/web.test.js; resolución de @handle sin consentimiento; modelo de cuota obsoleto (search.list tiene cupo propio, 1 por llamada); fechas UTC vs. presentación local; paginación oculta si videos.list omitía todos los detalles; tabla de referencias sin refrescar tras restaurar respaldo.
+
+### Bloque 3 — analítica del canal propio (CSV)
+- `docs/js/analytics.js` (núcleo puro), `docs/js/own-analytics.js` (UI), tipo `analytics-import` en IndexedDB y respaldo.
+- Pruebas: unitarias en `tests/analytics.test.js`; E2E en `tests/browser/own-analytics.spec.js` (importación, duplicado, periodo faltante, comparación, borrado, restauración, cero tráfico externo).
+
+### Bloqueos reales
+- Fusión del PR #1 en `main` (publicación): requiere acción del propietario.
+- Compatibilidad del CSV: requiere un «Table data.csv» real anonimizado (encabezados + 2–3 filas con números cambiados, y la fila Total).
+- Búsqueda real con clave del propietario: no verificada.
+
+### Siguiente acción exacta
+1. Con el CSV real: ajustar alias/formato numérico y cambiar FORMAT_STATUS a «comprobado (fecha, idioma)».
+2. Importar «Chart data.csv» para series diarias; registro de decisiones con fecha de revisión.

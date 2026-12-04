@@ -1,0 +1,59 @@
+import { test, expect } from '@playwright/test';
+
+// Synthetic CSVs for tests only.
+const csv = (views, ctr) => `Content,Video title,Views,Impressions,Impressions click-through rate (%)\nTotal,,${views},10000,${ctr}\nv1,Uno,${views},10000,${ctr}\nv2,Dos,,,\n`;
+const file = (name, text) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+
+test('importa CSV de Studio con vista previa, evita duplicados, compara periodos y borra', async ({ page }) => {
+  let network = 0;
+  page.on('request', req => { if (!req.url().startsWith('http://127.0.0.1')) network += 1; });
+  await page.goto('/');
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-preview')).toContainText('sin comprobar con un archivo real');
+  await expect(page.locator('#oa-preview')).toContainText('fila «Total» detectada');
+  await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
+
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
+  await page.click('#oa-form button[type=submit]');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-status')).toContainText('No se duplicó');
+
+  await page.fill('#oa-start', ''); await page.fill('#oa-end', '');
+  await page.setInputFiles('#oa-file', file('Table data.csv', csv(250, 5)));
+  await page.click('#oa-form button[type=submit]');
+  await expect(page.locator('#oa-status')).toContainText('Indica el periodo');
+  await page.fill('#oa-start', '2026-02-01'); await page.fill('#oa-end', '2026-02-28');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(2);
+
+  const ids = await page.locator('#oa-a option').evaluateAll(opts => opts.map(o => o.value).filter(Boolean));
+  await page.selectOption('#oa-view', ids[0]);
+  await expect(page.locator('#oa-detail')).toContainText('Sin dato');
+  await page.selectOption('#oa-a', ids[0]);
+  await page.selectOption('#oa-b', ids[1]);
+  await expect(page.locator('#oa-compare-result')).toContainText('+150');
+  await expect(page.locator('#oa-compare-result')).toContainText('+1 puntos porcentuales');
+  await expect(page.locator('#oa-compare-result')).toContainText('distinta duración');
+
+  await page.locator('#oa-imports .record-item').first().getByRole('button', { name: 'Borrar' }).click();
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
+  expect(network).toBe(0);
+});
+
+test('restaurar respaldo refresca la analítica importada sin recargar', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
+  await page.click('#oa-form button[type=submit]');
+  await page.click('#oa-save');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
+  page.on('dialog', d => d.accept());
+  const backup = { format: 'videoscope-workspace', version: 1, exportedAt: '2026-12-04T00:00:00Z', records: [] };
+  await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.check('#backup-replace-confirm');
+  await page.click('#backup-import');
+  await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(0);
+});

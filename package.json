@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:web": "node --test tests/web.test.js tests/explorer.test.js",
+    "test:web": "node --test tests/web.test.js tests/explorer.test.js tests/analytics.test.js",
     "test:e2e": "playwright test",
     "test:e2e:production": "playwright test --config=playwright.production.config.js"
   },

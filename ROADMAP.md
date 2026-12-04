@@ -8,7 +8,7 @@
 | --- | --- |
 | 1. Explorador sólido (filtros en API, paginación atómica, procedencia, cuota, errores) | Implementado en `security-hardening` |
 | 2. Canales de referencia (grupos, notas, actualización manual fechada, subidas) | Implementado en `security-hardening`; histórico/alertas pendientes |
-| 3. Analítica del canal propio (CSV oficial → OAuth) | No implementado |
+| 3. Analítica del canal propio (CSV oficial → OAuth) | Importación CSV implementada en `security-hardening`; compatibilidad pendiente de un archivo real; OAuth no implementado |
 | 4. Temas y oportunidades / outliers con método | No implementado |
 | 5. Títulos, miniaturas e IA con contexto | No implementado |
 

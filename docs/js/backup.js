@@ -6,7 +6,7 @@ export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel']);
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import']);
 const FIELDS = {
   project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
@@ -14,6 +14,7 @@ const FIELDS = {
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
+  'analytics-import': ['id', 'type', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
 };
@@ -64,6 +65,27 @@ async function toBackupRecord(record) {
     result.blobBase64 = encodeBase64(new Uint8Array(await record.blob.arrayBuffer()));
   }
   return result;
+}
+
+const ANALYTICS_KEYS = new Set(['duration', 'views', 'watchHours', 'subscribers', 'subscribersGained', 'subscribersLost', 'impressions', 'ctr', 'avgViewDuration', 'avgPercentViewed', 'likes', 'comments', 'shares', 'uniqueViewers']);
+function validMetricMap(map) {
+  return isObject(map) && Object.entries(map).every(([k, v]) => ANALYTICS_KEYS.has(k) && (v === null || (typeof v === 'number' && Number.isFinite(v))));
+}
+function validateAnalyticsImport(record) {
+  const bad = () => { throw new Error('Una importación de analítica no es válida; se canceló la restauración.'); };
+  assertText(record.fileName, 'El nombre del archivo', 255, false);
+  if (!/^[0-9a-f]{64}$/.test(record.fingerprint || '')) bad();
+  assertDate(record.importedAt, 'La fecha de importación', false);
+  for (const d of [record.periodStart, record.periodEnd]) if (d !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(d || '')) bad();
+  if (!Array.isArray(record.metrics) || !record.metrics.every(k => ANALYTICS_KEYS.has(k))) bad();
+  if (!Array.isArray(record.recognized) || record.recognized.length > 100) bad();
+  if (!Array.isArray(record.videos) || record.videos.length > 20000) bad();
+  for (const v of record.videos) {
+    if (!isObject(v) || typeof v.videoId !== 'string' || v.videoId.length > 64 || !validMetricMap(v.metrics)) bad();
+    if (v.title !== undefined && (typeof v.title !== 'string' || v.title.length > 300)) bad();
+    if (v.publishedAt !== undefined && (typeof v.publishedAt !== 'string' || v.publishedAt.length > 64)) bad();
+  }
+  if (record.totals !== null && !validMetricMap(record.totals)) bad();
 }
 
 export async function createBackup(records, exportedAt = new Date().toISOString()) {
@@ -123,6 +145,7 @@ export function validateBackup(bundle) {
         if (record.selectedForEmission !== undefined && typeof record.selectedForEmission !== 'boolean') throw new Error('La selección para emisión no es válida.');
       }
     }
+    if (record.type === 'analytics-import') validateAnalyticsImport(record);
     if (record.type === 'reference-channel') {
       if (!/^UC[A-Za-z0-9_-]{22}$/.test(record.channelId || '')) throw new Error('Un canal de referencia tiene un ID no válido.');
       assertText(record.group, 'El grupo', 80);
