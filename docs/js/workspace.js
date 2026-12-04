@@ -1,11 +1,42 @@
-import { deleteRecord, listRecords, saveRecord } from './db.js';
+import { deleteRecord, deleteRecordsByType, listAllRecords, listRecords, replaceAllRecords, saveRecord } from './db.js';
 import { loadFeedFile, loadFeedFromUrl } from './rss.js';
 import { generateLocalText } from './local-ai.js';
+import { createBackup, parseBackupFile } from './backup.js';
 
 const $ = id => document.getElementById(id);
 const id = () => crypto.randomUUID();
 const dateLabel = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : '';
 const objectUrls = new WeakMap();
+let feedItems = [];
+
+export function normalizeNewsTitle(title) {
+  return String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function deduplicateNews(items) {
+  const seen = new Set();
+  return items.filter(item => {
+    const key = normalizeNewsTitle(item.title);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[\s]*[=+@\-]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function downloadText(fileName, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 function externalLink(value) {
   try {
@@ -160,6 +191,7 @@ async function reloadWorkspace() {
     for (const project of projects) projectSelect.add(new Option(project.title, project.id));
     if (projects.some(project => project.id === previous)) projectSelect.value = previous;
   }
+  await refreshHomeOverview();
 }
 
 async function deleteProject(projectId) {
@@ -276,6 +308,144 @@ function renderFeed(feed) {
   }
 }
 
+function renderSourceDirectory(sources) {
+  const root = $('source-directory');
+  root.replaceChildren();
+  if (!sources.length) {
+    const empty = document.createElement('p'); empty.className = 'notes-empty';
+    empty.textContent = 'Agrega fuentes de noticias para construir el radar de TeleTreinta.'; root.append(empty); return;
+  }
+  for (const source of sources) {
+    const row = document.createElement('article'); row.className = 'note-item';
+    const title = document.createElement('h4'); title.textContent = source.title;
+    const metadata = document.createElement('p'); metadata.textContent = [source.category, source.country, source.language, source.active === false ? 'Pausada' : 'Activa'].filter(Boolean).join(' · ');
+    const url = document.createElement('p'); url.textContent = source.url;
+    const project = document.createElement('p'); if (source.projectName) project.textContent = `Proyecto: ${source.projectName}`;
+    const controls = document.createElement('div');
+    const load = document.createElement('button'); load.className = 'button tertiary'; load.type = 'button'; load.textContent = 'Leer fuente';
+    load.addEventListener('click', () => loadDirectorySource(source));
+    const toggle = document.createElement('button'); toggle.className = 'button tertiary'; toggle.type = 'button'; toggle.textContent = source.active === false ? 'Activar' : 'Pausar';
+    toggle.addEventListener('click', async () => { await saveRecord({ ...source, active: source.active === false }); await reloadSources(); });
+    const remove = document.createElement('button'); remove.className = 'note-delete'; remove.type = 'button'; remove.textContent = 'Eliminar';
+    remove.addEventListener('click', async () => { await deleteRecord(source.id); await reloadSources(); });
+    controls.append(load, toggle, remove); row.append(title, metadata, url); if (project.textContent) row.append(project); row.append(controls); root.append(row);
+  }
+}
+
+async function reloadSources() {
+  const [sources, projects] = await Promise.all([listRecords('source'), listRecords('project')]);
+  const directorySources = sources.filter(source => source.subtype === 'news');
+  renderSourceDirectory(directorySources);
+  const select = $('directory-project'); const chosen = select.value;
+  select.replaceChildren(new Option('Sin proyecto', ''));
+  for (const project of projects) select.add(new Option(project.title, project.id));
+  if (projects.some(project => project.id === chosen)) select.value = chosen;
+  const rundown = $('rundown-project'); const prev = rundown.value;
+  rundown.replaceChildren(new Option('Todos los proyectos', ''));
+  for (const project of projects) rundown.add(new Option(project.title, project.id));
+  if (projects.some(project => project.id === prev)) rundown.value = prev;
+  renderEditorialItems();
+  await refreshHomeOverview();
+}
+
+async function refreshHomeOverview() {
+  const [projects, sources, cards] = await Promise.all([listRecords('project'), listRecords('source'), listRecords('editorial-item')]);
+  $('home-project-count').textContent = projects.length.toLocaleString('es-CO');
+  $('home-project-names').textContent = projects.slice(0, 3).map(project => project.title).join(' · ') || 'Aún no hay proyectos';
+  $('home-source-count').textContent = sources.filter(source => source.subtype === 'news').length.toLocaleString('es-CO');
+  $('home-editorial-count').textContent = cards.length.toLocaleString('es-CO');
+  $('home-selected-count').textContent = `Seleccionadas para emisión: ${cards.filter(card => card.selectedForEmission).length.toLocaleString('es-CO')}`;
+}
+
+async function loadDirectorySource(source) {
+  $('feed-status').textContent = `Leyendo ${source.title}…`;
+  try {
+    const feed = await loadFeedFromUrl(source.url);
+    const tagged = feed.items.map(item => ({ ...item, sourceId: source.id, sourceName: source.title, category: source.category, country: source.country, language: source.language, projectId: source.projectId, projectName: source.projectName }));
+    feedItems = deduplicateNews([...feedItems, ...tagged]);
+    renderNews();
+    $('feed-status').textContent = `${tagged.length} entradas recibidas. Deduplicación exacta por título normalizado; los textos externos solo permanecen en esta sesión.`;
+  } catch (error) { $('feed-status').textContent = `${source.title}: ${error.message}`; }
+}
+
+function renderNews() {
+  const root = $('feed-results'); root.replaceChildren();
+  const search = $('news-search').value.trim().toLocaleLowerCase('es'); const category = $('news-category').value;
+  const filtered = feedItems.filter(item => (!category || item.category === category) && (!search || [item.title, item.description, item.sourceName].join(' ').toLocaleLowerCase('es').includes(search)));
+  const heading = document.createElement('p'); heading.className = 'feed-heading'; heading.textContent = `${filtered.length} noticias · ${feedItems.length} entradas únicas recibidas en esta sesión`; root.append(heading);
+  if (!filtered.length) { const empty = document.createElement('p'); empty.className = 'notes-empty'; empty.textContent = 'No hay noticias que coincidan con estos filtros. Lee una fuente activa.'; root.append(empty); return; }
+  const savedPromise = listRecords('editorial-item');
+  savedPromise.then(saved => {
+    const savedKeys = new Set(saved.map(item => item.canonicalUrl));
+    for (const item of filtered) {
+      const article = document.createElement('article'); article.className = 'feed-item';
+      const heading = document.createElement('h3'); const link = document.createElement('a'); link.href = item.link; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = item.title; heading.append(link);
+      const meta = document.createElement('p'); meta.textContent = [item.sourceName, item.category, item.country, item.language, item.published].filter(Boolean).join(' · ');
+      const description = document.createElement('p'); description.textContent = item.description;
+      const actions = document.createElement('div'); actions.className = 'news-actions';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'button tertiary'; save.textContent = savedKeys.has(item.link) ? 'Ya está en fichas' : 'Crear ficha editorial'; save.disabled = savedKeys.has(item.link);
+      save.addEventListener('click', () => createEditorialItem(item));
+      actions.append(save); article.append(heading, meta); if (item.description) article.append(description); article.append(actions); root.append(article);
+    }
+  }).catch(error => { $('feed-status').textContent = error.message; });
+}
+
+async function createEditorialItem(item) {
+  const projects = await listRecords('project');
+  const projectId = item.projectId || '';
+  await saveRecord({ id: id(), type: 'editorial-item', title: item.title, canonicalUrl: item.link, sourceName: item.sourceName, category: item.category || '', country: item.country || '', language: item.language || '', published: item.published || '', projectId, projectName: projects.find(project => project.id === projectId)?.title || item.projectName || '', notes: '', selectedForEmission: false, readState: 'unread', createdAt: new Date().toISOString() });
+  $('editorial-status').textContent = 'Ficha editorial guardada con referencia y campos propios. No se copia el texto del artículo.';
+  renderEditorialItems(); renderNews(); await refreshHomeOverview();
+}
+
+async function renderEditorialItems() {
+  const root = $('editorial-items'); if (!root) return;
+  root.replaceChildren();
+  const records = await listRecords('editorial-item');
+  const q = $('editorial-search').value.trim().toLocaleLowerCase('es'); const projectId = $('rundown-project').value;
+  const filtered = records.filter(item => (!projectId || item.projectId === projectId) && (!q || [item.title, item.category, item.country, item.notes, item.sourceName].join(' ').toLocaleLowerCase('es').includes(q)));
+  if (!filtered.length) { const empty = document.createElement('p'); empty.className = 'notes-empty'; empty.textContent = 'Crea fichas desde las noticias del radar.'; root.append(empty); return; }
+  for (const item of filtered) {
+    const card = document.createElement('article'); card.className = 'note-item editorial-card';
+    const title = document.createElement('h4'); title.textContent = item.title;
+    const anchor = document.createElement('a'); anchor.href = item.canonicalUrl; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; anchor.textContent = `${item.sourceName || 'Fuente'} · Abrir original`;
+    const meta = document.createElement('p'); meta.textContent = [item.category, item.country, item.language, item.projectName].filter(Boolean).join(' · ');
+    const readLabel = document.createElement('label'); readLabel.className = 'ai-consent'; const read = document.createElement('input'); read.type = 'checkbox'; read.checked = item.readState === 'read'; readLabel.append(read, document.createTextNode(' Leída')); read.addEventListener('change', async () => { await saveRecord({ ...item, readState: read.checked ? 'read' : 'unread' }); });
+    const selectedLabel = document.createElement('label'); selectedLabel.className = 'ai-consent'; const selected = document.createElement('input'); selected.type = 'checkbox'; selected.checked = Boolean(item.selectedForEmission); selectedLabel.append(selected, document.createTextNode(' Incluir en emisión')); selected.addEventListener('change', async () => { await saveRecord({ ...item, selectedForEmission: selected.checked }); await refreshHomeOverview(); });
+    const note = document.createElement('label'); note.className = 'form-label'; note.textContent = 'Notas editoriales propias'; const textarea = document.createElement('textarea'); textarea.maxLength = 3000; textarea.rows = 2; textarea.value = item.notes || ''; textarea.addEventListener('change', async () => { await saveRecord({ ...item, notes: textarea.value.trim() }); }); note.append(textarea);
+    const projectLabel = document.createElement('label'); projectLabel.className = 'form-label'; projectLabel.textContent = 'Proyecto'; const projectSelect = document.createElement('select'); projectSelect.append(new Option('Sin proyecto', '')); for (const project of await listRecords('project')) projectSelect.add(new Option(project.title, project.id)); projectSelect.value = item.projectId || ''; projectSelect.addEventListener('change', async () => { const p = (await listRecords('project')).find(project => project.id === projectSelect.value); await saveRecord({ ...item, projectId: p?.id || '', projectName: p?.title || '' }); }); projectLabel.append(projectSelect);
+    const remove = document.createElement('button'); remove.className = 'note-delete'; remove.type = 'button'; remove.textContent = 'Eliminar ficha'; remove.addEventListener('click', async () => { await deleteRecord(item.id); renderEditorialItems(); renderNews(); await refreshHomeOverview(); });
+    card.append(title, anchor, meta, readLabel, selectedLabel, note, projectLabel, remove); root.append(card);
+  }
+}
+
+function initNewsroom() {
+  $('source-directory-form').addEventListener('submit', async event => {
+    event.preventDefault(); const raw = $('directory-url').value.trim(); const url = externalLink(raw);
+    if (!url || new URL(url).protocol !== 'https:') { $('feed-status').textContent = 'Usa una URL de feed HTTPS sin usuario ni contraseña.'; return; }
+    const projects = await listRecords('project'); const project = projects.find(item => item.id === $('directory-project').value);
+    try {
+    await saveRecord({ id: id(), type: 'source', subtype: 'news', title: $('directory-name').value.trim(), url, category: $('directory-category').value, country: $('directory-country').value.trim(), language: $('directory-language').value.trim(), projectId: project?.id || '', projectName: project?.title || '', active: true, createdAt: new Date().toISOString() });
+      event.target.reset(); await reloadSources(); $('feed-status').textContent = 'Fuente guardada localmente.';
+    } catch (error) { $('feed-status').textContent = error.message; }
+  });
+  $('load-all-feeds').addEventListener('click', async () => { const active = (await listRecords('source')).filter(source => source.subtype === 'news' && source.active !== false); if (!active.length) { $('feed-status').textContent = 'No hay fuentes activas en el directorio.'; return; } for (const source of active) await loadDirectorySource(source); });
+  $('news-search').addEventListener('input', renderNews); $('news-category').addEventListener('change', renderNews);
+  $('editorial-search').addEventListener('input', renderEditorialItems); $('rundown-project').addEventListener('change', renderEditorialItems);
+  $('export-rundown').addEventListener('click', async () => {
+    const selected = (await listRecords('editorial-item')).filter(item => item.selectedForEmission);
+    const header = ['Orden', 'Titular', 'Fuente', 'Categoría', 'País', 'Idioma', 'URL', 'Proyecto', 'Notas propias'];
+    const rows = selected.map((item, index) => [index + 1, item.title, item.sourceName, item.category, item.country, item.language, item.canonicalUrl, item.projectName, item.notes]);
+    downloadText(`videoscope-escaleta-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8');
+    $('editorial-status').textContent = `Escaleta exportada con ${selected.length} noticias seleccionadas.`;
+  });
+  $('export-editorial').addEventListener('click', async () => {
+    const records = await listRecords('editorial-item');
+    downloadText(`videoscope-fichas-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ format: 'videoscope-editorial-cards', version: 1, exportedAt: new Date().toISOString(), records }, null, 2), 'application/json');
+    $('editorial-status').textContent = `Exportación JSON de ${records.length} fichas editoriales.`;
+  });
+}
+
 function initFeeds() {
   const showError = error => { $('feed-status').textContent = error.message; };
   $('feed-url-form').addEventListener('submit', async event => {
@@ -333,6 +503,47 @@ function initNotes() {
   });
 }
 
+function initBackup() {
+  $('backup-export').addEventListener('click', async () => {
+    const button = $('backup-export');
+    button.disabled = true;
+    $('backup-status').textContent = 'Preparando respaldo local…';
+    try {
+      const json = await createBackup(await listAllRecords());
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `videoscope-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      $('backup-status').textContent = 'Respaldo descargado. Contiene únicamente registros del estudio creados por ti; no incluye datos de YouTube.';
+    } catch (error) { $('backup-status').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  $('backup-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!$('backup-replace-confirm').checked) {
+      $('backup-status').textContent = 'Confirma que quieres reemplazar los registros locales actuales.';
+      return;
+    }
+    const button = $('backup-import');
+    button.disabled = true;
+    $('backup-status').textContent = 'Validando respaldo completo…';
+    try {
+      const records = await parseBackupFile($('backup-file').files[0]);
+      if (!window.confirm(`Se reemplazarán todos los registros locales de VideoScope con ${records.length} registros del archivo. ¿Continuar?`)) {
+        $('backup-status').textContent = 'Restauración cancelada; tus registros actuales siguen intactos.';
+        return;
+      }
+      await replaceAllRecords(records);
+      await Promise.all([reloadWorkspace(), reloadNotes()]);
+      $('backup-form').reset();
+      $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. No se importó información de YouTube.`;
+    } catch (error) { $('backup-status').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+}
+
 async function reloadNotes() {
   const notes = await listRecords('editorial-note');
   renderRecordList($('notes'), notes, 'Aún no hay notas.', async recordId => {
@@ -344,10 +555,12 @@ async function reloadNotes() {
 export async function initWorkspace() {
   initStudio();
   initFeeds();
+  initNewsroom();
   initAi();
   initNotes();
+  initBackup();
   try {
-    await Promise.all([reloadWorkspace(), reloadNotes()]);
+    await Promise.all([reloadWorkspace(), reloadNotes(), reloadSources()]);
     $('workspace-status').textContent = 'Almacenamiento local listo. Los datos se quedan en este navegador.';
   } catch (error) {
     $('workspace-status').textContent = `${error.message} Los módulos locales no están disponibles.`;

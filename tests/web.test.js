@@ -4,6 +4,8 @@ import { channelReference, searchYouTube } from '../docs/js/youtube.js';
 import { generateLocalText, localAiProvider } from '../docs/js/local-ai.js';
 import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED } from '../docs/js/advanced.js';
 import { loadFeedFromUrl } from '../docs/js/rss.js';
+import { BACKUP_FORMAT, BACKUP_VERSION, createBackup, parseBackupFile, validateBackup } from '../docs/js/backup.js';
+import { csvCell, deduplicateNews } from '../docs/js/workspace.js';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,6 +95,38 @@ test('el nivel avanzado de YouTube está desactivado por defecto', () => {
   assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, false);
 });
 
+test('respaldo JSON conserva datos propios y documentos sin incluir campos ajenos', async () => {
+  const date = '2026-12-03T12:00:00.000Z';
+  const records = [
+    { id: 'p1', type: 'project', title: 'Archivo', body: 'Historia', createdAt: date, updatedAt: date },
+    { id: 'w1', type: 'work-item', kind: 'script', title: 'Episodio', body: 'Guion', status: 'Guion', projectId: 'p1', projectName: 'Archivo', createdAt: date, updatedAt: date, viewCount: 999 },
+    { id: 'd1', type: 'document', title: 'Fuente', fileName: 'fuente.txt', mimeType: 'text/plain', blob: new Blob(['documento local']), projectId: 'p1', projectName: 'Archivo', createdAt: date, updatedAt: date }
+  ];
+  const json = await createBackup(records, date);
+  assert.doesNotMatch(json, /viewCount|999/);
+  const restored = validateBackup(JSON.parse(json));
+  assert.equal(restored.length, 3);
+  assert.equal(await restored[2].blob.text(), 'documento local');
+  const file = new Blob([json], { type: 'application/json' });
+  assert.equal((await parseBackupFile(file)).length, 3);
+});
+
+test('respaldo rechaza tipo, campos, referencias y versiones no permitidos', () => {
+  const exportedAt = '2026-12-03T12:00:00.000Z';
+  const bundle = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt, records: [{ id: 'p1', type: 'project', title: 'Proyecto' }] };
+  assert.throws(() => validateBackup({ ...bundle, version: 2 }), /versión/);
+  assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'api', type: 'youtube', title: 'dato' }] }), /tipo de registro/);
+  assert.throws(() => validateBackup({ ...bundle, records: [{ ...bundle.records[0], statistics: { views: 3 } }] }), /campos no admitidos/);
+  assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'item', type: 'source', title: 'Fuente', projectId: 'missing' }] }), /referencia un proyecto/);
+});
+
+test('deduplica titulares por acentos y neutraliza fórmulas CSV', () => {
+  const news = deduplicateNews([{ title: 'Última hora: café' }, { title: 'ULTIMA HORA cafe' }, { title: 'Otra noticia' }]);
+  assert.equal(news.length, 2);
+  assert.equal(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"');
+  assert.equal(csvCell('titular normal'), '"titular normal"');
+});
+
 test('rechaza URL RSS inválida antes de realizar una solicitud', async () => {
   await assert.rejects(loadFeedFromUrl('javascript:alert(1)'), /HTTPS/);
 });
@@ -109,7 +143,7 @@ test('la hoja de estilos mantiene el diseño completo y las secciones de product
   const css = await readFile(path.join(root, 'docs/styles.css'), 'utf8');
   const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
   assert.ok(css.length > 10_000, 'stylesheet must not regress to a minimal placeholder');
-  for (const id of ['feeds', 'studio', 'local-ai', 'analysis-filters', 'pagination']) {
+  for (const id of ['feeds', 'studio', 'local-ai', 'analysis-filters', 'pagination', 'home-project-count', 'source-directory', 'editorial-items', 'backup-export']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
 });

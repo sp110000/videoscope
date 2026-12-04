@@ -40,3 +40,7 @@ La guía [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md) recoge la ruta de aceptación de l
 ## Python legacy
 
 `app.py` y `videoscope.py` conservan la versión Streamlit anterior por compatibilidad histórica. La PWA es el único producto activo; los archivos Python se mantienen en CI hasta que el propietario decida retirar la versión legacy.
+
+`docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros propios mediante listas de campos permitidos; excluye por diseño respuestas, estadísticas y credenciales de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. RSS y resultados de búsqueda no se conservan en respaldos.
+
+El radar reutiliza DOMParser, Fetch y URL nativos. Se evaluó `rss-parser` (MIT, ver repositorio upstream) pero no se incorpora porque duplicaría el lector RSS/Atom del navegador y no elimina los bloqueos CORS. Playwright Test (Apache-2.0 según el proyecto upstream) se instala únicamente en CI para navegador E2E, fuera del producto estático. La salida de escaleta CSV y fichas JSON es el adaptador desacoplado para futura interoperabilidad con Vierordt; no se presupone un protocolo remoto.

@@ -50,9 +50,43 @@ export async function listRecords(type) {
   return records.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 
+export async function listAllRecords() {
+  const db = await openLocalDb();
+  const tx = db.transaction('records', 'readonly');
+  const request = tx.objectStore('records').getAll();
+  const records = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await transactionDone(tx);
+  return records.sort((a, b) => String(a.type).localeCompare(String(b.type)) || String(a.updatedAt).localeCompare(String(b.updatedAt)));
+}
+
+export async function replaceAllRecords(records) {
+  if (!Array.isArray(records)) throw new TypeError('Los registros deben ser una lista validada.');
+  const db = await openLocalDb();
+  const tx = db.transaction('records', 'readwrite');
+  const store = tx.objectStore('records');
+  store.clear();
+  for (const record of records) store.put(record);
+  await transactionDone(tx);
+}
+
 export async function deleteRecord(id) {
   const db = await openLocalDb();
   const tx = db.transaction('records', 'readwrite');
   tx.objectStore('records').delete(id);
+  await transactionDone(tx);
+}
+
+export async function deleteRecordsByType(type) {
+  const db = await openLocalDb();
+  const tx = db.transaction('records', 'readwrite');
+  const store = tx.objectStore('records');
+  const request = store.index('type').openCursor(type);
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (cursor) { cursor.delete(); cursor.continue(); }
+  };
   await transactionDone(tx);
 }

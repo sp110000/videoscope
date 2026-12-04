@@ -1,0 +1,153 @@
+export const BACKUP_FORMAT = 'videoscope-workspace';
+export const BACKUP_VERSION = 1;
+export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_RECORDS = 2000;
+const MAX_TEXT = 10000;
+const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item']);
+const FIELDS = {
+  project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
+  'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
+  source: ['id', 'type', 'subtype', 'title', 'url', 'body', 'category', 'country', 'language', 'active', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
+  document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
+  'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
+  'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
+  'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
+};
+const WORK_KINDS = new Set(['idea', 'script', 'task', 'calendar']);
+const WORK_STATUSES = new Set(['Idea', 'Investigación', 'Guion', 'Grabación', 'Edición', 'Revisión', 'Publicación']);
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function assertText(value, label, max = MAX_TEXT, optional = true) {
+  if (optional && value === undefined) return;
+  if (typeof value !== 'string' || value.length > max) throw new Error(`${label} no es válido o supera ${max} caracteres.`);
+}
+
+function assertDate(value, label, optional = true) {
+  if (optional && value === undefined) return;
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) throw new Error(`${label} no contiene una fecha válida.`);
+}
+
+function encodeBase64(bytes) {
+  let binary = '';
+  const step = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += step) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + step, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64(value) {
+  if (typeof value !== 'string' || value.length > Math.ceil(MAX_DOCUMENT_BYTES * 4 / 3) + 8 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error('El documento contiene datos Base64 inválidos o supera 15 MB.');
+  }
+  const binary = atob(value);
+  if (binary.length > MAX_DOCUMENT_BYTES) throw new Error('Cada documento importado debe ocupar como máximo 15 MB.');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function toBackupRecord(record) {
+  if (!isObject(record) || !TYPES.has(record.type)) return null;
+  const allowed = new Set(FIELDS[record.type]);
+  const result = Object.fromEntries(Object.entries(record).filter(([key]) => allowed.has(key)));
+  if (record.type === 'document') {
+    if (!(record.blob instanceof Blob)) throw new Error(`No se pudo leer el archivo local “${record.title || ''}”.`);
+    if (record.blob.size > MAX_DOCUMENT_BYTES) throw new Error('Un documento supera el límite de 15 MB.');
+    result.blobBase64 = encodeBase64(new Uint8Array(await record.blob.arrayBuffer()));
+  }
+  return result;
+}
+
+export async function createBackup(records, exportedAt = new Date().toISOString()) {
+  if (!Array.isArray(records) || records.length > MAX_RECORDS) throw new Error(`El respaldo admite hasta ${MAX_RECORDS} registros.`);
+  const clean = (await Promise.all(records.map(toBackupRecord))).filter(Boolean);
+  const bundle = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt, records: clean };
+  const json = JSON.stringify(bundle, null, 2);
+  if (new Blob([json]).size > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo supera 32 MB. Exporta algunos documentos por separado y vuelve a intentarlo.');
+  return json;
+}
+
+export function validateBackup(bundle) {
+  if (!isObject(bundle) || bundle.format !== BACKUP_FORMAT || bundle.version !== BACKUP_VERSION || !Array.isArray(bundle.records)) {
+    throw new Error('No se reconoce el formato de respaldo de VideoScope o la versión no es compatible.');
+  }
+  if (Object.keys(bundle).some(key => !['format', 'version', 'exportedAt', 'records'].includes(key))) {
+    throw new Error('El respaldo contiene campos inesperados.');
+  }
+  assertDate(bundle.exportedAt, 'La fecha de exportación', false);
+  if (bundle.records.length > MAX_RECORDS) throw new Error(`El respaldo supera el límite de ${MAX_RECORDS} registros.`);
+  const ids = new Set();
+  const records = bundle.records.map(record => {
+    if (!isObject(record) || !TYPES.has(record.type)) throw new Error('El respaldo incluye un tipo de registro no permitido.');
+    if (Object.keys(record).some(key => !FIELDS[record.type].includes(key))) throw new Error('El respaldo contiene campos no admitidos; se canceló la restauración.');
+    assertText(record.id, 'El identificador', 128, false);
+    if (!record.id.trim() || ids.has(record.id)) throw new Error('El respaldo incluye identificadores vacíos o duplicados.');
+    ids.add(record.id);
+    assertText(record.title, 'El título', 500, false);
+    assertText(record.body, 'El contenido', MAX_TEXT);
+    assertText(record.createdAt, 'La fecha de creación', 64);
+    assertText(record.updatedAt, 'La fecha de actualización', 64);
+    assertText(record.projectId, 'El ID del proyecto', 128);
+    assertText(record.projectName, 'El nombre del proyecto', 500);
+    if (record.createdAt !== undefined) assertDate(record.createdAt, 'La fecha de creación');
+    if (record.updatedAt !== undefined) assertDate(record.updatedAt, 'La fecha de actualización');
+    if (record.type === 'work-item') {
+      assertText(record.kind, 'El tipo de elemento', 30, false);
+      assertText(record.status, 'El estado', 40, false);
+      if (!WORK_KINDS.has(record.kind) || !WORK_STATUSES.has(record.status)) throw new Error('El respaldo incluye un tipo o estado de producción no reconocido.');
+      assertText(record.dueDate, 'La fecha prevista', 32);
+      if (record.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(record.dueDate)) throw new Error('La fecha prevista debe usar YYYY-MM-DD.');
+    }
+    if ((record.type === 'source' && record.subtype !== 'news') && record.url) {
+      let url;
+      try { url = new URL(record.url); } catch { throw new Error('Una referencia contiene una URL inválida.'); }
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Una referencia contiene una URL no permitida.');
+    }
+    if ((record.type === 'source' && record.subtype === 'news') || record.type === 'news-source' || record.type === 'editorial-item') {
+      const value = record.type === 'editorial-item' ? record.canonicalUrl : record.url;
+      let url;
+      try { url = new URL(value); } catch { throw new Error('Una fuente o ficha contiene una URL inválida.'); }
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Las fuentes y fichas deben usar una URL HTTPS segura.');
+      for (const key of ['category', 'country', 'language', 'sourceName', 'projectName', 'notes', 'published']) assertText(record[key], `El campo ${key}`, key === 'notes' ? 3000 : 500);
+      if ((record.type === 'news-source' || record.type === 'source') && record.active !== undefined && typeof record.active !== 'boolean') throw new Error('El estado de la fuente debe ser activo o pausado.');
+      if (record.type === 'editorial-item') {
+        if (record.readState !== 'read' && record.readState !== 'unread') throw new Error('El estado de lectura de la ficha no es válido.');
+        if (record.selectedForEmission !== undefined && typeof record.selectedForEmission !== 'boolean') throw new Error('La selección para emisión no es válida.');
+      }
+    }
+    if (record.type === 'document') {
+      assertText(record.fileName, 'El nombre del archivo', 255, false);
+      assertText(record.mimeType, 'El tipo MIME', 150);
+      const bytes = decodeBase64(record.blobBase64);
+      record.blob = new Blob([bytes], { type: record.mimeType || 'application/octet-stream' });
+      delete record.blobBase64;
+    }
+    return record;
+  });
+  const projectIds = new Set(records.filter(record => record.type === 'project').map(record => record.id));
+  if (records.some(record => record.projectId && !projectIds.has(record.projectId))) {
+    throw new Error('El respaldo referencia un proyecto que no está incluido. Se canceló la restauración.');
+  }
+  return records;
+}
+
+export async function parseBackupFile(file) {
+  if (!file) throw new Error('Selecciona un archivo JSON de respaldo.');
+  if (file.size > MAX_BACKUP_FILE_BYTES) throw new Error('El archivo supera el límite de 32 MB.');
+  let bundle;
+  try {
+    const raw = await file.text();
+    if (new Blob([raw]).size > MAX_BACKUP_FILE_BYTES) throw new Error('El archivo supera el límite de 32 MB.');
+    bundle = JSON.parse(raw);
+  }
+  catch (error) {
+    if (error.message === 'El archivo supera el límite de 32 MB.') throw error;
+    throw new Error('El archivo no contiene JSON válido.');
+  }
+  return validateBackup(bundle);
+}

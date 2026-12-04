@@ -12,7 +12,8 @@ Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La apl
 | 0.5.0 competencia | Parcial / sujeto a política | Mostrar estadísticas originales; comparar por separado, sin agregarlas ni calcular crecimiento. Revisar permisos antes de habilitar cualquier análisis. |
 | 0.6.0 IA | Adaptador local experimental | Ollama/LM Studio por loopback, prompt propio y aceptación explícita; CORS/PNA puede impedir la conexión desde PWA. Sin datos YouTube. |
 | 0.7.0 producción local | En implementación | Proyectos, calendario, ideas, guiones, tareas, bibliografía y documentos propios en IndexedDB. |
-| 0.8.0 interoperabilidad | Pendiente | Importación/exportación JSON validada, copia y restauración de datos propios. |
+| 0.8.0 interoperabilidad | En implementación | Respaldo y restauración JSON versión 1, con validación estricta y exclusión de datos YouTube; faltan validar y publicar. |
+| 0.8.1 radar editorial | En implementación | Directorio RSS/Atom local, categorías/país/idioma, deduplicación exacta, filtros, fichas y escaleta para TeleTreinta Noticias. Integración Vierordt futura y desacoplada. |
 | 0.9.0 seguridad/calidad | En progreso | CSP, pruebas JS/API, accesibilidad, almacenamiento, PWA, dependencia y seguridad. |
 | 1.0.0 estable | No declarar | Requiere pruebas en verde, revisión legal/políticas, API real, instalación y publicación verificadas, y aprobación del propietario. |
 

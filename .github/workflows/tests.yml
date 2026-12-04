@@ -23,7 +23,18 @@ jobs:
       - run: node --check docs/js/youtube.js
       - run: node --check docs/sw.js
       - run: node --check docs/js/db.js
-      - run: node --check docs/js/workspace.js
       - run: node --check docs/js/rss.js
       - run: node --check docs/js/local-ai.js
       - run: node --check docs/js/advanced.js
+      - run: node --check docs/js/backup.js
+      - run: node --check docs/js/workspace.js
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock @playwright/test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
