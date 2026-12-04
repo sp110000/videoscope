@@ -13,6 +13,7 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Se elimina `innerHTML` de los puntos revisados; se conserva CSP explícita y caché del Service Worker limitada al shell estático.
 - Se añade prototipo Web Crypto de respaldo cifrado sin reemplazar el formato JSON ni cambiar el flujo de restauración existente.
 - E2E separa RSS local, una fixture local con CSP denegando un origen y otra fixture probando fallo CORS. El smoke externo del feed autorizado de EL PAÍS es una verificación separada.
+- Se corrigió en E2E que los enlaces absolutos de entradas RSS importadas desde un archivo local fueran descartados al no tener URL base.
 - Esta fase no declara v1.0.0: Playwright Chromium no se ejecuta en el macOS 12 disponible y la comprobación de preflight de Google requiere CI/origen real y una clave restringida del propietario.
 
 ## [0.3.0] — 2026-12-03 — Vista previa publicada

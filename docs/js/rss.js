@@ -15,7 +15,7 @@ function firstText(parent, selectors) {
 
 function safeUrl(value, base) {
   try {
-    const url = new URL(value, base);
+    const url = base ? new URL(value, base) : new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
   } catch { return ''; }
 }
