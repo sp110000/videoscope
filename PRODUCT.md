@@ -58,3 +58,13 @@ Implementación: `docs/js/provenance.js` genera el panel de procedencia; `docs/j
 - Reglas: celda vacía = sin dato (≠ 0); fila «Total» separada y usada como total oficial; sin ella, sumas sólo para recuentos completos y medias ponderadas sólo con denominador (CTR por impresiones, duración media por vistas); «usuarios únicos» y «% medio visto» no se agregan; comparación sólo entre periodos indicados y no solapados, con aviso de duraciones distintas; los porcentajes cambian en puntos porcentuales.
 - Duplicados por huella SHA-256 del contenido. Borrado individual. Incluido en el respaldo JSON con validación.
 - Siguiente: «Chart data.csv» (series diarias), registro decisión→resultado, y OAuth con YouTube Analytics API (`yt-analytics.readonly`) cuando se justifique la verificación de la app.
+
+### Validación del formato de YouTube Studio: evidencia y procedencia
+| Nivel | Estado | Evidencia |
+| --- | --- | --- |
+| Comportamiento del importador | Comprobado con pruebas sintéticas (sólo en `tests/`) | CSV con coma/punto y coma/tabulador, decimales, fechas, unidades, fila Total, ausentes, mapeo manual, series diarias y filas por video y día |
+| Formato concreto «Table data.csv» | **Corroborado por fuente secundaria, no contrastado con una exportación real** | Artículo de freeCodeCamp (A. R. Suleiman, 26-03-2025): primera columna «Content», orden Video title, Video publish time, Duration, Views, Watch time (hours), Subscribers, Average view duration, Impressions, Impressions click-through rate (%); primera fila «Total»; el ZIP trae Table data.csv, Chart data.csv y Totals.csv. Sin archivo publicado ni licencia de datos: sólo se usan los nombres de columnas como hechos, no se copia ningún dato. |
+| «Chart data.csv» / «Totals.csv» | No contrastado | Se admiten series con fecha y, si traen ID de contenido, se agregan por día sólo para recuentos. |
+| Datos de una cuenta concreta | No disponibles | TeleTreinta aún no tiene publicaciones; la conexión OAuth devuelve informes vacíos sin inventar ceros. |
+
+Muestra real necesaria para pasar a «contrastado»: un ZIP de exportación de Studio anonimizado (encabezados intactos, números alterados) y el idioma de la interfaz.

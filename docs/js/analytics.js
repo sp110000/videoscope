@@ -185,6 +185,8 @@ export function analyzeStudioCsv(text, options = {}) {
   const opts = { decimal, durationUnit: options.durationUnit || 'seconds', watchUnit: options.watchUnit || 'hours' };
   const metrics = mapping.filter(k => k !== 'ignore' && METRIC_KEYS.includes(k));
   if (!metrics.some(key => key !== 'duration')) throw new Error('No hay ninguna métrica asignada. Asigna al menos una columna a una métrica.');
+  // Daily rows that also carry a content ID (one row per video and day) are aggregated per day.
+  const longFormat = reportType === 'daily' && contentIndex >= 0;
   const out = [];
   let totals = null;
   const issues = [];
@@ -215,6 +217,23 @@ export function analyzeStudioCsv(text, options = {}) {
     if (reportType === 'daily') {
       const date = parseDay(rawDay, dateFormat);
       if (!date) { issues.push(`Fila ${r + 1}: fecha «${rawDay}» no interpretable con el formato elegido; se omite.`); continue; }
+      if (longFormat) {
+        const k = `${date}|${record.videoId || ''}`;
+        if (seen.has(k)) { issues.push(`Fila ${r + 1}: fecha y contenido repetidos; se omite.`); continue; }
+        seen.add(k);
+        let day = out.find(d => d.date === date);
+        if (!day) { day = { date, metrics: {}, parts: 0 }; out.push(day); }
+        day.parts += 1;
+        for (const key of metrics) {
+          const v = record.metrics[key];
+          const additive = ['count', 'hours'].includes(COLUMNS[key].kind) && !COLUMNS[key].nonAdditive;
+          // Per-video rows are summed into a channel day only for additive counts with every value present.
+          if (!additive) day.metrics[key] = null;
+          else if (v === null || day.metrics[key] === null) day.metrics[key] = null;
+          else day.metrics[key] = (day.metrics[key] ?? 0) + v;
+        }
+        continue;
+      }
       if (seen.has(date)) { issues.push(`Fila ${r + 1}: fecha repetida ${date}; se omite.`); continue; }
       seen.add(date);
       out.push({ date, metrics: record.metrics });
@@ -234,8 +253,13 @@ export function analyzeStudioCsv(text, options = {}) {
   const bad = columnChecks.find(c => c.verdict === 'error');
   if (bad) issues.unshift(`La columna asignada a «${COLUMNS[bad.key].label}» tiene ${bad.unparsed} de ${bad.filled} valores no numéricos: revisa la asignación, el separador decimal o la unidad.`);
   if (reportType === 'daily') out.sort((a, b) => a.date.localeCompare(b.date));
+  if (longFormat) {
+    for (const d of out) delete d.parts;
+    const dropped = metrics.filter(k => !['count', 'hours'].includes(COLUMNS[k].kind) || COLUMNS[k].nonAdditive);
+    issues.push(`Filas por video y día agregadas por fecha (suma de recuentos).${dropped.length ? ` No agregables por día sin denominador: ${dropped.map(k => COLUMNS[k].label).join(', ')}.` : ''}`);
+  }
   return {
-    reportType, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
+    reportType, longFormat, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
     recognized: mapping.map((key, i) => key === 'ignore' ? null : { key, header: headers[i] }).filter(Boolean),
     unknown: headers.filter((_, i) => mapping[i] === 'ignore'),
     metrics, videos: reportType === 'video' ? out : [], days: reportType === 'daily' ? out : [],

@@ -173,3 +173,13 @@ test('cobertura de serie diaria y aviso en la comparación', () => {
   assert.match(cmp.notes.join(' '), /faltan 1 de 3 días/);
   assert.equal(cmp.rows.find(r => r.key === 'views').before.value, 2);
 });
+
+test('serie diaria por video y día se agrega por fecha sólo para recuentos', () => {
+  const r = analyzeStudioCsv('Date,Content,Views,Impressions click-through rate (%)\n2026-01-01,a,10,5\n2026-01-01,b,5,3\n2026-01-02,a,,2\n2026-01-02,b,4,1\n');
+  assert.equal(r.longFormat, true);
+  assert.equal(r.days.length, 2);
+  assert.equal(r.days[0].metrics.views, 15);
+  assert.equal(r.days[1].metrics.views, null, 'un valor ausente impide la suma del día');
+  assert.equal(r.days[0].metrics.ctr, null);
+  assert.match(r.issues.join(' '), /No agregables por día/);
+});
