@@ -1,22 +1,65 @@
-# VideoScope — producto (revisado 2026-12-04)
+# VideoScope — producto (revisado 2026-12-04, versión 0.5.0)
 
-> **VideoScope ayuda a descubrir oportunidades en YouTube, comprender qué ocurre en un nicho y tomar decisiones de contenido con evidencia verificable.**
+> **VideoScope es un sistema operativo de inteligencia y crecimiento para creadores de video.** Une la investigación de YouTube, los datos propios del canal, la preparación del contenido y las decisiones editoriales en un modelo de objetos enlazados. Cada recomendación muestra su evidencia, su incertidumbre y cuándo debe revisarse.
 
-Producto de SP Technologies para creadores y medios. TeleTreinta es uno de sus usuarios; que su canal aún no tenga videos no reduce el alcance.
+## Misión y usuarios
+- **Misión:** ayudar a un creador a decidir qué publicar y a aprender de cada publicación con evidencia verificable, sin inventar métricas ni prometer resultados.
+- **Usuarios:**
+  - creadores individuales y medios pequeños (TeleTreinta es uno de ellos);
+  - equipos editoriales que necesitan trazabilidad de sus decisiones.
+- **Canal sin publicaciones:** el producto funciona desde el día cero. Los pasos que dependen de resultados quedan preparados y dicen qué información falta.
 
-## Alcance del primer lanzamiento (v1.0): cinco bloques
-| Bloque | Recorrido | Estado en `security-hardening` |
-| --- | --- | --- |
-| 1. Explorador y canales de referencia | Búsqueda por tema y resolución exacta de canales; filtros enviados a la API; paginación; errores y cuota; referencias agrupadas con notas; subidas; comparación dentro del canal | Implementado y probado con API simulada |
-| 2. Analítica del canal propio | CSV de Studio (tabla por video y series diarias) con mapeo manual y opciones de interpretación; OAuth + YouTube Analytics API; totales, comparación, gráfico, borrado, respaldo | Implementado; probado con fixtures y GIS/API simulados. Pendiente: exportación real y cliente OAuth del propietario |
-| 3. Temas y oportunidades | Tema → términos → ejemplos → canales → evidencias → oportunidad → propuesta, con resumen explicable | Implementado y probado |
-| 4. Títulos y miniaturas | Variantes con criterios editoriales explicados, hipótesis, IA local opcional, compositor de miniaturas con imágenes propias, vistas previas, legibilidad, exportación, alternativas y resultados | Implementado y probado |
-| 5. Decisiones y seguimiento | Hallazgo → decisión → tarea en el estudio → publicación → revisión con datos propios | Implementado y probado |
+## Principios
+- **Ontología:** perfil, objetivos, investigaciones, observaciones, decisiones, proyectos, tareas, informes y recomendaciones son objetos tipados con enlaces y procedencia. Ver [ONTOLOGY.md](ONTOLOGY.md).
+- **Acciones:** los cambios importantes pasan por acciones con criterios, confirmación de las acciones sensibles y registro de auditoría. Ver [ACTIONS.md](ACTIONS.md).
+- **IA con herramientas y aprobación humana:**
+  - el analista sólo cita resultados de herramientas reales;
+  - propone y no ejecuta;
+  - funciona sin IA.
 
-Organización editorial (estudio, notas, RSS, escaleta, biblioteca) sigue operativa como soporte. **Pausado:** nuevas ampliaciones de biblioteca documental general, teleprompter, gestión administrativa y radar RSS.
+  Ver [AI_PROVIDERS.md](AI_PROVIDERS.md).
+- **Local-first:** datos en el dispositivo, respaldo portable, sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Estos principios se inspiran en ideas de ingeniería de plataformas de ontología y decisiones. No se copia la marca, la interfaz ni el código de ningún tercero.
+
+## Los siete motores
+| Motor | Qué hace | Vista | Estado en `security-hardening` |
+| --- | --- | --- | --- |
+| 1. Descubrimiento | Búsqueda por tema con filtros enviados a la API, paginación atómica, procedencia y cuota observada; investigación de temas (términos de muestra, ejemplos, evidencias a favor y en contra, oportunidad, propuesta) | Descubrir, Investigación | Implementado; probado con API simulada |
+| 2. Competencia | Canales de referencia por grupo con notas, subidas, comparación dentro del canal (mediana del mismo formato) | Canales | Implementado; probado con API simulada |
+| 3. Analítica del canal | CSV de Studio (tabla y series, mapeo manual) y OAuth con YouTube Analytics API; totales con método, comparación de periodos válida, gráfico | Analítica | Implementado; probado con fixtures y GIS simulado. **Sin contrastar con datos reales** |
+| 4. Laboratorio de contenido | Títulos (manuales, plantillas por reglas, IA local opcional) con criterios explicados; compositor de miniaturas; revisión de guion; lista previa a la publicación | Laboratorio | Implementado y probado |
+| 5. Crecimiento | Perfil del canal y objetivos con progreso medible; asesor por reglas con evidencia, inferencia, incertidumbre, acción, métrica y fecha de revisión | Crecimiento, Resumen | Implementado (reglas v1) y probado |
+| 6. Decisiones | Pregunta, opciones, evidencia, incertidumbres, opción elegida, razón, responsable, seguimiento, resultado esperado y observado; conversión en proyecto con tareas | Decisiones | Implementado y probado |
+| 7. Analista | Preguntas en lenguaje natural respondidas con herramientas autorizadas, citas verificadas y propuestas que requieren aprobación; Ollama, LM Studio o sin IA | Analista | Implementado; probado con modelo simulado. Vierordt no disponible (ver AI_PROVIDERS.md) |
+
+Además:
+- **Grafo de inteligencia:** muestra cualquier objeto con sus enlaces de entrada y salida y su contexto de tres saltos.
+- **Espacio de trabajo:** estudio, notas, radar RSS y respaldo. Sigue operativo como soporte y **sin nuevas ampliaciones**: biblioteca documental general, teleprompter, gestión administrativa y radar.
+
+## Recorrido de aceptación
+`tests/browser/acceptance.spec.js` ejecuta los 16 pasos de la directiva con datos sintéticos de prueba:
+1. Perfil y objetivos.
+2. Investigación de un nicho.
+3. Exploración de videos y canales.
+4. Investigación guardada con fuentes.
+5. Observaciones.
+6. Hipótesis de oportunidad.
+7. Propuestas de título.
+8. Miniaturas.
+9. Revisión de guion.
+10. Decisión.
+11. Proyecto con tareas.
+12. Preparación de la publicación.
+13. Importación de estadísticas.
+14. Comparación válida.
+15. Recomendación basada en resultados.
+16. Revisión de la decisión.
+
+El recorrido no exige contenido ficticio en el producto. Sin publicaciones, el asesor y la vista Resumen indican qué falta.
 
 ## Contrato de datos
-Cada dato indica fuente, momento de consulta, alcance y tipo: **oficial** (YouTube), **cálculo propio** (método visible), **valoración editorial** (tuya) o **sugerencia de IA** (no evaluada). Estados distintos: **sin dato** (celda vacía/ausente), **cero**, **no calculable** (falta denominador o cobertura), **no implementado**, **requiere autorización**, **no permitido**.
+Cada dato indica fuente, momento de consulta, alcance y tipo. La ontología v1 usa diez clases de procedencia: oficial (YouTube en vivo), autorizado (OAuth), importado (archivo del propietario), observación propia, cálculo propio (con método visible), estimación, hipótesis, sugerencia de IA (no evaluada), resultado comprobado y plan o decisión del usuario. Ver [ONTOLOGY.md](ONTOLOGY.md). Estados distintos: **sin dato** (celda vacía/ausente), **cero**, **no calculable** (falta denominador o cobertura), **no implementado**, **requiere autorización**, **no permitido**.
 
 Prohibido: inventar volumen de búsqueda, competencia, tendencias, ingresos, CTR o viralidad; presentar `totalResults` como demanda; presentar vistas/antigüedad como crecimiento; tratar una página de resultados como todo YouTube; convertir una sugerencia de IA en métrica; presentar una comparación manual de miniaturas como prueba A/B.
 
@@ -26,21 +69,35 @@ Prohibido: inventar volumen de búsqueda, competencia, tendencias, ingresos, CTR
 - **Totales de informes propios:** fila Total de Studio o consulta sin dimensiones de la API cuando existen; si no, suma de recuentos completos y medias ponderadas por su denominador (CTR por impresiones, duración media por **visualizaciones interesadas**); «usuarios únicos» y «% medio visto» no se agregan.
 - **Comparación de periodos:** exige periodos indicados y no solapados; avisa de duraciones distintas, cobertura diaria incompleta, canales distintos y métricas presentes en un solo informe; los porcentajes cambian en puntos porcentuales.
 - **Criterios de título y miniatura:** longitud, término principal al inicio, mayúsculas, puntuación, expresiones de promesa arriesgada, confirmación manual de cumplimiento; texto a tamaño de miniatura pequeña y contraste WCAG. Explican; no predicen.
+- **Plantillas de título:** combinaciones por reglas del término principal, la promesa y los términos de la investigación, con origen «plantilla». No son generación ni predicción.
+- **Revisión de guion:**
+  - Supone 150 palabras por minuto, de modo que la apertura de 15 s son unas 38 palabras.
+  - Detecta muletillas, afirmaciones que piden fuente (cifras, absolutos, superlativos) sin fuente cercana, frases repetidas (5-gramas) y la coherencia de los términos del título y la miniatura con el guion.
+  - Es una ayuda editorial, no un juicio de calidad.
+- **Progreso de objetivos:**
+  - Las métricas de proceso (publicaciones, investigaciones, revisiones) se cuentan en los registros locales.
+  - Las de resultado (vistas, suscriptores, horas) se leen sólo de **un** informe dentro del periodo del objetivo; los informes solapados nunca se suman.
+  - Sin informe válido → «sin dato».
+- **Asesor de crecimiento v1 (reglas):**
+  - Cada recomendación indica evidencia con procedencia, inferencia, incertidumbre, acción, métrica y días hasta la revisión.
+  - Las reglas de resultado comparan un video con la mediana de al menos 3 pares del mismo informe.
+  - No hay puntuaciones de éxito ni garantías.
 
-## Superar a vidIQ: matriz de tareas
-Fuentes vidIQ (oficiales, 2026-12-04): [vidiq.com](https://vidiq.com/), [Features & Credits by Plan](https://support.vidiq.com/en/articles/13928456-features-credits-by-plan), [vidIQ MCP](https://vidiq.com/mcp/).
+## Comparación con vidIQ
+La matriz de capacidades (con fuentes oficiales de vidIQ consultadas el 2026-12-04) y el protocolo de las 8 tareas comparables están en [COMPETITIVE.md](COMPETITIVE.md).
 
-| Necesidad | vidIQ (según sus fuentes) | VideoScope | Brecha restante | Prueba de aceptación |
-| --- | --- | --- | --- | --- |
-| Encontrar un tema | Keywords con «volumen» y «competencia» propios, ideas diarias IA | Investigación de temas con términos de muestra, ejemplos, evidencias y resumen de huecos | Sin señal de demanda (no hay fuente oficial) | E2E `journey.spec.js` |
-| Canales y videos relevantes | Búsqueda, Most Viewed | Explorador con filtros de API, canales exactos, subidas | Sin búsqueda por categoría | `explorer.spec.js` |
-| Seguir competidores | Seguimiento y outliers | Referencias por grupo, actualización manual fechada, comparación dentro del canal | Sin histórico ni alertas desatendidas | `explorer.spec.js`, `research.test.js` |
-| Explicar un resultado | Puntuaciones propias | Procedencia, método, muestra y cobertura visibles | — | `explorer.test.js` |
-| Títulos y miniaturas | Generadores IA | Criterios explicados, compositor local, IA local opcional | Sin modelo en la nube integrado | `journey.spec.js` |
-| Evaluar mis publicaciones | Conexión del canal | CSV de Studio + OAuth/Analytics | Formato CSV no contrastado con exportación real; verificación de Google para uso público | `own-analytics.spec.js`, `oauth.spec.js` |
-| Observación → acción | Ideas diarias | Decisiones con evidencias, tarea, publicación y revisión con datos propios | Sin recordatorios con la app cerrada | `journey.spec.js` |
+**Ventajas comprobables hoy:**
+- origen y método de cada cifra y cuota observada;
+- recomendaciones con evidencia e incertidumbre;
+- decisiones trazables hasta su resultado;
+- analista que sólo cita herramientas reales;
+- funcionamiento sin publicaciones;
+- sin cuenta ni servidor, con datos en el dispositivo y respaldo portable;
+- coste cero.
 
-Ventajas verificables: origen y método de cada cifra, cuota observada, sin cuenta ni servidor, datos en el dispositivo, respaldo portable, coste cero de infraestructura. No se declara superioridad global.
+**Diferencias de cobertura, no de calidad:** VideoScope no tiene volumen de búsqueda, histórico de terceros ni generación de imágenes.
+
+**No se declara «mejor que vidIQ»** hasta ejecutar y registrar las tareas comparables.
 
 ## Políticas y capacidades (fuentes oficiales consultadas 2026-12-04)
 - [Cuota Data API](https://developers.google.com/youtube/data/determine_quota_cost): `search.list` con cupo propio (100 llamadas/día, 1 por llamada); resto 10.000 unidades/día. Se muestran sólo solicitudes observadas.

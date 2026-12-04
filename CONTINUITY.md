@@ -70,3 +70,53 @@ Requisitos externos:
 3. Exportación real anonimizada de Studio (ZIP con Table data, Chart data y Totals) para contrastar el formato.
 
 Siguiente acción exacta: con el cliente OAuth creado, conectar el canal de TeleTreinta y confirmar respuestas reales (aunque vacías); con el ZIP real, ajustar alias y marcar el formato como contrastado.
+
+## Fase 4 (2026-12-04): sistema de inteligencia y crecimiento (0.5.0)
+**Directiva:** «Directiva maestra». HEAD inicial: f4148ad.
+
+**Commits:**
+- b8fc56a: ontología v1 e IndexedDB v2 con migración.
+- 1aac9ab: crecimiento, decisiones, laboratorio, analista y vistas.
+- Siguiente: documentación.
+
+**Nota:** sustituye lo que dice la fase 2 («la base v1 no cambia de versión; no hay migración»). Ahora `videoscope-local` es la **v2**: añade el índice `refs` y rellena los registros existentes. `migration.spec.js` lo prueba en el navegador y `production-update.spec.js` comprueba la versión 2 en el dominio.
+
+### Estado
+| Motor o etapa | Estado |
+| --- | --- |
+| A. Ontología y acciones | Hecho |
+| B. Crecimiento | Hecho (reglas v1) |
+| C. Decisiones y laboratorio | Hecho |
+| D. Analista | Hecho con modelo simulado; falta probarlo con un modelo local real |
+| E. Vistas y grafo | Hecho; falta la auditoría de accesibilidad y móvil |
+| F. Datos reales y publicación | Bloqueada (ver abajo) |
+
+Detalle en [ROADMAP.md](ROADMAP.md).
+
+### Decisiones técnicas
+- **Acciones:** son el único camino de escritura de los objetos nuevos (perfil, objetivo, recomendación, tarea desde una recomendación, decisión a proyecto, observación y borrado). Los módulos antiguos siguen escribiendo directamente.
+- **Decisión a proyecto:** el campo se llama `projectRef` para no disparar la comprobación de referencias a proyectos del respaldo.
+- **Analista:** los resultados de herramientas se envían al modelo marcados como datos no confiables. Las citas que no corresponden a una llamada real se descartan y se avisa de ello. Los informes de Analytics API se excluyen cuando el proveedor es un modelo.
+- **Vierordt:**
+  - Se inspeccionó su repositorio en sólo lectura. Su servidor responde 403 a un `Origin` ajeno, así que el proveedor aparece como «no disponible».
+  - Se documentan dos opciones: que el propietario añada el origen a una lista permitida, o un puente local.
+- **Vistas:** cada sección declara `data-view`. Un hash con el ID de un elemento abre la vista que lo contiene.
+
+### Pruebas
+- `npm run test:web`: 109/109.
+- Playwright local: 20/20, incluidos `acceptance.spec.js` (16 pasos y analista con Ollama simulado) y `migration.spec.js`.
+- Secretos, pins y licencias: OK.
+- CI de 1aac9ab: tests, web, browser y security en verde.
+
+### Bloqueos reales (requieren al propietario)
+1. **Fusionar el PR #1.** Despliega en el dominio y ejecuta `production-update.spec.js`.
+2. **Cliente OAuth de Google Cloud.** Ver GOOGLE_CLOUD_SETUP.md.
+3. **Exportación real anonimizada de Studio.** Un ZIP con Table data, Chart data y Totals, indicando el idioma de Studio.
+4. **Búsqueda real** con la clave restringida.
+5. **Vierordt:** permitir el origen `https://videoscope.historiasclinicas.net` o aprobar un puente local.
+6. **Tareas comparables 1–8** frente a vidIQ (COMPETITIVE.md), ejecutadas con un canal real.
+
+### Siguiente acción exacta
+1. Tras la fusión, abrir el dominio, pulsar «Actualizar aplicación» y confirmar que los registros anteriores siguen y aparecen en el Grafo.
+2. Con el CSV real, ajustar alias, marcar el formato como contrastado y repetir los pasos 13–16 con datos reales.
+3. **Técnico:** migrar los módulos antiguos a acciones; analizar la estructura de títulos de las referencias; auditar la accesibilidad.

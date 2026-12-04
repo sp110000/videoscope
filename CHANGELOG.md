@@ -2,6 +2,51 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.5.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Fundamentos**
+- Ontología v1 (`ontology.js`): tipos de objeto, enlaces, claves externas de YouTube, diez clases de procedencia y grafo.
+- IndexedDB v2 con índice `refs` multiEntry. La migración desde v1 está probada.
+- `exclusive()` evita las actualizaciones perdidas.
+- Capa de acciones (`actions.js`, `action-runner.js`):
+  - criterios de envío;
+  - confirmación de las acciones sensibles;
+  - aprobación humana de las propuestas de IA;
+  - registro de auditoría de hasta 500 entradas.
+
+**Motores**
+- Crecimiento: perfil del canal, objetivos con progreso (los informes solapados nunca se suman) y asesor por reglas v1 con evidencia, inferencia, incertidumbre, acción, métrica y revisión. Funciona con 0 publicaciones.
+- Decisiones:
+  - marco con pregunta, opciones, opción elegida, razón, incertidumbres, responsable y seguimiento;
+  - estado «propuesta»;
+  - conversión en proyecto con 4 tareas.
+- Laboratorio:
+  - revisión de guion (apertura, estructura, redundancia, afirmaciones sin fuente, coherencia);
+  - lista previa a la publicación;
+  - plantillas de título por reglas.
+- Analista:
+  - herramientas de lectura y de propuesta, con protocolo JSON;
+  - resultados de herramientas marcados como no confiables y detección de inyección;
+  - citas validadas y límites de pasos, tiempo y cancelación;
+  - modo sin IA.
+  - Proveedores: Ollama y LM Studio. Vierordt no está disponible porque su servidor rechaza otros orígenes.
+
+**Interfaz**
+- Interfaz con once vistas y router por hash compatible con los enlaces antiguos.
+- Vistas Resumen, Crecimiento y Grafo.
+- Sección compartida «Acceso a YouTube».
+- Service Worker v14.
+
+**Pruebas y documentación**
+- Pruebas: `npm run test:web` 109/109 y Playwright 20/20, incluido el recorrido de aceptación de 16 pasos y la migración.
+- CI en verde en 1aac9ab (tests, web, browser, security).
+- Documentos nuevos: ONTOLOGY, ACTIONS, AI_PROVIDERS y COMPETITIVE.
+- Documentos actualizados: PRODUCT, ARCHITECTURE, ROADMAP, CONTINUITY, README, privacidad y ayuda.
+
+**Límites**
+- Nada se ha validado con datos reales del canal: el CSV real y el cliente OAuth están pendientes.
+- No se declara superioridad frente a vidIQ.
+
 ## [Seguridad] — 2026-12-04 — Verificada en rama de endurecimiento
 
 - Se agregan locks pip/npm con versiones y hashes; las dependencias vulnerables reportadas durante la auditoría se actualizaron a versiones fijas.

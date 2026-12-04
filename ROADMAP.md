@@ -1,54 +1,85 @@
-# VideoScope — roadmap hacia v1.0.0
+# VideoScope — roadmap (revisado 2026-12-04)
 
-> **Cambio de dirección (2026-12-04):** VideoScope ayuda a descubrir oportunidades en YouTube, comprender qué ocurre en un nicho y tomar decisiones de contenido con evidencia verificable. Ver [PRODUCT.md](PRODUCT.md). Las funciones editoriales (RSS, escaleta, biblioteca documental, estudio) siguen operativas pero **sin nuevas ampliaciones**.
+> **Dirección:** VideoScope es un sistema operativo de inteligencia y crecimiento para creadores de video. Ver [PRODUCT.md](PRODUCT.md).
+>
+> Las funciones editoriales siguen operativas pero **sin nuevas ampliaciones**: RSS, escaleta, biblioteca documental y estudio.
 
-## Alcance de v1.0 (cinco bloques, ver PRODUCT.md)
+## Etapas de la directiva maestra
 
-| Bloque | Estado |
-| --- | --- |
-| 1. Explorador y canales de referencia | Implementado (rama) |
-| 2. Analítica propia: CSV + OAuth/Analytics | Implementado (rama); falta exportación real y cliente OAuth |
-| 3. Temas y oportunidades | Implementado (rama) |
-| 4. Títulos y miniaturas | Implementado (rama) |
-| 5. Decisiones y seguimiento | Implementado (rama) |
+### A. Fundamentos
+**Alcance:** ontología versionada, procedencia, índice de enlaces, migración de IndexedDB, capa de acciones con auditoría.
+**Estado:** **Hecho** (b8fc56a, 1aac9ab).
+**Criterios de aceptación:**
+- `tests/ontology.test.js` y `tests/growth.test.js` pasan.
+- `migration.spec.js` migra de v1 a v2 sin pérdida de datos.
+- El respaldo hace el viaje de ida y vuelta con los tipos nuevos.
 
-Para declarar v1.0: fusionar y desplegar, verificar el dominio y la actualización de la PWA, contrastar el formato CSV con una exportación real, conectar un canal real con el cliente OAuth del propietario y validar una búsqueda real con su clave.
+### B. Crecimiento
+**Alcance:** perfil del canal, objetivos con progreso, asesor por reglas v1, vista Resumen.
+**Estado:** **Hecho** (1aac9ab).
+**Criterios de aceptación:**
+- Las recomendaciones llevan evidencia, inferencia, incertidumbre, acción, métrica y revisión.
+- El asesor funciona con 0 publicaciones.
+- Los informes solapados nunca se suman.
 
-## Estado actual
+### C. Decisiones y laboratorio
+**Alcance:** marco de decisión, conversión en proyecto con tareas, revisión de guion, lista previa, plantillas.
+**Estado:** **Hecho** (1aac9ab).
+**Criterios de aceptación:**
+- La decisión sólo se confirma con pregunta, al menos 2 opciones, opción elegida y razón.
+- `acceptance.spec.js` cubre los pasos 9–12 y 16.
 
+### D. Analista
+**Alcance:** herramientas, citas verificadas, propuestas con aprobación, Ollama, LM Studio y modo sin IA.
+**Estado:** **Hecho**, con modelo simulado.
+**Criterios de aceptación:**
+- `tests/analyst.test.js` cubre la inyección y los resultados inventados.
+- Las propuestas sólo se ejecutan tras la aprobación.
+- **Pendiente:** probar con un modelo local real en un navegador del propietario.
+
+### E. Interfaz por vistas y grafo
+**Alcance:** once vistas, grafo de inteligencia, enlaces antiguos compatibles.
+**Estado:** **Hecho** (1aac9ab).
+**Criterios de aceptación:**
+- Las 20 pruebas E2E pasan.
+- **Pendiente:** auditoría de accesibilidad y móvil en dispositivos reales.
+
+### F. Validación con datos reales y publicación
+**Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
+**Estado:** **Bloqueada por el propietario.**
+**Criterios de aceptación:**
+- `production-update.spec.js` en el dominio.
+- Formato de Studio contrastado.
+- Canal conectado.
+- Tareas 1–8 de [COMPETITIVE.md](COMPETITIVE.md) registradas.
+
+**Dependencias:**
+- F depende de que el propietario fusione el PR #1.
+- La tarea 5 de COMPETITIVE.md depende de la exportación real o del cliente OAuth.
+- Vierordt depende de que su servidor admita el origen de la PWA o de un puente local (ver [AI_PROVIDERS.md](AI_PROVIDERS.md)).
+
+## Versiones
 | Versión | Estado | Alcance |
 | --- | --- | --- |
-| 0.2.0 Python | Legacy | Consulta de canales y videos con YouTube Data API v3. |
-| 0.3.0 web | Vista previa publicada (2026-12-03) | PWA, búsquedas públicas, presentación adaptable, consentimiento y documentación básica. CI y despliegue comprobados; no es release estable. |
-| 0.4.0 investigación y estudio | En implementación | Rediseño visual, métricas originales por recurso, filtros/paginación, RSS/Atom, proyectos, documentos, flujo editorial, notas y adaptador IA local con consentimiento. |
-| 0.5.0 competencia | Parcial / sujeto a política | Mostrar estadísticas originales; comparar por separado, sin agregarlas ni calcular crecimiento. Revisar permisos antes de habilitar cualquier análisis. |
-| 0.6.0 IA | Adaptador local experimental | Ollama/LM Studio por loopback, prompt propio y aceptación explícita; CORS/PNA puede impedir la conexión desde PWA. Sin datos YouTube. |
-| 0.7.0 producción local | En implementación | Proyectos, calendario, ideas, guiones, tareas, bibliografía y documentos propios en IndexedDB. |
-| 0.8.0 interoperabilidad | En implementación | Respaldo y restauración JSON versión 1, con validación estricta y exclusión de datos YouTube; faltan validar y publicar. |
-| 0.8.1 radar editorial | En implementación | Directorio RSS/Atom local, categorías/país/idioma, deduplicación exacta, filtros, fichas y escaleta para TeleTreinta Noticias. Integración Vierordt futura y desacoplada. |
-| 0.9.0 seguridad/calidad | Verificada en rama `security-hardening` (2026-12-04) | Locks reproducibles, auditoría de dependencias, permisos mínimos, Actions SHA, escaneo de secretos, validación de importaciones, CSP y caché limitada. GitHub Actions pasó; el cambio sigue sin integrar a `main`. |
-| 1.0.0 estable | No declarar | Requiere pruebas en verde, revisión legal/políticas, API real, instalación y publicación verificadas, y aprobación del propietario. |
+| 0.2.0 Python | Legacy | Consulta de canales y videos con Data API v3 |
+| 0.3.0 | Vista previa publicada (2026-12-03) | PWA, búsqueda pública, consentimiento |
+| 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
+| 0.5.0 | **En la rama `security-hardening`; no desplegada** | Siete motores, ontología, acciones, analista, once vistas |
+| 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
-## Próximas tareas
-
-1. Separar y verificar módulos web y cobertura automatizada en CI.
-2. Completar importación/exportación JSON validada de proyectos y documentos propios.
-3. Añadir pruebas browser-based, accesibilidad y responsive; verificar instalación PWA en navegadores objetivo.
-4. Validar RSS remoto y modelos locales en navegadores reales, sin depender de proxies.
-5. Validar búsquedas reales con credenciales del propietario y confirmar datos oficiales mostrados por recurso.
-6. Obtener revisión humana de política de privacidad, términos, autorización de YouTube y titularidad/licencia.
-7. Preparar y presentar el API Client a aceptación de enmienda/auditoría según [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md); mantener cerrado el gate hasta autorización escrita.
-8. GitHub Pages, dominio/DNS y HTTPS están configurados y verificados para la vista previa; volver a comprobar tras cada despliegue.
-9. Completar metadatos, guía, ficha de tienda y capturas reales.
+## Siguientes tareas técnicas
+1. Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.
+2. Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.
+3. Auditar accesibilidad (teclado, lector de pantalla, contraste) y uso en móvil en cada vista.
+4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
+5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
 
 ## Bloqueos externos conocidos
-
-- Solicitud de métricas derivadas, sentimiento, históricos y retención ampliada pendiente de aceptación de enmienda y autorización/auditoría aplicable de YouTube.
-- YouTube Analytics API para canales propios requiere OAuth y consentimiento; no está implementada.
-- Conexión a feeds RSS/Atom depende de CORS del sitio de origen.
-- Conexión directa PWA HTTPS a Ollama/LM Studio local depende de CORS, mixed content y controles PNA del navegador.
-- Las búsquedas API reales deben probarse con la clave restringida del propietario y sin compartirla.
-- GitHub Pages no oculta claves de API ni permite configurar libremente todos los encabezados HTTP de respuesta; una clave enviada desde el navegador siempre es visible a quien controle ese navegador.
-- La invocación con `X-Goog-Api-Key` puede necesitar CORS preflight; la red local bloqueó la comprobación externa sin clave, por lo que se requiere verificarla desde CI o desde el origen publicado.
-- En macOS 12 la versión fijada de Playwright no admite instalar Chromium; E2E se ejecuta en Ubuntu CI, donde la suite local de cinco casos ya pasó.
-- La suite local reproducible de cinco casos Chromium pasó en el job `browser` de GitHub Actions para `efce30a`; el smoke E2E contra el dominio productivo y una búsqueda real con clave restringida del propietario no forman parte de ese resultado.
+- **Fusión del PR #1:** la realiza el propietario y es la que despliega.
+- **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.
+- **Exportación real anonimizada de Studio:** necesaria para contrastar el formato.
+- **Búsqueda real con la clave restringida del propietario:** no verificada.
+- **Vierordt:** su servidor rechaza con 403 el encabezado `Origin` de otro sitio.
+- **Conexión de la PWA HTTPS a modelos locales:** depende de CORS y de los controles de red privada del navegador.
+- **Feeds RSS:** dependen del CORS de cada origen.
+- **Nivel avanzado de YouTube:** métricas derivadas e históricos siguen cerrados hasta la autorización y auditoría según [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md).
