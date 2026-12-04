@@ -89,6 +89,38 @@
 | 0.8.0 | **Publicada en `main` (210be4e, PR #5, SW v19)**; `production-update.spec.js` y `production-rss.spec.js` en verde en el dominio | Ningún módulo escribe directamente: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio, analítica y restauración del respaldo pasan por acciones auditadas; borrados con confirmación; respaldo cifrado opcional |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
+## Visión de la aplicación final: la Tierra como centro (decidida por el propietario, 2026-12-04)
+La aplicación final debe verse y manejarse de forma parecida a Google Earth: **toda la app gira en torno a la Tierra**. El propietario selecciona una región del planeta y hace inteligencia sobre ella para decidir **cómo llegar a sus pantallas** (qué publicar, en qué idioma, con qué formato y frente a qué competencia).
+
+**Condiciones:**
+- **No se elimina ninguna funcionalidad ni interfaz existente.** Descubrir, Canales, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista, Espacio de trabajo, el grafo y el centro de mando siguen existiendo. Se reorganizan como paneles y capas alrededor del globo, a los que se llega desde la región seleccionada, y siguen accesibles desde el menú.
+- **Parecido, no copia.** Inspiración en la experiencia (globo a pantalla completa, búsqueda de lugares, capas, panel lateral contextual). No se usan la marca, los iconos, las imágenes ni los datos de Google Earth.
+- **Mismas reglas de evidencia:**
+  - cada dato de una región lleva fuente, fecha y certeza;
+  - no se asignan ubicaciones sin evidencia, y un video sobre un lugar no se da por grabado allí;
+  - no se inventan acontecimientos, ubicaciones de usuarios ni datos de audiencia;
+  - la audiencia por país sólo aparece con un informe autorizado del canal propio.
+
+**Qué inteligencia puede dar una región con las fuentes autorizadas:**
+- **Qué se ve allí:** los videos más populares por país (`videos.list` con `chart=mostPopular` y `regionCode`) y las búsquedas filtradas por región e idioma (`regionCode`, `relevanceLanguage`).
+- **Quién compite allí:** los canales de referencia que declaran ese país y sus señales (títulos, monetización).
+- **Tu audiencia allí:** el informe de país de YouTube Analytics del canal propio, con comparación de periodos.
+- **Lo que tú sabes de la región:** investigaciones, hipótesis, decisiones y proyectos asociados con su justificación.
+- **Plan para llegar:** hipótesis, decisión y proyecto con tareas, que ya existen como acciones auditadas.
+
+**Límites:**
+- La unidad es el **país**, porque es lo que dan las APIs; el detalle por ciudades o subregiones exige datos con evidencia (ver tarea 6).
+- Imágenes de satélite o relieve reales requieren un proveedor con licencia, ampliar la CSP y posiblemente coste: no se añaden sin autorización del propietario. Mientras tanto, el globo es vectorial y se sirve desde este mismo sitio (Natural Earth, dominio público).
+- «Cómo llegar a sus pantallas» son recomendaciones con evidencia e incertidumbre, nunca predicciones de alcance.
+
+**Tareas (en orden):**
+13. **Globo como pantalla principal:** el globo ocupa la vista inicial a pantalla completa; el menú actual y todas las vistas siguen disponibles; móvil y teclado incluidos. Debe pasar la auditoría de accesibilidad de las 13 vistas.
+14. **Selección de región e informe de región:** al elegir un país se abre un panel lateral con secciones plegables (qué se ve, quién compite, tu audiencia, lo que sabes, plan), cada dato con su procedencia y cuota.
+15. **Qué se ve en la región:** populares por país y búsqueda por región e idioma, en memoria y sin guardar.
+16. **Capas del globo:** referencias por país, investigaciones y decisiones asociadas, audiencia autorizada (tarea 7) y oportunidades marcadas por el propietario.
+17. **Del informe a la acción:** desde el panel, crear la hipótesis, la decisión y el proyecto para esa región, con las acciones auditadas existentes.
+18. **Acabado visual:** estética de globo (atmósfera, noche y día opcional, transiciones de cámara) sin dependencias de imágenes con licencia.
+
 ## Siguientes tareas técnicas
 1. ~~Migrar los módulos antiguos (estudio, notas, referencias) a la capa de acciones para que todo cambio quede auditado.~~ **Hecho (9b9fdf9, publicado en 0.8.0):** 12 acciones nuevas (ver [ACTIONS.md](ACTIONS.md)); borrados con confirmación; prueba que impide volver a escribir directamente desde esos módulos.
 2. ~~Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.~~ **Hecho (publicado en 0.7.1):** `title-structure.js`, en Canales y en el Laboratorio. Pendiente: probarlo con canales reales.

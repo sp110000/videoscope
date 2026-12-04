@@ -388,4 +388,5 @@ Por indicación expresa del propietario, desde aquí se trabaja sólo en `main`.
 - **0.8.1 (52f3686), tarea 11:** una decisión registrada desde una investigación nace `propuesta`; convertirla en proyecto exige la razón y confirmarla.
 - **0.8.2, tarea 12:** señales de monetización de los canales de referencia. Reglas en `monetization-signals.js` (`METHOD`), descripciones en memoria (`fetchRecentUploads` las devuelve recortadas a 5000 caracteres), promociones declaradas con `fetchDeclaredPaidPromotion`.
 - Decisión: no se estima ningún ingreso ni se puntúa, porque no hay datos que lo sostengan; la línea de lo que no se puede saber es fija.
-- Siguiente: tarea 7 (audiencia por país en el globo con informe autorizado).
+- **Visión final (decisión del propietario):** la app girará en torno a la Tierra, al estilo de Google Earth, sin eliminar nada existente. Tareas 13–18 del roadmap.
+- Siguiente: tarea 7 (audiencia por país en el globo con informe autorizado), que también es una capa de la visión; después, tareas 13–18 en orden.

@@ -9,6 +9,9 @@
   - equipos editoriales que necesitan trazabilidad de sus decisiones.
 - **Canal sin publicaciones:** el producto funciona desde el día cero. Los pasos que dependen de resultados quedan preparados y dicen qué información falta.
 
+## Visión final: la Tierra como centro
+Por decisión del propietario (2026-12-04), la aplicación final se parecerá a Google Earth: toda la app gira en torno al globo. Se selecciona una región y se hace inteligencia sobre ella para decidir cómo llegar a sus pantallas. No se elimina ninguna funcionalidad ni interfaz existente: pasan a ser paneles y capas alrededor del globo. Se toma la experiencia como inspiración, no la marca, los iconos ni las imágenes. Detalle, condiciones, límites y tareas 13–18 en [ROADMAP.md](ROADMAP.md#visión-de-la-aplicación-final-la-tierra-como-centro-decidida-por-el-propietario-2026-12-04).
+
 ## Principios
 - **Ontología:** perfil, objetivos, investigaciones, observaciones, decisiones, proyectos, tareas, informes y recomendaciones son objetos tipados con enlaces y procedencia. Ver [ONTOLOGY.md](ONTOLOGY.md).
 - **Acciones:** los cambios pasan por acciones con criterios, confirmación de las acciones sensibles (borrar, restaurar un respaldo) y registro de auditoría. Desde la 0.8.0 no queda ningún módulo que escriba sin anotación: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio e importaciones de analítica. La caducidad de los informes de la API se anota con el actor «sistema». Ver [ACTIONS.md](ACTIONS.md).
