@@ -43,8 +43,15 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
   await expect(page.locator('#oa-compare-result')).toContainText('+1 puntos porcentuales');
   await expect(page.locator('#oa-compare-result')).toContainText('distinta duración');
 
+  // Deleting asks for confirmation (sensitive action); cancelling keeps the report.
+  page.once('dialog', dialog => dialog.dismiss());
   await page.locator('#oa-imports .record-item').first().getByRole('button', { name: 'Borrar' }).click();
+  await expect(page.locator('#oa-imports .record-item')).toHaveCount(2);
+  const confirmed = new Promise(resolve => page.once('dialog', async dialog => { resolve(dialog.message()); await dialog.accept(); }));
+  await page.locator('#oa-imports .record-item').first().getByRole('button', { name: 'Borrar' }).click();
+  expect(await confirmed).toContain('¿Borrar el informe');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
+  await expect(page.locator('#oa-status')).toContainText('registro de acciones');
   expect(network).toBe(0);
 });
 

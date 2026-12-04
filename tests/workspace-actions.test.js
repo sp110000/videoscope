@@ -189,7 +189,7 @@ test('lo que escriben las acciones nuevas cabe en un respaldo válido', async ()
 });
 
 test('los módulos migrados no escriben directamente en IndexedDB', () => {
-  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js', 'docs/js/title-lab.js']) {
+  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js', 'docs/js/title-lab.js', 'docs/js/own-analytics.js', 'docs/js/oauth-ui.js']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
   }
@@ -323,5 +323,36 @@ test('laboratorio: ficha desde una decisión, variantes con su origen, anotacion
   assert.equal(removed.log.summary, '«Serie de tranvías»: variante quitada: Medellín en tranvía');
   // create, add variants, choose, annotate, edit, check, add and remove a thumbnail, add and annotate a hypothesis, remove a variant.
   assert.equal(logs().length, 11);
+  assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
+});
+
+test('informes de analítica: se validan como en una restauración, sin duplicados; la caducidad la ejecuta sólo el sistema', async () => {
+  const report = (fp, extra = {}) => ({ type: 'analytics-import', source: 'studio-csv', reportType: 'video', title: 'Tabla.csv', fileName: 'Tabla.csv', fingerprint: fp.repeat(64),
+    importedAt: NOW, periodStart: '2026-11-01', periodEnd: '2026-11-28', channelLabel: '', recognized: ['Vistas'], metrics: ['views'], videos: [{ videoId: 'abcdefghijk', metrics: { views: 10 } }], days: [], totals: { views: 10 }, ...extra });
+  const old = { ...report('c'), id: 'api-viejo', source: 'youtube-analytics-api', fileName: 'youtube-analytics-api', importedAt: '2026-10-01T00:00:00.000Z' };
+  const { map, ctx, logs } = memoryStore([old]);
+  assert.match(checkAction('analytics-import.save', { records: [{ ...report('a'), secreto: 'x' }] }, ctx()).failures.join(' '), /campos que no se guardan/);
+  assert.match(checkAction('analytics-import.save', { records: [report('a', { fingerprint: 'corta' })] }, ctx()).failures.join(' '), /formato/);
+  const { saved, log } = await runAction('analytics-import.save', { records: [report('a'), report('b', { title: 'Totales.csv' })] }, ctx());
+  assert.equal(saved.length, 2);
+  assert.equal(log.summary, '2 informe(s) de CSV de Studio: Tabla.csv (2026-11-01 a 2026-11-28), Totales.csv (2026-11-01 a 2026-11-28)');
+  assert.match(checkAction('analytics-import.save', { records: [report('a')] }, ctx()).failures.join(' '), /ya está guardado/);
+
+  // The 30-day expiry is the policy's own doing: a person or the AI cannot run it, and the system can run nothing else.
+  assert.match(checkAction('analytics-import.expire', {}, ctx()).failures.join(' '), /Actor no reconocido/);
+  assert.match(checkAction('analytics-import.expire', {}, ctx({ actor: ACTORS.ai, approval: { by: ACTORS.user, at: NOW } })).failures.join(' '), /Actor no reconocido/);
+  assert.match(checkAction('task.create', { title: 'x' }, ctx({ actor: ACTORS.system })).failures.join(' '), /Actor no reconocido/);
+  const expired = await runAction('analytics-import.expire', {}, ctx({ actor: ACTORS.system }));
+  assert.deepEqual(expired.removed, ['api-viejo']);
+  assert.equal(expired.log.actor, 'sistema');
+  assert.equal(expired.log.summary, 'Conservación de 30 días: 1 informe(s) de la API borrados');
+  assert.match(checkAction('analytics-import.expire', {}, ctx({ actor: ACTORS.system })).failures.join(' '), /caducados/);
+
+  await runAction('analytics-import.save', { records: [{ ...report('d'), source: 'youtube-analytics-api', fileName: 'youtube-analytics-api' }] }, ctx());
+  const off = await runAction('analytics-import.remove-api', {}, ctx());
+  assert.equal(off.removed.length, 1);
+  assert.equal([...map.values()].filter(r => r.type === 'analytics-import').length, 2, 'los CSV de Studio se conservan al desconectar');
+  assert.equal(logs().length, 4);
+  // A log written by the system is still a valid backup.
   assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
 });

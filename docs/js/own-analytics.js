@@ -1,4 +1,6 @@
-import { listRecords, saveRecord, deleteRecord } from './db.js';
+// Every change goes through the action layer (validated with the backup rules, audited); this module only reads directly.
+import { listRecords } from './db.js';
+import { confirmAndDelete, perform } from './action-runner.js';
 import { analyzeStudioCsv, COLUMNS, comparePeriods, coverage, crossCheckExport, detectPeriodFromFileName, fingerprint, FORMAT_STATUS, METRIC_KEYS, periodValue, rowsVersusTotal } from './analytics.js';
 import { formatDateTime } from './provenance.js';
 import { lineChart } from './charts.js';
@@ -207,7 +209,8 @@ async function onSave() {
   const fresh = pending.parts.filter(p => !duplicateOf(p));
   if (!fresh.length) return status('Estos archivos ya están importados. No se duplicaron.', true);
   const context = { start, end, channelLabel: $('oa-channel').value.trim().slice(0, 160), now: new Date().toISOString() };
-  for (const part of fresh) await saveRecord(recordFrom(part, context));
+  try { await perform('analytics-import.save', { records: fresh.map(part => recordFrom(part, context)) }); }
+  catch (error) { return status(error.message, true); }
   const skipped = pending.parts.length - fresh.length;
   pending = null; periodSource = '';
   $('oa-form').reset();
@@ -289,7 +292,13 @@ export async function renderImports() {
     row.append(el('span', describeImport(r)));
     if (savedIds.has(r.id)) {
       const del = el('button', 'Borrar', 'button tertiary'); del.type = 'button';
-      del.addEventListener('click', async () => { await deleteRecord(r.id); status('Informe borrado de este dispositivo.'); await renderImports(); });
+      del.addEventListener('click', async () => {
+        try {
+          if (!(await confirmAndDelete(r, { what: 'el informe' }))) return;
+          status('Informe borrado de este dispositivo. Queda anotado en el registro de acciones.');
+          await renderImports();
+        } catch (error) { status(error.message, true); }
+      });
       row.append(del);
     } else row.append(el('span', 'En memoria', 'state-pill'));
     list.append(row);

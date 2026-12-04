@@ -7,8 +7,12 @@ import { isPlaceKey } from './ontology.js';
 import { addDays as addDaysIso, confirmable, decisionFromResearch, VERDICTS } from './decisions-core.js';
 import { researchSummary } from './research.js';
 import { MANUAL_CHECKS } from './script-review.js';
+import { analyticsImportProblem } from './backup.js';
+import { expiredApiRecords } from './youtube-analytics.js';
 
-export const ACTORS = { user: 'usuario', ai: 'asistente-ia' };
+// «sistema» is only for what a policy does on its own (the 30-day expiry of API reports): such actions list it in
+// `actors`, and no other action accepts it. Every other action is run by a person or proposed by the AI.
+export const ACTORS = { user: 'usuario', ai: 'asistente-ia', system: 'sistema' };
 /** Objects that can be associated with places, and the justification every association needs. */
 export const PLACEABLE_TYPES = ['research', 'decision', 'editorial-note', 'hypothesis', 'project'];
 const MAX_PLACES = 30;
@@ -91,6 +95,11 @@ const LAB_PARTS = { variant: ['variants', 'variante quitada'], hypothesis: ['hyp
 const LAB_ITEM_FIELDS = { variant: ['variants', { note: 300, result: 300 }], hypothesis: ['hypotheses', { outcome: 300 }], thumbnail: ['thumbnails', { result: 300 }] };
 const emptyLab = (ctx, fields) => ({ id: ctx.newId(), type: 'title-lab', title: '', promise: '', keyTerm: '', promiseConfirmed: null, variants: [], hypotheses: [], thumbnails: [], script: '',
   checklist: {}, decisionId: '', researchId: '', createdAt: ctx.now, ...fields });
+
+// Analytics imports (Studio CSV and API snapshots): validated with the backup rules (analyticsImportProblem).
+const MAX_IMPORTS_PER_SAVE = 50;
+const apiReports = ctx => listOf(ctx, 'analytics-import').filter(r => r.source === 'youtube-analytics-api');
+const reportSource = r => (r.source === 'youtube-analytics-api' ? 'API de YouTube Analytics' : 'CSV de Studio');
 
 function addDays(isoDate, days) {
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -727,6 +736,36 @@ export const ACTION_TYPES = {
     apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, checklist: { ...(r.checklist || {}), [p.item]: p.done } }] }; },
     summary: (p, ctx) => `«${labLabel(p, ctx)}»: ${p.done ? 'hecho' : 'pendiente'}: ${clip(MANUAL_CHECKS[p.item], 120)}`
   },
+  'analytics-import.save': {
+    label: 'Guardar informes de analítica', sensitive: false,
+    criteria: [
+      p => (!Array.isArray(p.records) || !p.records.length ? 'No hay informes que guardar.' : null),
+      p => (Array.isArray(p.records) && p.records.length > MAX_IMPORTS_PER_SAVE ? `Como máximo ${MAX_IMPORTS_PER_SAVE} informes a la vez.` : null),
+      p => (Array.isArray(p.records) ? p.records.map(analyticsImportProblem).find(Boolean) || null : null),
+      (p, ctx) => {
+        if (!Array.isArray(p.records)) return null;
+        const known = new Set(listOf(ctx, 'analytics-import').map(r => r.fingerprint));
+        const prints = p.records.map(r => r?.fingerprint);
+        return prints.some(f => known.has(f)) || new Set(prints).size !== prints.length ? 'Alguno de estos informes ya está guardado. No se duplicó.' : null;
+      }
+    ],
+    // Report data is the person's own (a Studio export or their channel's API reports); the log keeps only names and periods.
+    apply: (p, ctx) => ({ save: p.records.map(r => ({ ...r, id: ctx.newId(), createdAt: r.createdAt || ctx.now })) }),
+    summary: p => `${p.records.length} informe(s) de ${reportSource(p.records[0])}: ${clip(p.records.map(r => `${r.title} (${r.periodStart || '?'} a ${r.periodEnd || '?'})`).join(', '), 220)}`
+  },
+  'analytics-import.remove-api': {
+    label: 'Borrar los informes de la API al desconectar', sensitive: false,
+    // Not sensitive on purpose: revoking access obliges the app to delete the authorized data, so there is nothing to confirm.
+    criteria: [(p, ctx) => (!apiReports(ctx).length ? 'No hay informes de la API guardados.' : null)],
+    apply: (p, ctx) => ({ remove: apiReports(ctx).map(r => r.id) }),
+    summary: (p, ctx) => `Al desconectar el canal: ${apiReports(ctx).length} informe(s) de la API borrados`
+  },
+  'analytics-import.expire': {
+    label: 'Aplicar la conservación de 30 días', sensitive: false, actors: [ACTORS.system],
+    criteria: [(p, ctx) => (!expiredApiRecords(listOf(ctx, 'analytics-import'), Date.parse(ctx.now)).length ? 'No hay informes de la API caducados.' : null)],
+    apply: (p, ctx) => ({ remove: expiredApiRecords(listOf(ctx, 'analytics-import'), Date.parse(ctx.now)).map(r => r.id) }),
+    summary: (p, ctx) => `Conservación de 30 días: ${expiredApiRecords(listOf(ctx, 'analytics-import'), Date.parse(ctx.now)).length} informe(s) de la API borrados`
+  },
   'backup.restore': {
     label: 'Restaurar respaldo', sensitive: true,
     criteria: [
@@ -751,7 +790,7 @@ export function checkAction(name, params = {}, ctx = {}) {
   const def = ACTION_TYPES[name];
   if (!def) return { ok: false, failures: [`Acción desconocida: ${name}`] };
   const failures = [];
-  if (ctx.actor !== ACTORS.user && ctx.actor !== ACTORS.ai) failures.push('Actor no reconocido.');
+  if (!(def.actors || [ACTORS.user, ACTORS.ai]).includes(ctx.actor)) failures.push('Actor no reconocido.');
   if (ctx.actor === ACTORS.ai && !(ctx.approval?.by === ACTORS.user && ctx.approval?.at)) failures.push('Las acciones propuestas por el asistente de IA requieren aprobación explícita de una persona.');
   if (def.sensitive && ctx.confirmed !== true) failures.push('Acción sensible: requiere confirmación explícita.');
   for (const criterion of def.criteria) {

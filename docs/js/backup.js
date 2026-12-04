@@ -110,7 +110,7 @@ Object.assign(STRUCTURED, {
     startDate: DATE, deadline: DATE, status: ONE_OF(['activa', 'cumplida', 'no cumplida', 'abandonada']), resultNote: str(2000), closedAt: ISO },
   recommendation: { key: str(200), goalId: str(64), status: ONE_OF(['aceptada', 'en decisión', 'descartada']), reason: str(500), evidence: list(20, { text: str(500), provenance: str(20), ref: str(300) }),
     inference: str(1000), uncertainty: str(1000), action: str(500), metric: str(500), reviewDate: DATE, taskId: str(64), decisionId: str(64) },
-  'action-log': { action: str(60), actor: ONE_OF(['usuario', 'asistente-ia']), approvedBy: str(20), proposalId: str(20), summary: str(300), targetId: str(128), at: ISO },
+  'action-log': { action: str(60), actor: ONE_OF(['usuario', 'asistente-ia', 'sistema']), approvedBy: str(20), proposalId: str(20), summary: str(300), targetId: str(128), at: ISO },
   'work-item': { recommendationId: str(64) }
 });
 function validateStructured(record, shape) {
@@ -150,6 +150,20 @@ function validateAnalyticsImport(record) {
     if (v.publishedAt !== undefined && (typeof v.publishedAt !== 'string' || v.publishedAt.length > 64)) bad();
   }
   if (record.totals !== null && !validMetricMap(record.totals)) bad();
+}
+
+/**
+ * Checks one analytics import before it is saved, with the same rules a restore applies, so a saved
+ * report can always be restored. Returns a message, or null when it is valid.
+ */
+export function analyticsImportProblem(record) {
+  if (!isObject(record) || record.type !== 'analytics-import') return 'El informe no es válido.';
+  if (Object.keys(record).some(key => !FIELDS['analytics-import'].includes(key))) return 'El informe contiene campos que no se guardan.';
+  try {
+    assertText(record.title, 'El título', 500, false);
+    validateAnalyticsImport(record);
+    return null;
+  } catch { return 'El informe no tiene el formato que VideoScope guarda y puede restaurar.'; }
 }
 
 export async function createBackup(records, exportedAt = new Date().toISOString()) {
