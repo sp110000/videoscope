@@ -130,6 +130,31 @@ test('descubrir: filtros de YouTube plegados con recuento y sólo para videos po
   await expect(page.locator('#discover-research')).toContainText('Sin investigación activa');
 });
 
+test('descubrir: una tarjeta de canal sin imagen conserva el marco del avatar y su contenido no se estrecha', async ({ page }) => {
+  await page.route('https://www.googleapis.com/youtube/v3/**', route => {
+    const url = new URL(route.request().url());
+    const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname.endsWith('/search')) return json({ items: [{ id: { channelId: CH } }] });
+    return json({ items: [{ id: CH, snippet: { title: 'éxodo andino', description: 'Canal de prueba', thumbnails: {} }, statistics: { subscriberCount: '10', videoCount: '2', viewCount: '30' } }] });
+  });
+  await page.goto('/#discover');
+  await page.fill('#key', 'FAKE-discover-test-key-000000');
+  await page.check('#consent');
+  await page.selectOption('#mode', 'channel');
+  await page.fill('#query', 'historia');
+  await page.click('#search');
+  const card = page.locator('#results .result-card.channel-card');
+  await expect(card.locator('.channel-avatar')).toHaveText('É');
+  await expect(card.locator('.channel-avatar')).toHaveAttribute('aria-hidden', 'true');
+  const avatar = await card.locator('.channel-avatar').boundingBox();
+  const title = await card.locator('h3').boundingBox();
+  expect(title.x).toBeGreaterThan(avatar.x + avatar.width);
+  expect(title.width).toBeGreaterThan(300);
+  await expect(card.getByRole('button', { name: 'Nueva investigación con este canal' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Ver subidas recientes' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Guardar como referencia' })).toBeVisible();
+});
+
 const { defaultBrowserType, ...pixel } = devices['Pixel 5'];
 test.describe('móvil', () => {
   test.use(pixel);

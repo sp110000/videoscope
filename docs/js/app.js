@@ -143,8 +143,14 @@ function cardFor(item, kind) {
   const duration = isChannel ? '' : durationLabel(item.contentDetails?.duration);
 
   if (isChannel) {
+    // Without an image from YouTube the avatar frame stays, so the content never falls into the narrow column.
     const image = safeThumbnail(item, `Imagen del canal ${title}`);
     if (image) card.append(image);
+    else {
+      const avatar = Object.assign(document.createElement('span'), { className: 'channel-avatar', textContent: [...title.trim()][0]?.toLocaleUpperCase('es') || '?' });
+      avatar.setAttribute('aria-hidden', 'true');
+      card.append(avatar);
+    }
   } else {
     // A fixed 16:9 frame keeps every card aligned, with or without a thumbnail from YouTube.
     const thumb = document.createElement('div');
@@ -166,12 +172,13 @@ function cardFor(item, kind) {
   const link = document.createElement('a');
   externalLink(link, isChannel ? `https://www.youtube.com/channel/${encodeURIComponent(item.id)}` : `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`, title);
   heading.append(link);
-  const meta = document.createElement('p');
-  meta.className = 'card-meta';
-  meta.textContent = isChannel
-    ? 'Canal de YouTube'
-    : [item.snippet?.channelTitle || 'Canal no disponible', `publicado ${date(item.snippet?.publishedAt)}`, `duración ${duration}`].join(' · ');
-  content.append(heading, meta);
+  content.append(heading);
+  if (!isChannel) {
+    const meta = document.createElement('p');
+    meta.className = 'card-meta';
+    meta.textContent = [item.snippet?.channelTitle || 'Canal no disponible', `publicado ${date(item.snippet?.publishedAt)}`, `duración ${duration}`].join(' · ');
+    content.append(meta);
+  }
 
   const metrics = document.createElement('div');
   metrics.className = 'metric-row';
