@@ -1,4 +1,6 @@
-import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
+// Every change goes through the action layer (validated, audited); this module only reads directly.
+import { listRecords } from './db.js';
+import { concerns, confirmAndDelete, perform } from './action-runner.js';
 import { titleChecks, thumbnailChecks, PREVIEW_SIZES, titleTemplates } from './editorial-checks.js';
 import { generateLocalText } from './local-ai.js';
 import { prepublicationChecklist, reviewScript } from './script-review.js';
@@ -6,7 +8,7 @@ import { currentTitleProfile } from './references.js';
 import { compareTitle } from './title-structure.js';
 
 const TYPE = 'title-lab';
-const MAX_THUMB_CHARS = 1_600_000; // ~1.2 MB PNG as data URL
+const ORIGIN = 'title-lab';
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
 let initialized = false;
@@ -14,15 +16,17 @@ let image = null; // ImageBitmap of the user's own image, in memory only
 const status = (m, err = false) => { $('lab-status').textContent = m; $('lab-status').classList.toggle('error', err); };
 const active = async () => (await listRecords(TYPE)).find(r => r.id === $('lab-active').value) || null;
 
-async function patch(mutator) {
-  const r = await exclusive(async () => {
-    const current = await active();
-    if (!current) throw new Error('Crea o elige una ficha de publicación.');
-    mutator(current); await saveRecord(current); return current;
-  });
-  await render();
-  return r;
+/** Runs a lab action on the active sheet and re-renders (the module ignores the objects-changed events it causes). */
+async function act(name, params = {}, { rerender = true } = {}) {
+  const { saved } = await perform(name, { id: $('lab-active').value, ...params }, { origin: ORIGIN });
+  if (rerender) await render();
+  return saved[0];
 }
+/** For handlers bound to inputs: the failure goes to the status line. */
+const actOrSay = (name, params, options) => act(name, params, options).catch(e => status(e.message, true));
+// Notes and results of variants and thumbnails feed nothing else on screen: saving them does not re-render,
+// so what is being typed in the next field is kept.
+const QUIET = { rerender: false };
 
 function checksList(checks) {
   const ul = el('ul', undefined, 'check-list');
@@ -96,7 +100,15 @@ function redraw() {
 }
 
 // ---- Rendering of the active publication sheet ----
-async function render() {
+// One render at a time: render() awaits reads half-way, and overlapping renders would mix two states.
+let renderQueue = Promise.resolve();
+function render() {
+  const run = renderQueue.then(renderNow, renderNow);
+  renderQueue = run.catch(() => {});
+  return run;
+}
+
+async function renderNow() {
   const records = await listRecords(TYPE);
   const sel = $('lab-active'), current = sel.value;
   sel.replaceChildren(new Option('— Ninguna —', ''), ...records.map(r => new Option(r.title, r.id)));
@@ -129,13 +141,13 @@ async function render() {
       card.append(box);
     }
     const note = el('input'); note.maxLength = 300; note.value = v.note || ''; note.placeholder = 'Enfoque / por qué esta variante'; note.setAttribute('aria-label', 'Nota de la variante');
-    note.addEventListener('change', () => patch(x => { x.variants.find(y => y.id === v.id).note = note.value; }));
+    note.addEventListener('change', () => actOrSay('lab.annotate', { part: 'variant', itemId: v.id, field: 'note', text: note.value }, QUIET));
     const result = el('input'); result.maxLength = 300; result.value = v.result || ''; result.placeholder = 'Resultado posterior observado (con fuente)'; result.setAttribute('aria-label', 'Resultado posterior');
-    result.addEventListener('change', () => patch(x => { x.variants.find(y => y.id === v.id).result = result.value; }));
+    result.addEventListener('change', () => actOrSay('lab.annotate', { part: 'variant', itemId: v.id, field: 'result', text: result.value }, QUIET));
     const choose = el('button', v.chosen ? 'Elegida' : 'Elegir', 'button secondary'); choose.type = 'button';
-    choose.addEventListener('click', () => patch(x => { x.variants.forEach(y => { y.chosen = y.id === v.id; }); }));
+    choose.addEventListener('click', () => actOrSay('lab.choose-variant', { variantId: v.id }));
     const del = el('button', 'Quitar', 'button tertiary'); del.type = 'button';
-    del.addEventListener('click', () => patch(x => { x.variants = x.variants.filter(y => y.id !== v.id); }));
+    del.addEventListener('click', () => actOrSay('lab.remove', { part: 'variant', itemId: v.id }));
     const actions = el('div', undefined, 'card-actions'); actions.append(choose, del);
     card.append(note, result, actions);
     list.append(card);
@@ -146,7 +158,7 @@ async function render() {
     const row = el('div', undefined, 'record-item');
     row.append(el('span', `${h.text} → ${h.outcome || 'sin resultado aún'}`));
     const outcome = el('input'); outcome.maxLength = 300; outcome.placeholder = 'Resultado y fuente'; outcome.setAttribute('aria-label', 'Resultado de la hipótesis');
-    outcome.addEventListener('change', () => patch(x => { x.hypotheses.find(y => y.id === h.id).outcome = outcome.value; }));
+    outcome.addEventListener('change', () => actOrSay('lab.annotate', { part: 'hypothesis', itemId: h.id, field: 'outcome', text: outcome.value }));
     row.append(outcome);
     hyps.append(row);
   }
@@ -156,9 +168,9 @@ async function render() {
     const fig = el('figure', undefined, 'thumb-preview');
     const img = el('img'); img.src = t.dataUrl; img.width = 168; img.height = 94; img.alt = `Miniatura ${t.name}`;
     const del = el('button', 'Quitar', 'button tertiary'); del.type = 'button';
-    del.addEventListener('click', () => patch(x => { x.thumbnails = x.thumbnails.filter(y => y.id !== t.id); }));
+    del.addEventListener('click', () => actOrSay('lab.remove', { part: 'thumbnail', itemId: t.id }));
     const result = el('input'); result.maxLength = 300; result.value = t.result || ''; result.placeholder = 'Resultado posterior (con fuente)'; result.setAttribute('aria-label', 'Resultado de la miniatura');
-    result.addEventListener('change', () => patch(x => { x.thumbnails.find(y => y.id === t.id).result = result.value; }));
+    result.addEventListener('change', () => actOrSay('lab.annotate', { part: 'thumbnail', itemId: t.id, field: 'result', text: result.value }, QUIET));
     fig.append(img, el('figcaption', t.name), result, del);
     thumbs.append(fig);
   }
@@ -186,7 +198,7 @@ function renderReview(r, decision) {
     if (item.auto) li.textContent = `${item.done ? '✓' : '○'} ${item.label}${item.detail ? ` — ${item.detail}` : ''} (automático)`;
     else {
       const label = el('label'); const box2 = el('input'); box2.type = 'checkbox'; box2.checked = item.done;
-      box2.addEventListener('change', () => patch(x => { x.checklist = { ...(x.checklist || {}), [item.id]: box2.checked }; }).catch(e => status(e.message, true)));
+      box2.addEventListener('change', () => actOrSay('lab.set-check', { item: item.id, done: box2.checked }));
       label.append(box2, document.createTextNode(` ${item.label}`)); li.append(label);
     }
     ul.append(li);
@@ -196,9 +208,7 @@ function renderReview(r, decision) {
 
 /** Creates a content plan linked to a decision (and its research) and makes it the active one. */
 export async function createLabForDecision(decision) {
-  const id = crypto.randomUUID();
-  await saveRecord({ id, type: TYPE, title: (decision.title || 'Contenido').slice(0, 160), promise: (decision.hypothesis || '').slice(0, 1000), keyTerm: '', promiseConfirmed: null,
-    variants: [], hypotheses: [], thumbnails: [], script: '', checklist: {}, decisionId: decision.id, researchId: decision.researchId || '', createdAt: new Date().toISOString() });
+  const { saved: [{ id }] } = await perform('lab.create', { decisionId: decision.id }, { origin: ORIGIN });
   if ($('lab-active')) { await render(); $('lab-active').value = id; await render(); }
   return id;
 }
@@ -209,7 +219,7 @@ async function proposeFromResearch() {
   const research = r.researchId ? (await listRecords('research')).find(x => x.id === r.researchId) : null;
   const drafts = titleTemplates({ keyTerm: r.keyTerm || '', promise: r.promise || '', proposalTitle: research?.proposal?.title || '', terms: research?.terms || [], existing: (r.variants || []).map(v => v.text) });
   if (!drafts.length) return status('Escribe la promesa y el término principal (o vincula una investigación con propuesta) para generar plantillas.', true);
-  await patch(x => { x.variants = [...(x.variants || []), ...drafts.map(text => ({ id: crypto.randomUUID(), text: text.slice(0, 150), origin: 'plantilla', note: '', result: '', chosen: false }))].slice(0, 100); });
+  await act('lab.add-variants', { variants: drafts.map(text => ({ text, origin: 'plantilla' })) });
   status(`${drafts.length} plantilla(s) añadidas. Son borradores por reglas, no predicciones: edítalas o quítalas.`);
 }
 
@@ -225,7 +235,8 @@ async function suggestWithAi() {
     const box = $('lab-ai-output'); box.replaceChildren(el('p', 'Sugerencias de IA (no evaluadas ni predictivas). Añade sólo las que te sirvan:', 'module-help'));
     for (const line of lines) {
       const b = el('button', `+ ${line}`, 'button tertiary'); b.type = 'button';
-      b.addEventListener('click', () => patch(x => { x.variants = x.variants || []; x.variants.push({ id: crypto.randomUUID(), text: line.slice(0, 150), origin: 'ia', note: '', result: '', chosen: false }); }));
+      // The person adds each suggestion: the actor is the person; the variant keeps origin «ia».
+      b.addEventListener('click', () => actOrSay('lab.add-variants', { variants: [{ text: line, origin: 'ia' }] }));
       box.append(b);
     }
     status(`${lines.length} sugerencias recibidas del modelo local.`);
@@ -238,35 +249,31 @@ export async function initTitleLab() {
   initialized = true;
   $('lab-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const id = crypto.randomUUID();
-    await saveRecord({ id, type: TYPE, title: $('lab-title').value.trim().slice(0, 160), promise: '', keyTerm: '', promiseConfirmed: null, variants: [], hypotheses: [], thumbnails: [], script: '', checklist: {}, decisionId: '', researchId: '', createdAt: new Date().toISOString() });
-    e.target.reset(); await render(); $('lab-active').value = id; await render();
-    status('Ficha creada.');
+    try {
+      const { saved: [{ id }] } = await perform('lab.create', { title: $('lab-title').value }, { origin: ORIGIN });
+      e.target.reset(); await render(); $('lab-active').value = id; await render();
+      status('Ficha creada.');
+    } catch (error) { status(error.message, true); }
   });
   $('lab-active').addEventListener('change', () => render());
   window.addEventListener('videoscope:title-profile-changed', () => { render().catch(console.error); });
-  $('lab-decision').addEventListener('change', async () => {
-    const d = (await listRecords('decision')).find(x => x.id === $('lab-decision').value);
-    patch(x => { x.decisionId = d?.id || ''; x.researchId = d?.researchId || x.researchId || ''; }).catch(e => status(e.message, true));
-  });
-  $('lab-script').addEventListener('change', () => patch(x => { x.script = $('lab-script').value.slice(0, 50000); }).catch(e => status(e.message, true)));
-  $('lab-review').addEventListener('click', () => patch(x => { x.script = $('lab-script').value.slice(0, 50000); }).then(() => status('Guion revisado.')).catch(e => status(e.message, true)));
-  $('lab-promise').addEventListener('change', () => patch(x => { x.promise = $('lab-promise').value.slice(0, 1000); }).catch(e => status(e.message, true)));
-  $('lab-keyterm').addEventListener('change', () => patch(x => { x.keyTerm = $('lab-keyterm').value.slice(0, 80); }).catch(e => status(e.message, true)));
-  $('lab-fulfils').addEventListener('change', () => patch(x => { x.promiseConfirmed = $('lab-fulfils').value === 'yes' ? true : $('lab-fulfils').value === 'no' ? false : null; }).catch(e => status(e.message, true)));
+  $('lab-decision').addEventListener('change', () => actOrSay('lab.edit', { decisionId: $('lab-decision').value }));
+  $('lab-script').addEventListener('change', () => actOrSay('lab.edit', { script: $('lab-script').value }));
+  $('lab-review').addEventListener('click', () => act('lab.edit', { script: $('lab-script').value }).then(() => status('Guion revisado.')).catch(e => status(e.message, true)));
+  $('lab-promise').addEventListener('change', () => actOrSay('lab.edit', { promise: $('lab-promise').value }));
+  $('lab-keyterm').addEventListener('change', () => actOrSay('lab.edit', { keyTerm: $('lab-keyterm').value }));
+  $('lab-fulfils').addEventListener('change', () => actOrSay('lab.edit', { promiseConfirmed: $('lab-fulfils').value === 'yes' ? true : $('lab-fulfils').value === 'no' ? false : null }));
   $('lab-variant-form').addEventListener('submit', e => {
     e.preventDefault();
     const text = $('lab-variant').value.trim();
     if (!text) return;
-    patch(x => { x.variants = x.variants || []; x.variants.push({ id: crypto.randomUUID(), text: text.slice(0, 150), origin: 'propia', note: '', result: '', chosen: false }); })
-      .then(() => { $('lab-variant').value = ''; }).catch(err => status(err.message, true));
+    act('lab.add-variants', { variants: [{ text, origin: 'propia' }] }).then(() => { $('lab-variant').value = ''; }).catch(err => status(err.message, true));
   });
   $('lab-hypothesis-form').addEventListener('submit', e => {
     e.preventDefault();
     const text = $('lab-hypothesis').value.trim();
     if (!text) return;
-    patch(x => { x.hypotheses = x.hypotheses || []; x.hypotheses.push({ id: crypto.randomUUID(), text: text.slice(0, 500), outcome: '' }); })
-      .then(() => { $('lab-hypothesis').value = ''; }).catch(err => status(err.message, true));
+    act('lab.add-hypothesis', { text }).then(() => { $('lab-hypothesis').value = ''; }).catch(err => status(err.message, true));
   });
   $('lab-ai').addEventListener('click', () => suggestWithAi());
   $('lab-templates').addEventListener('click', () => proposeFromResearch().catch(e => status(e.message, true)));
@@ -282,13 +289,22 @@ export async function initTitleLab() {
     const a = document.createElement('a'); a.href = $('thumb-canvas').toDataURL('image/png'); a.download = 'miniatura-1280x720.png'; a.click();
   });
   $('thumb-save').addEventListener('click', () => {
-    const dataUrl = $('thumb-canvas').toDataURL('image/jpeg', 0.85);
-    if (dataUrl.length > MAX_THUMB_CHARS) return status('La miniatura es demasiado grande para guardarla.', true);
-    patch(x => { x.thumbnails = x.thumbnails || []; if (x.thumbnails.length >= 6) throw new Error('Máximo 6 miniaturas por ficha.'); x.thumbnails.push({ id: crypto.randomUUID(), name: $('thumb-text').value.trim().slice(0, 60) || `Alternativa ${x.thumbnails.length + 1}`, dataUrl, result: '' }); })
+    act('lab.add-thumbnail', { name: $('thumb-text').value, dataUrl: $('thumb-canvas').toDataURL('image/jpeg', 0.85) })
       .then(() => status('Miniatura guardada como alternativa.')).catch(err => status(err.message, true));
   });
-  $('lab-delete').addEventListener('click', async () => { const r = await active(); if (r) { await deleteRecord(r.id); await render(); } });
-  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed', 'videoscope:decision-saved']) window.addEventListener(event, () => render().catch(console.error));
+  $('lab-delete').addEventListener('click', async () => {
+    const r = await active();
+    if (!r) return;
+    try {
+      if (!(await confirmAndDelete(r, { what: 'la ficha de publicación', extra: 'Se borran sus variantes, hipótesis, miniaturas y guion.' }))) return;
+      await render();
+      status('Ficha borrada. Queda anotado en el registro de acciones.');
+    } catch (error) { status(error.message, true); }
+  });
+  window.addEventListener('videoscope:records-replaced', () => render().catch(console.error));
+  window.addEventListener('videoscope:objects-changed', event => {
+    if (event.detail?.origin !== ORIGIN && concerns(event, ['title-lab', 'decision', 'research'])) render().catch(console.error);
+  });
   redraw();
   await render();
 }

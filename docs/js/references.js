@@ -1,4 +1,5 @@
-import { listRecords, saveRecord, deleteRecord } from './db.js';
+import { listRecords } from './db.js';
+import { confirmAndDelete, perform } from './action-runner.js';
 import { channelReference, fetchChannels, fetchRecentUploads } from './youtube.js';
 import { compareTitle, describeTitles, METHOD } from './title-structure.js';
 import { observeChannels } from './geo-observations.js';
@@ -19,16 +20,8 @@ const number = value => value === undefined || value === null ? 'No disponible' 
 
 export async function addReferenceChannel({ channelId, group = '', note = '' }) {
   if (!CHANNEL_ID.test(channelId)) throw new Error('El ID del canal no es válido.');
-  const existing = (await listRecords(TYPE)).find(record => record.channelId === channelId);
-  const now = new Date().toISOString();
-  await saveRecord({
-    id: existing?.id || crypto.randomUUID(), type: TYPE, channelId,
-    // The YouTube channel title is not persisted (API data); it is shown fresh after each refresh.
-    title: String(existing?.title || '').slice(0, 160),
-    group: String(group || existing?.group || '').slice(0, 80),
-    notes: String(note || existing?.notes || '').slice(0, 2000),
-    createdAt: existing?.createdAt || now
-  });
+  // Validated and audited by the action; the YouTube channel title is not persisted (it is shown fresh after each refresh).
+  await perform('reference-channel.save', { channelId, group, note });
   await renderReferences();
 }
 
@@ -97,7 +90,13 @@ async function renderReferences() {
     uploads.addEventListener('click', () => options.openUploads(record.channelId));
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'button tertiary'; remove.textContent = 'Quitar';
-    remove.addEventListener('click', async () => { await deleteRecord(record.id); live.items.delete(record.channelId); await renderReferences(); });
+    remove.addEventListener('click', async () => {
+      try {
+        if (!(await confirmAndDelete(record, { what: 'el canal de referencia', extra: 'Sólo se quita de tu lista; el canal no cambia.' }))) return;
+        live.items.delete(record.channelId);
+        await renderReferences();
+      } catch (error) { $('reference-status').textContent = error.message; }
+    });
     actions.append(uploads, remove);
   }
   root.append(table);

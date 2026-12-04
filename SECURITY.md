@@ -28,7 +28,13 @@ Fuera del modelo: protección frente a malware o administrador del dispositivo, 
 
 IndexedDB y localStorage no son llaveros seguros y no están cifrados por VideoScope. Los datos son accesibles a scripts ejecutados en el mismo origen y a usuarios con acceso al perfil del navegador. Protege el dispositivo y los archivos exportados. La recuperación depende de la copia de respaldo que conserva el usuario.
 
-El formato actual JSON permanece sin cifrar para no romper importación ni recuperación de respaldos existentes. El módulo contiene un prototipo aislado Web Crypto AES-GCM/PBKDF2 con versionado y prueba de descifrado, pero no está conectado a la interfaz ni acepta archivos cifrados desde ella. No reemplaza el formato anterior ni se considera una función lista para usuarios.
+Respaldo cifrado (desde la 0.8.0, sin publicar). Al descargar el respaldo se puede elegir cifrarlo con una frase de contraseña:
+- **Derivación:** PBKDF2-HMAC-SHA256 con 600 000 iteraciones, la cifra de la guía de OWASP sobre almacenamiento de contraseñas consultada el 2026-12-04. Web Crypto no ofrece Argon2id. Sal aleatoria de 16 bytes por archivo.
+- **Cifrado:** AES-256-GCM con IV aleatorio de 12 bytes. El sobre JSON declara formato, versión, derivación, iteraciones y cifrado; al restaurar se rechaza cualquier otro valor o campo antes de descifrar.
+- **Frase:** 12 caracteres como mínimo, escrita dos veces. Sólo existe en los campos del formulario mientras se prepara el archivo y se borra después; VideoScope no la guarda. Si se olvida, el respaldo no se puede recuperar.
+- **Restauración:** una frase incorrecta y un archivo alterado fallan igual (la etiqueta GCM no coincide) y no cambian nada. Lo descifrado pasa por la misma validación que un respaldo sin cifrar y por la acción sensible `backup.restore`.
+- **Límites de lo que protege:** cifra el archivo descargado. Los datos dentro del navegador (IndexedDB, localStorage) siguen sin cifrar, y un código malicioso que se ejecutara en este sitio podría leer la frase mientras se escribe. La fuerza de la protección depende de la frase.
+- **Compatibilidad:** el respaldo sin cifrar sigue siendo el predeterminado y se lee como antes. La 0.7.1 no puede abrir un respaldo cifrado.
 
 ## GitHub Actions y cadena de suministro
 

@@ -41,6 +41,9 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
    - `exclusive()` serializa las secuencias leer-modificar-escribir.
    - Migración v1→v2 probada.
 4. **Acciones:** `actions.js` (criterios, sensibles, auditoría, aprobación humana para la IA) y `action-runner.js`. Ver [ACTIONS.md](ACTIONS.md).
+   - Desde la 0.8.0 sólo `action-runner.js` escribe en `db.js`. Todos los módulos cambian objetos mediante acciones; una prueba revisa cada archivo de `docs/js/`.
+   - Los borrados usan `confirmAndDelete()`: diálogo del navegador y acción sensible.
+   - `perform(name, params, { actor, approval, confirmed, origin })`. El actor `sistema` sólo ejecuta la conservación de 30 días de los informes de la API.
 5. **Motores (núcleos puros, probados en Node):**
 
    | Motor | Módulo |
@@ -63,9 +66,8 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
 
 Eventos entre módulos (`CustomEvent` en `window`):
 - `videoscope:records-replaced` (restauración)
-- `videoscope:objects-changed` (acciones)
+- `videoscope:objects-changed` (acciones; `detail.types` lista los tipos afectados y `concerns()` evita redibujar formularios por cambios ajenos; `detail.origin` permite a decisiones y laboratorio ignorar sus propios avisos)
 - `videoscope:analytics-changed`
-- `videoscope:decision-saved`
 - `videoscope:workspace-changed`
 - `videoscope:view-changed`
 - `videoscope:selection-changed` (lugar u objeto seleccionado, con su vista de origen)
@@ -115,6 +117,6 @@ Cada `init*` se protege contra doble registro.
 
 `app.py` y `videoscope.py` conservan la versión Streamlit anterior por compatibilidad histórica. La PWA es el único producto activo; los archivos Python se mantienen en CI hasta que el propietario decida retirar la versión legacy.
 
-`docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros locales mediante listas de campos permitidos: estudio, notas, canales de referencia (ID y notas propias) e importaciones de CSV de YouTube Studio guardadas por el usuario (`analytics-import`). Excluye por diseño las claves API y las respuestas de consultas a la API de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. Existe un helper experimental para un sobre AES-GCM derivado con PBKDF2; aún no está conectado a la interfaz ni altera importación/exportación JSON, por lo que no se presenta como recuperación lista para usuarios. RSS y resultados de búsqueda no se conservan en respaldos.
+`docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros locales mediante listas de campos permitidos: estudio, notas, canales de referencia (ID y notas propias) e importaciones de CSV de YouTube Studio guardadas por el usuario (`analytics-import`). Excluye por diseño las claves API y las respuestas de consultas a la API de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. Desde la 0.8.0 el archivo puede cifrarse con una frase de contraseña: `encryptBackup` y `decryptBackup` (PBKDF2-HMAC-SHA256, 600 000 iteraciones; AES-256-GCM) y `readBackupFile`, que lee respaldos cifrados o no y pide la frase sólo si hace falta. Detalle en [SECURITY.md](SECURITY.md#datos-locales-y-cifrado). RSS y resultados de búsqueda no se conservan en respaldos.
 
 El radar reutiliza DOMParser, Fetch y URL nativos. Se evaluó `rss-parser` (MIT, ver repositorio upstream) pero no se incorpora porque duplicaría el lector RSS/Atom del navegador y no elimina los bloqueos CORS. Playwright Test (Apache-2.0 según el proyecto upstream) se instala únicamente en CI para navegador E2E, fuera del producto estático. La salida de escaleta CSV y fichas JSON es el adaptador desacoplado para futura interoperabilidad con Vierordt; no se presupone un protocolo remoto.

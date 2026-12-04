@@ -1,4 +1,7 @@
-import { listRecords, saveRecord, deleteRecord } from './db.js';
+// Every change goes through the action layer; this module only reads directly.
+import { listRecords } from './db.js';
+import { ACTORS } from './actions.js';
+import { perform } from './action-runner.js';
 import { expiredApiRecords, fetchOwnReports, loadGis, SCOPES, validClientId } from './youtube-analytics.js';
 import { clearAudience, observeAudience } from './geo-observations.js';
 import { setApiDatasets, renderImports } from './own-analytics.js';
@@ -21,10 +24,11 @@ function render() {
   $('yta-state').textContent = connected ? `Conectado · el permiso caduca ${new Date(session.expiresAt).toLocaleTimeString('es-CO')}` : 'No conectado';
 }
 
+/** 30-day retention of API reports. It runs on its own when the app opens, so the log names the system as the actor. */
 async function purgeExpired() {
-  const expired = expiredApiRecords(await listRecords('analytics-import'));
-  for (const r of expired) await deleteRecord(r.id);
-  return expired.length;
+  if (!expiredApiRecords(await listRecords('analytics-import')).length) return 0;
+  const { removed } = await perform('analytics-import.expire', {}, { actor: ACTORS.system });
+  return removed.length;
 }
 
 async function connect() {
@@ -56,7 +60,7 @@ async function disconnect() {
   clearAudience();
   // Policy: revoke programmatically and delete authorized data. Saved API reports are deleted at once.
   const saved = (await listRecords('analytics-import')).filter(r => r.source === 'youtube-analytics-api');
-  for (const r of saved) await deleteRecord(r.id);
+  if (saved.length) await perform('analytics-import.remove-api', {});
   await setApiDatasets([]);
   if (token) {
     try { (await loadGis()).revoke(token, () => {}); } catch { /* token expires anyway */ }
@@ -85,10 +89,12 @@ async function fetchReports() {
 }
 
 async function saveCurrent() {
+  const records = [];
   for (const d of current) {
     const fp = await fingerprint(JSON.stringify({ c: d.channelLabel, s: d.periodStart, e: d.periodEnd, t: d.reportType, a: d.importedAt }));
-    await saveRecord({ ...d, id: crypto.randomUUID(), type: 'analytics-import', fileName: 'youtube-analytics-api', fingerprint: fp, createdAt: d.importedAt });
+    records.push({ ...d, type: 'analytics-import', fileName: 'youtube-analytics-api', fingerprint: fp, createdAt: d.importedAt });
   }
+  await perform('analytics-import.save', { records });
   current = [];
   await setApiDatasets([]);
   observeAudience([]);

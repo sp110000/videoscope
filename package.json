@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:web": "node --test tests/web.test.js tests/explorer.test.js tests/analytics.test.js tests/youtube-analytics.test.js tests/research.test.js tests/blocks.test.js tests/ontology.test.js tests/growth.test.js tests/analyst.test.js tests/script-review.test.js tests/geo.test.js tests/key-store.test.js tests/title-structure.test.js",
+    "test:web": "node --test tests/web.test.js tests/explorer.test.js tests/analytics.test.js tests/youtube-analytics.test.js tests/research.test.js tests/blocks.test.js tests/ontology.test.js tests/growth.test.js tests/analyst.test.js tests/script-review.test.js tests/geo.test.js tests/key-store.test.js tests/title-structure.test.js tests/workspace-actions.test.js",
     "test:e2e": "playwright test",
     "test:e2e:production": "playwright test --config=playwright.production.config.js"
   },

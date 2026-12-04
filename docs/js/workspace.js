@@ -1,12 +1,14 @@
-import { deleteRecord, deleteRecordsByType, listAllRecords, listRecords, replaceAllRecords, saveRecord } from './db.js';
+// Every change here goes through the action layer (validated, audited); this module only reads directly.
+import { listAllRecords, listRecords } from './db.js';
+import { confirmAndDelete, perform } from './action-runner.js';
+import { httpsUrl } from './actions.js';
 import { loadFeedFile, loadFeedFromUrl } from './rss.js';
 import { AUTHORIZED_FEEDS } from './feed-sources.js';
 import { createOpml, parseOpmlFile } from './opml.js';
 import { generateLocalText } from './local-ai.js';
-import { createBackup, parseBackupFile } from './backup.js';
+import { createBackup, encryptBackup, passphraseProblem, readBackupFile } from './backup.js';
 
 const $ = id => document.getElementById(id);
-const id = () => crypto.randomUUID();
 const dateLabel = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : '';
 const objectUrls = new WeakMap();
 let feedItems = [];
@@ -74,7 +76,7 @@ function renderRecordList(root, records, emptyMessage, onDelete) {
     remove.type = 'button';
     remove.textContent = 'Eliminar';
     remove.setAttribute('aria-label', `Eliminar ${record.title}`);
-    remove.addEventListener('click', () => onDelete(record.id));
+    remove.addEventListener('click', () => onDelete(record));
     controls.append(time, remove);
     head.append(title, controls);
     article.append(head);
@@ -159,7 +161,7 @@ function renderKanban(root, records, onDelete) {
       remove.type = 'button';
       remove.textContent = 'Eliminar';
       remove.setAttribute('aria-label', `Eliminar ${record.title}`);
-      remove.addEventListener('click', () => onDelete(record.id));
+      remove.addEventListener('click', () => onDelete(record));
       card.append(remove);
       column.append(card);
     }
@@ -168,19 +170,25 @@ function renderKanban(root, records, onDelete) {
   root.append(board);
 }
 
+/** Asks for confirmation, deletes through the sensitive action and refreshes; errors go to the given status line. */
+async function removeRecord(record, what, statusId, refresh, extra = '') {
+  try {
+    if (!(await confirmAndDelete(record, { what, extra }))) return;
+    $(statusId).textContent = 'Borrado. Queda anotado en el registro de acciones.';
+    await refresh();
+  } catch (error) { $(statusId).textContent = error.message; }
+}
+
 async function reloadWorkspace() {
   const [projects, items, sources, documents] = await Promise.all([
     listRecords('project'), listRecords('work-item'), listRecords('source'), listRecords('document')
   ]);
   renderRecordList($('projects-list'), projects, 'Crea un proyecto para empezar.', deleteProject);
-  renderKanban($('work-list'), items, async recordId => {
-    await deleteRecord(recordId);
-    await reloadWorkspace();
-  });
-  renderRecordList($('sources-list'), [...documents, ...sources].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))), 'Añade libros, artículos, archivos y referencias de investigación.', async recordId => {
-    await deleteRecord(recordId);
-    await reloadWorkspace();
-  });
+  renderKanban($('work-list'), items, record => removeRecord(record, 'el elemento', 'workspace-status', reloadWorkspace));
+  // The library lists bibliography and documents; news sources live in the newsroom directory.
+  const library = [...documents, ...sources.filter(source => source.subtype !== 'news')].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  renderRecordList($('sources-list'), library, 'Añade libros, artículos, archivos y referencias de investigación.',
+    record => removeRecord(record, record.type === 'document' ? 'el documento' : 'la referencia', 'source-status', reloadWorkspace));
   const select = $('work-project');
   const selected = select.value;
   select.replaceChildren(new Option('Sin proyecto', ''));
@@ -196,21 +204,16 @@ async function reloadWorkspace() {
   await refreshHomeOverview();
 }
 
-async function deleteProject(projectId) {
-  const related = await Promise.all(['work-item', 'source', 'document'].map(listRecords));
-  await deleteRecord(projectId);
-  const records = related.flat().filter(item => item.projectId === projectId);
-  await Promise.all(records.map(item => saveRecord({ ...item, projectId: '', projectName: '' })));
-  await reloadWorkspace();
+function deleteProject(project) {
+  return removeRecord(project, 'el proyecto', 'workspace-status', async () => { await reloadWorkspace(); await reloadSources(); },
+    'Sus ideas, tareas, referencias, documentos y fichas no se borran: quedan sin proyecto.');
 }
 
 function initStudio() {
   $('project-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const title = $('project-title').value.trim();
-    if (!title) return;
     try {
-      await saveRecord({ id: id(), type: 'project', title, body: $('project-description').value.trim(), createdAt: new Date().toISOString() });
+      await perform('project.create', { title: $('project-title').value, body: $('project-description').value });
       event.target.reset();
       $('workspace-status').textContent = 'Proyecto guardado en este dispositivo.';
       await reloadWorkspace();
@@ -218,17 +221,10 @@ function initStudio() {
   });
   $('work-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const title = $('work-title').value.trim();
-    const body = $('work-body').value.trim();
-    if (!title || !body) return;
-    const projectId = $('work-project').value;
-    const projects = await listRecords('project');
-    const project = projects.find(item => item.id === projectId);
     try {
-      await saveRecord({
-        id: id(), type: 'work-item', kind: $('work-kind').value, title, body,
-        status: $('work-status').value, dueDate: $('work-date').value,
-        projectId: project?.id || '', projectName: project?.title || '', createdAt: new Date().toISOString()
+      await perform('work-item.create', {
+        title: $('work-title').value, body: $('work-body').value, kind: $('work-kind').value,
+        status: $('work-status').value, dueDate: $('work-date').value, projectId: $('work-project').value
       });
       event.target.reset();
       $('workspace-status').textContent = 'Elemento de producción guardado localmente.';
@@ -237,16 +233,8 @@ function initStudio() {
   });
   $('source-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const title = $('source-title').value.trim();
-    const rawUrl = $('source-url').value.trim();
-    const url = rawUrl ? externalLink(rawUrl) : '';
-    if (!title || (rawUrl && !url)) {
-      $('source-status').textContent = 'Indica un título y, si añades una URL, usa HTTPS sin credenciales.';
-      return;
-    }
     try {
-      const project = (await listRecords('project')).find(item => item.id === $('source-project').value);
-      await saveRecord({ id: id(), type: 'source', title, url, body: $('source-note').value.trim(), projectId: project?.id || '', projectName: project?.title || '', createdAt: new Date().toISOString() });
+      await perform('library-source.create', { title: $('source-title').value, url: $('source-url').value, body: $('source-note').value, projectId: $('source-project').value });
       event.target.reset();
       $('source-status').textContent = 'Referencia guardada en tu biblioteca local.';
       await reloadWorkspace();
@@ -254,21 +242,8 @@ function initStudio() {
   });
   $('document-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const file = $('document-file').files[0];
-    const title = $('document-title').value.trim();
-    if (!file || !title) return;
-    if (file.size > 15 * 1024 * 1024) {
-      $('source-status').textContent = 'El archivo supera el límite de 15 MB.';
-      return;
-    }
     try {
-      const project = (await listRecords('project')).find(item => item.id === $('document-project').value);
-      await saveRecord({
-        id: id(), type: 'document', title, fileName: file.name,
-        mimeType: file.type || 'application/octet-stream', blob: file,
-        projectId: project?.id || '', projectName: project?.title || '',
-        createdAt: new Date().toISOString()
-      });
+      await perform('document.store', { title: $('document-title').value, file: $('document-file').files[0], projectId: $('document-project').value });
       event.target.reset();
       $('source-status').textContent = 'Documento almacenado solo en IndexedDB de este dispositivo.';
       await reloadWorkspace();
@@ -304,9 +279,12 @@ function renderSourceDirectory(sources) {
     if (!approved) load.title = 'Dominio aún no incluido en la allowlist de CSP.';
     load.addEventListener('click', () => loadDirectorySource(source));
     const toggle = document.createElement('button'); toggle.className = 'button tertiary'; toggle.type = 'button'; toggle.textContent = source.active === false ? 'Activar' : 'Pausar';
-    toggle.addEventListener('click', async () => { await saveRecord({ ...source, active: source.active === false }); await reloadSources(); });
+    toggle.addEventListener('click', async () => {
+      try { await perform('news-source.set-active', { id: source.id, active: source.active === false }); await reloadSources(); }
+      catch (error) { $('feed-status').textContent = error.message; }
+    });
     const remove = document.createElement('button'); remove.className = 'note-delete'; remove.type = 'button'; remove.textContent = 'Eliminar';
-    remove.addEventListener('click', async () => { await deleteRecord(source.id); await reloadSources(); });
+    remove.addEventListener('click', () => removeRecord(source, 'la fuente', 'feed-status', reloadSources));
     controls.append(load, toggle, remove); row.append(title, metadata, url); if (project.textContent) row.append(project); row.append(controls); root.append(row);
   }
 }
@@ -369,13 +347,14 @@ function renderNews() {
   const savedPromise = listRecords('editorial-item');
   savedPromise.then(saved => {
     const savedKeys = new Set(saved.map(item => item.canonicalUrl));
+    const isSaved = item => savedKeys.has(httpsUrl(item.link));
     for (const item of filtered) {
       const article = document.createElement('article'); article.className = 'feed-item';
       const heading = document.createElement('h3'); const link = document.createElement('a'); link.href = item.link; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = item.title; heading.append(link);
       const meta = document.createElement('p'); meta.textContent = [item.sourceName, item.category, item.country, item.language, item.published].filter(Boolean).join(' · ');
       const description = document.createElement('p'); description.textContent = item.description;
       const actions = document.createElement('div'); actions.className = 'news-actions';
-      const save = document.createElement('button'); save.type = 'button'; save.className = 'button tertiary'; save.textContent = savedKeys.has(item.link) ? 'Ya está en fichas' : 'Crear ficha editorial'; save.disabled = savedKeys.has(item.link);
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'button tertiary'; save.textContent = isSaved(item) ? 'Ya está en fichas' : 'Crear ficha editorial'; save.disabled = isSaved(item);
       save.addEventListener('click', () => createEditorialItem(item));
       actions.append(save); article.append(heading, meta); if (item.description) article.append(description); article.append(actions); root.append(article);
     }
@@ -383,11 +362,18 @@ function renderNews() {
 }
 
 async function createEditorialItem(item) {
-  const projects = await listRecords('project');
-  const projectId = item.projectId || '';
-  await saveRecord({ id: id(), type: 'editorial-item', title: item.title, canonicalUrl: item.link, sourceName: item.sourceName, category: item.category || '', country: item.country || '', language: item.language || '', published: item.published || '', projectId, projectName: projects.find(project => project.id === projectId)?.title || item.projectName || '', notes: '', selectedForEmission: false, readState: 'unread', createdAt: new Date().toISOString() });
-  $('editorial-status').textContent = 'Ficha editorial guardada con referencia y campos propios. No se copia el texto del artículo.';
-  renderEditorialItems(); renderNews(); await refreshHomeOverview();
+  try {
+    await perform('editorial-item.create', { title: item.title, canonicalUrl: item.link, sourceName: item.sourceName, category: item.category, country: item.country,
+      language: item.language, published: item.published, projectId: item.projectId });
+    $('editorial-status').textContent = 'Ficha editorial guardada con referencia y campos propios. No se copia el texto del artículo.';
+    renderEditorialItems(); renderNews(); await refreshHomeOverview();
+  } catch (error) { $('editorial-status').textContent = error.message; }
+}
+
+/** One field of an editorial card. The action re-reads the stored card, so quick successive edits never undo each other. */
+async function updateEditorialItem(id, changes, after) {
+  try { await perform('editorial-item.update', { id, ...changes }); if (after) await after(); }
+  catch (error) { $('editorial-status').textContent = error.message; }
 }
 
 async function renderEditorialItems() {
@@ -402,22 +388,21 @@ async function renderEditorialItems() {
     const title = document.createElement('h4'); title.textContent = item.title;
     const anchor = document.createElement('a'); anchor.href = item.canonicalUrl; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; anchor.textContent = `${item.sourceName || 'Fuente'} · Abrir original`;
     const meta = document.createElement('p'); meta.textContent = [item.category, item.country, item.language, item.projectName].filter(Boolean).join(' · ');
-    const readLabel = document.createElement('label'); readLabel.className = 'ai-consent'; const read = document.createElement('input'); read.type = 'checkbox'; read.checked = item.readState === 'read'; readLabel.append(read, document.createTextNode(' Leída')); read.addEventListener('change', async () => { await saveRecord({ ...item, readState: read.checked ? 'read' : 'unread' }); });
-    const selectedLabel = document.createElement('label'); selectedLabel.className = 'ai-consent'; const selected = document.createElement('input'); selected.type = 'checkbox'; selected.checked = Boolean(item.selectedForEmission); selectedLabel.append(selected, document.createTextNode(' Incluir en emisión')); selected.addEventListener('change', async () => { await saveRecord({ ...item, selectedForEmission: selected.checked }); await refreshHomeOverview(); });
-    const note = document.createElement('label'); note.className = 'form-label'; note.textContent = 'Notas editoriales propias'; const textarea = document.createElement('textarea'); textarea.maxLength = 3000; textarea.rows = 2; textarea.value = item.notes || ''; textarea.addEventListener('change', async () => { await saveRecord({ ...item, notes: textarea.value.trim() }); }); note.append(textarea);
-    const projectLabel = document.createElement('label'); projectLabel.className = 'form-label'; projectLabel.textContent = 'Proyecto'; const projectSelect = document.createElement('select'); projectSelect.append(new Option('Sin proyecto', '')); for (const project of await listRecords('project')) projectSelect.add(new Option(project.title, project.id)); projectSelect.value = item.projectId || ''; projectSelect.addEventListener('change', async () => { const p = (await listRecords('project')).find(project => project.id === projectSelect.value); await saveRecord({ ...item, projectId: p?.id || '', projectName: p?.title || '' }); }); projectLabel.append(projectSelect);
-    const remove = document.createElement('button'); remove.className = 'note-delete'; remove.type = 'button'; remove.textContent = 'Eliminar ficha'; remove.addEventListener('click', async () => { await deleteRecord(item.id); renderEditorialItems(); renderNews(); await refreshHomeOverview(); });
+    const readLabel = document.createElement('label'); readLabel.className = 'ai-consent'; const read = document.createElement('input'); read.type = 'checkbox'; read.checked = item.readState === 'read'; readLabel.append(read, document.createTextNode(' Leída')); read.addEventListener('change', () => updateEditorialItem(item.id, { readState: read.checked ? 'read' : 'unread' }));
+    const selectedLabel = document.createElement('label'); selectedLabel.className = 'ai-consent'; const selected = document.createElement('input'); selected.type = 'checkbox'; selected.checked = Boolean(item.selectedForEmission); selectedLabel.append(selected, document.createTextNode(' Incluir en emisión')); selected.addEventListener('change', () => updateEditorialItem(item.id, { selectedForEmission: selected.checked }, refreshHomeOverview));
+    const note = document.createElement('label'); note.className = 'form-label'; note.textContent = 'Notas editoriales propias'; const textarea = document.createElement('textarea'); textarea.maxLength = 3000; textarea.rows = 2; textarea.value = item.notes || ''; textarea.addEventListener('change', () => updateEditorialItem(item.id, { notes: textarea.value })); note.append(textarea);
+    const projectLabel = document.createElement('label'); projectLabel.className = 'form-label'; projectLabel.textContent = 'Proyecto'; const projectSelect = document.createElement('select'); projectSelect.append(new Option('Sin proyecto', '')); for (const project of await listRecords('project')) projectSelect.add(new Option(project.title, project.id)); projectSelect.value = item.projectId || ''; projectSelect.addEventListener('change', () => updateEditorialItem(item.id, { projectId: projectSelect.value })); projectLabel.append(projectSelect);
+    const remove = document.createElement('button'); remove.className = 'note-delete'; remove.type = 'button'; remove.textContent = 'Eliminar ficha'; remove.addEventListener('click', () => removeRecord(item, 'la ficha', 'editorial-status', async () => { renderEditorialItems(); renderNews(); await refreshHomeOverview(); }));
     card.append(title, anchor, meta, readLabel, selectedLabel, note, projectLabel, remove); root.append(card);
   }
 }
 
 function initNewsroom() {
   $('source-directory-form').addEventListener('submit', async event => {
-    event.preventDefault(); const raw = $('directory-url').value.trim(); const url = externalLink(raw);
-    if (!url || new URL(url).protocol !== 'https:') { $('feed-status').textContent = 'Usa una URL de feed HTTPS sin usuario ni contraseña.'; return; }
-    const projects = await listRecords('project'); const project = projects.find(item => item.id === $('directory-project').value);
+    event.preventDefault();
     try {
-    await saveRecord({ id: id(), type: 'source', subtype: 'news', title: $('directory-name').value.trim(), url, category: $('directory-category').value, country: $('directory-country').value.trim(), language: $('directory-language').value.trim(), projectId: project?.id || '', projectName: project?.title || '', active: true, createdAt: new Date().toISOString() });
+      await perform('news-source.create', { title: $('directory-name').value, url: $('directory-url').value, category: $('directory-category').value,
+        country: $('directory-country').value, language: $('directory-language').value, projectId: $('directory-project').value });
       event.target.reset(); await reloadSources(); $('feed-status').textContent = 'Fuente guardada localmente.';
     } catch (error) { $('feed-status').textContent = error.message; }
   });
@@ -425,17 +410,18 @@ function initNewsroom() {
     const pilot = AUTHORIZED_FEEDS[0];
     const sources = await listRecords('source');
     if (sources.some(source => source.subtype === 'news' && source.url === pilot.url)) { $('feed-status').textContent = 'EL PAÍS Colombia ya está en tu directorio.'; return; }
-    await saveRecord({ id: id(), type: 'source', subtype: 'news', title: pilot.title, url: pilot.url, category: pilot.category, country: pilot.country, language: pilot.language, active: true, createdAt: new Date().toISOString() });
-    await reloadSources(); $('feed-status').textContent = 'Fuente piloto añadida solo a tu directorio local.';
+    try {
+      await perform('news-source.create', { title: pilot.title, url: pilot.url, category: pilot.category, country: pilot.country, language: pilot.language });
+      await reloadSources(); $('feed-status').textContent = 'Fuente piloto añadida solo a tu directorio local.';
+    } catch (error) { $('feed-status').textContent = error.message; }
   });
   $('opml-import-button').addEventListener('click', () => $('opml-file').click());
   $('opml-file').addEventListener('change', async event => {
     try {
       const imported = await parseOpmlFile(event.target.files[0]);
-      const current = await listRecords('source'); const existing = new Set(current.map(source => source.url));
-      const records = imported.filter(source => !existing.has(source.url)).map(source => ({ ...source, id: id(), type: 'source', subtype: 'news', createdAt: new Date().toISOString() }));
-      await Promise.all(records.map(saveRecord)); await reloadSources();
-      $('feed-status').textContent = `OPML importado: ${records.length} fuentes nuevas guardadas localmente y pausadas. Solo ${AUTHORIZED_FEEDS.length} fuente remota cuenta con autorización CSP; las demás requieren revisión.`;
+      const { saved } = await perform('news-source.import', { sources: imported });
+      await reloadSources();
+      $('feed-status').textContent = `OPML importado: ${saved.length} fuentes nuevas guardadas localmente y pausadas. Solo ${AUTHORIZED_FEEDS.length} fuente remota cuenta con autorización CSP; las demás requieren revisión.`;
     } catch (error) { $('feed-status').textContent = error.message; }
     finally { event.target.value = ''; }
   });
@@ -509,33 +495,58 @@ function initAi() {
 function initNotes() {
   $('note-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const title = $('note-topic').value.trim();
-    const body = $('note-body').value.trim();
-    if (!title || !body) return;
     try {
-      await saveRecord({ id: id(), type: 'editorial-note', title, body, createdAt: new Date().toISOString() });
+      await perform('observation.create', { title: $('note-topic').value, body: $('note-body').value });
       event.target.reset();
+      $('note-status').textContent = 'Nota guardada en este dispositivo.';
       await reloadNotes();
-    } catch (error) { $('workspace-status').textContent = error.message; }
+    } catch (error) { $('note-status').textContent = error.message; }
   });
 }
 
+function download(text, fileName) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function initBackup() {
-  $('backup-export').addEventListener('click', async () => {
+  const setEncrypt = () => {
+    const on = $('backup-encrypt').checked;
+    $('backup-encrypt-fields').hidden = !on;
+    $('backup-export').textContent = on ? 'Descargar respaldo cifrado' : 'Descargar respaldo JSON';
+    if (!on) { $('backup-pass').value = ''; $('backup-pass-confirm').value = ''; }
+  };
+  $('backup-encrypt').addEventListener('change', setEncrypt);
+  $('backup-export-form').addEventListener('submit', async event => {
+    event.preventDefault();
     const button = $('backup-export');
+    const encrypt = $('backup-encrypt').checked;
+    const pass = $('backup-pass').value;
+    if (encrypt) {
+      const problem = passphraseProblem(pass, $('backup-pass-confirm').value);
+      if (problem) { $('backup-status').textContent = problem; $('backup-pass').focus(); return; }
+    }
     button.disabled = true;
-    $('backup-status').textContent = 'Preparando respaldo local…';
+    $('backup-status').textContent = encrypt ? 'Preparando y cifrando el respaldo…' : 'Preparando respaldo local…';
     try {
       const json = await createBackup(await listAllRecords());
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `videoscope-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      $('backup-status').textContent = 'Respaldo descargado. Incluye tus registros locales: estudio, notas, canales de referencia (ID y notas propias) e importaciones de YouTube Studio que guardaste. Excluye claves API y respuestas de consultas a la API de YouTube.';
+      const day = new Date().toISOString().slice(0, 10);
+      if (encrypt) download(await encryptBackup(json, pass), `videoscope-respaldo-${day}-cifrado.json`);
+      else download(json, `videoscope-respaldo-${day}.json`);
+      const contents = 'Incluye tus registros locales: estudio, notas, canales de referencia (ID y notas propias) e importaciones de YouTube Studio que guardaste. Excluye claves API y respuestas de consultas a la API de YouTube.';
+      $('backup-status').textContent = encrypt
+        ? `Respaldo cifrado descargado (AES-256-GCM, clave derivada de tu frase). Sin la frase no se puede abrir. ${contents}`
+        : `Respaldo descargado. ${contents}`;
     } catch (error) { $('backup-status').textContent = error.message; }
-    finally { button.disabled = false; }
+    finally {
+      // The passphrase lives only in these fields while the backup is prepared.
+      $('backup-pass').value = ''; $('backup-pass-confirm').value = '';
+      button.disabled = false;
+    }
   });
   $('backup-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -544,31 +555,38 @@ function initBackup() {
       return;
     }
     const button = $('backup-import');
+    const pass = $('backup-import-pass').value;
     button.disabled = true;
-    $('backup-status').textContent = 'Validando respaldo completo…';
+    $('backup-status').textContent = pass ? 'Descifrando y validando el respaldo completo…' : 'Validando respaldo completo…';
+    let restored = false;
     try {
-      const records = await parseBackupFile($('backup-file').files[0]);
+      const { records, encrypted } = await readBackupFile($('backup-file').files[0], pass);
+      $('backup-import-pass').value = '';
       if (!window.confirm(`Se reemplazarán todos los registros locales de VideoScope con ${records.length} registros del archivo. ¿Continuar?`)) {
         $('backup-status').textContent = 'Restauración cancelada; tus registros actuales siguen intactos.';
         return;
       }
-      await replaceAllRecords(records);
-      await Promise.all([reloadWorkspace(), reloadNotes()]);
+      // The person confirmed twice (checkbox and dialog): that is the confirmation the sensitive action requires.
+      await perform('backup.restore', { records }, { confirmed: true });
+      restored = true;
+      await Promise.all([reloadWorkspace(), reloadNotes(), reloadSources()]);
       // Other modules (reference channels, own analytics) refresh their views and drop in-memory caches.
       window.dispatchEvent(new CustomEvent('videoscope:records-replaced'));
       $('backup-form').reset();
-      $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. Puede incluir tus importaciones de YouTube Studio; no contiene claves ni respuestas de la API.`;
-    } catch (error) { $('backup-status').textContent = error.message; }
+      $('backup-status').textContent = `Respaldo ${encrypted ? 'cifrado ' : ''}restaurado: ${records.length} registros. Puede incluir tus importaciones de YouTube Studio; no contiene claves ni respuestas de la API.`;
+    } catch (error) {
+      // The restore is one transaction: until it commits, nothing local has changed.
+      $('backup-status').textContent = restored ? `Respaldo restaurado, pero no se pudo actualizar la vista: ${error.message} Recarga la página.` : `${error.message} Tus registros actuales siguen intactos.`;
+      $('backup-import-pass').value = '';
+      if (error.code === 'passphrase-required' || /descifrar/.test(error.message)) $('backup-import-pass').focus();
+    }
     finally { button.disabled = false; }
   });
 }
 
 async function reloadNotes() {
   const notes = await listRecords('editorial-note');
-  renderRecordList($('notes'), notes, 'Aún no hay notas.', async recordId => {
-    await deleteRecord(recordId);
-    await reloadNotes();
-  });
+  renderRecordList($('notes'), notes, 'Aún no hay notas.', record => removeRecord(record, 'la nota', 'note-status', reloadNotes));
 }
 
 export async function initWorkspace() {

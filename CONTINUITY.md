@@ -94,7 +94,7 @@ Siguiente acción exacta: con el cliente OAuth creado, conectar el canal de Tele
 Detalle en [ROADMAP.md](ROADMAP.md).
 
 ### Decisiones técnicas
-- **Acciones:** son el único camino de escritura de los objetos nuevos (perfil, objetivo, recomendación, tarea desde una recomendación, decisión a proyecto, observación y borrado). Los módulos antiguos siguen escribiendo directamente.
+- **Acciones:** son el único camino de escritura. Desde la 0.8.0 ningún módulo distinto de `action-runner.js` escribe en IndexedDB, y una prueba lo comprueba en todos los archivos de `docs/js/`.
 - **Decisión a proyecto:** el campo se llama `projectRef` para no disparar la comprobación de referencias a proyectos del respaldo.
 - **Analista:** los resultados de herramientas se envían al modelo marcados como datos no confiables. Las citas que no corresponden a una llamada real se descartan y se avisa de ello. Los informes de Analytics API se excluyen cuando el proveedor es un modelo.
 - **Vierordt:**
@@ -253,8 +253,8 @@ Tras la fusión:
 2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 
 
-## Fase 7 (2026-12-04): accesibilidad, panel de acceso e importador de Studio (0.7.1, sin desplegar)
-Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `security-hardening` y no se ha publicado.
+## Fase 7 (2026-12-04): accesibilidad, importador de Studio y estructura de títulos (0.7.1, publicada)
+Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Publicada con el PR #4 (bb41091); ver «Despliegue».
 
 ### Qué se hizo
 - **Roadmap 8 y 3 (4286aa9):**
@@ -297,11 +297,85 @@ Punto de partida: `main` = 6f1ac32 (0.7.0, en producción). Todo está en `secur
 - Comprobación de secretos limpia.
 - La auditoría de accesibilidad de la prueba nueva detectó el contraste de «Discrepancia» en oscuro (2,36:1). Se verificó que falla sin la corrección.
 
+### Despliegue (2026-12-04)
+- **Fusión:** el propietario lo pidió expresamente. [PR #4](https://github.com/sp110000/videoscope/pull/4) se fusionó con un commit de fusión (bb41091), fijado al commit probado (75785fb), tras pasar el CI del PR (tests, web, browser y security).
+- **Incidencia de GitHub Pages, igual que en 0.7.0:**
+  - El despliegue por `push` falló: `deploy-pages` buscó el artefacto una décima de segundo después de subirlo y encontró 0.
+  - No se publicó nada a medias: el dominio siguió sirviendo 0.7.0 con `videoscope-shell-v17`.
+  - Se lanzó una ejecución nueva con `workflow_dispatch` sobre `main`. `build` y `external-rss-smoke` (con `production-rss.spec.js` y `production-update.spec.js` contra el dominio) quedaron en verde.
+  - Si se repite, conviene separar en el flujo un trabajo de construcción y otro de despliegue. Ese cambio sólo se puede probar fusionándolo, así que requiere autorización.
+- **Verificado en el dominio** (escritorio y Pixel 5 emulado), con clave ficticia, API de YouTube simulada y los CSV sintéticos de las pruebas; ninguna petición llegó a Google:
+  - versión 0.7.1, caché `videoscope-shell-v18` con `title-structure.js`, y pie de la ayuda en 0.7.1;
+  - primera visita con una sola carga;
+  - «Saltar al contenido» enfoca `#main` sin cambiar de vista;
+  - tema «Automático» con el sistema en oscuro: fondo oscuro;
+  - exportación completa (3 archivos): 3 coincidencias y periodo 2025-03-17 a 2025-03-19 deducido de las series; el estado del formato dice «sin comprobar con una exportación original»;
+  - estructura de títulos: llamadas `channels`, `playlistItems` y `videos`, con la clave sólo en la cabecera; 5 unidades observadas y título propio situado;
+  - auditoría de accesibilidad de Analítica y Canales sin hallazgos (con objetivos táctiles en Pixel 5);
+  - sin desbordes ni errores de consola, y ninguna clave guardada.
+
 ### Bloqueos reales (requieren al propietario)
 1. **Exportación original:** ejecutar `node scripts/check-studio-export.mjs "<carpeta descomprimida de Studio>"` y compartir la salida (no incluye títulos ni IDs). Si sale «Resultado: estructura compatible…» con la configuración regional en español, el formato puede declararse contrastado para ese idioma. Si sale una diferencia, la salida dice cuál.
 2. Siguen vigentes los bloqueos de la fase 6 (clave real en el dominio) y de las fases 4 y 5.
 
 ### Siguiente acción exacta
-1. Propietario: ejecutar el script con una exportación propia. Autorizar, si lo desea, el PR y el despliegue de 0.7.1.
+1. Propietario: ejecutar el script con una exportación propia y compartir la salida.
 2. Propietario: con la clave real, analizar los títulos de sus canales de referencia y decir si las cifras y los términos le resultan útiles o confusos.
 3. Siguiente trabajo de producto: tarea 1 de «Siguientes tareas técnicas» (migrar los módulos antiguos a la capa de acciones).
+
+## Fase 8 (2026-12-04): todo cambio pasa por acciones auditadas (0.8.0, sin publicar)
+Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security-hardening`; sin PR ni despliegue, porque el propietario no lo ha pedido para esta versión.
+
+### Qué se hizo
+- **Tarea 1 del roadmap (9b9fdf9):**
+  - `workspace.js` y `references.js` ya no escriben directamente en IndexedDB.
+  - 12 acciones nuevas en `actions.js`. Los borrados piden confirmación (`confirmAndDelete()` en `action-runner.js`) y ejecutan la acción sensible.
+  - La restauración del respaldo es una acción sensible: reemplaza todo en una transacción y se anota después.
+- **Correcciones encontradas al migrar:**
+  - pérdida de cambios en las fichas editoriales;
+  - elemento sin contenido descartado sin aviso;
+  - feeds con parámetros que luego rompían la restauración;
+  - fuentes de noticias mezcladas en la biblioteca;
+  - restauración que no refrescaba la redacción;
+  - errores de la bitácora en la vista equivocada.
+
+  Detalle en CHANGELOG 0.8.0.
+- **Redibujado selectivo:** el aviso `objects-changed` lleva `types`. Investigación, laboratorio y decisiones sólo se redibujan si les concierne.
+- **Tarea 10 del roadmap (c8d9566, 0ff1632, 3ce1270, 4023f06):** investigación, decisiones, laboratorio e importaciones de analítica, con 28 acciones nuevas. Ya no queda ningún módulo que escriba directamente.
+  - Correcciones: formulario de evidencia duplicado (redibujados simultáneos), texto perdido al pasar al campo siguiente en decisiones y laboratorio, falso éxito al añadir algo repetido a una investigación, fecha de revisión en UTC.
+  - Actor `sistema` para la conservación de 30 días de los informes de la API.
+- **Tarea 5 del roadmap (9956713):** respaldo cifrado conectado a la interfaz. PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM; la frase se escribe dos veces y no se guarda.
+
+### Decisiones técnicas
+- **Confirmación de borrados:** diálogo nativo del navegador (`window.confirm`), como ya hacía la restauración. Es accesible sin trabajo adicional y bloquea la página hasta responder. La respuesta es lo que se pasa como `confirmed: true`; nada la presupone.
+- **Borrar un proyecto** es su propia acción, porque escribe varios registros (desvincular) además de borrar. Desvincula tareas, referencias, documentos y fichas; antes las fichas quedaban apuntando a un proyecto inexistente. No toca `decision.projectRef`: cambiar el estado de una decisión al borrar su proyecto sería una decisión de producto que nadie ha pedido.
+- **Ediciones parciales:** `editorial-item.update` recibe sólo el campo cambiado y lo aplica sobre el registro leído dentro de `exclusive()`. Así se corrige la pérdida de cambios sin bloquear la interfaz.
+- **Validación:** los mismos límites que `backup.js`. Se eligió así para que nada guardado pueda romper una restauración, y una prueba lo comprueba. Consecuencia visible: un feed con `?…` o `#…` ya no se acepta en el directorio (el respaldo y el OPML ya lo rechazaban).
+- **Notas de la bitácora:** usan `observation.create`, la misma acción que propone el analista. El tipo de registro y los límites son los mismos; el registro distingue al actor (`usuario` o `asistente-ia`).
+- **Redibujado:** el problema apareció en la prueba de aceptación. Guardar un canal de referencia ahora emite `objects-changed`, la investigación se redibujaba y borraba el texto de la evidencia. Se filtró por tipo en los módulos que redibujan formularios. Crecimiento, el globo, el grafo y el centro de mando siguen redibujándose con cualquier acción porque muestran el registro de acciones o todos los objetos.
+- **Origen del aviso:** filtrar por tipo no bastaba en decisiones y laboratorio, porque su propio guardado concierne a su tipo. `perform()` acepta `origin` y cada módulo ignora sus avisos; decide él si redibuja. Los campos que se guardan al salir de ellos no redibujan.
+- **Redibujados encadenados:** cada módulo con formularios encadena sus redibujados (`renderQueue`). Un redibujado asíncrono interrumpido en un `await` por otro duplicaba el formulario.
+- **Actor `sistema`:** la caducidad de 30 días se ejecuta sola al abrir la aplicación. Anotarla como `usuario` sería falso y como `asistente-ia` exigiría una aprobación que nadie da. `sistema` sólo puede ejecutar `analytics-import.expire` (`actors` en la definición de la acción). Consecuencia: un respaldo de la 0.8.0 con esas entradas no se restaura en la 0.7.1.
+- **Borrar los informes de la API al desconectar** no es sensible: lo exige la política de la API y no hay nada que la persona pueda decidir. Sí queda anotado.
+- **Decisión desde una investigación:** se conservó el comportamiento anterior (nace `decidida`, sin razón). Cambiarlo es una decisión de producto; está propuesto como tarea 11.
+- **Iteraciones de PBKDF2:** 600 000, la cifra de la guía de OWASP consultada. El prototipo usaba 310 000, pero nunca estuvo en la interfaz, así que el formato versión 1 se fijó directamente con la cifra nueva y el descifrado rechaza cualquier otra. Web Crypto no ofrece Argon2id.
+- **Respaldo cifrado opcional, no predeterminado:** perder la frase significa perder el respaldo. El sin cifrar sigue siendo el predeterminado y la tarjeta explica qué protege cada uno.
+- **Tamaño:** el Base64 aumenta el archivo un tercio. Un respaldo cifrado puede llegar a unos 43 MB; uno sin cifrar de más de 32 MB se rechaza antes de leerlo (se mira el principio del archivo).
+- **Versión 0.8.0 y caché v19:** cambia el comportamiento (confirmaciones y validaciones nuevas), no sólo corrige. Los archivos en caché son los mismos.
+
+### Pruebas
+- `npm run test:web`: 168/168 al cerrar la tarea 5; 165/165 al cerrar la tarea 10 (161 al cerrar la tarea 1). `tests/workspace-actions.test.js` tiene 16 pruebas; `web.test.js` comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones.
+- Playwright local: 53/53 al cerrar la tarea 5; 52/52 al cerrar la tarea 10 (49/49 al cerrar la tarea 1). `workspace-actions.spec.js` tiene 8 pruebas.
+- Las pruebas de navegador de investigación y decisiones fallan sin las correcciones de redibujado (3 de 3 y de forma determinista, respectivamente).
+- La prueba de aceptación y la nueva, repetidas 5 veces con 3 trabajadores: 25/25.
+- Se comprobó que la prueba de la bitácora falla con el redibujado anterior: el campo de la evidencia queda vacío.
+- Comprobación de secretos limpia.
+
+### Bloqueos reales (requieren al propietario)
+- Los de la fase 7: exportación original de Studio y clave real en el dominio.
+- Publicar la 0.8.0 requiere que el propietario lo pida (PR, fusión y despliegue).
+
+### Siguiente acción exacta
+1. Propietario: si quiere publicar la 0.8.0, pedir el PR, la fusión y el despliegue.
+2. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
+3. Siguiente trabajo técnico sin bloqueo: tarea 7 del roadmap (audiencia por país en el globo sólo con un informe autorizado). Las tareas 4 y 9 esperan datos reales; la 6 sólo si hace falta detalle subnacional.

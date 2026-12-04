@@ -1,4 +1,6 @@
-import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
+// Every change goes through the action layer (validated, audited); this module only reads directly.
+import { listRecords } from './db.js';
+import { concerns, confirmAndDelete, perform } from './action-runner.js';
 import { researchSummary } from './research.js';
 
 const TYPE = 'research';
@@ -6,8 +8,6 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
 let hooks = { searchTopic: () => {}, saveReference: async () => {}, createDecision: async () => {}, currentTitles: () => [], currentTopic: () => '', notify: () => {} };
 let initialized = false;
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const STANCES = { favor: 'A favor', contra: 'En contra', neutral: 'Contexto' };
 
 const status = (m, err = false) => { $('research-status').textContent = m; $('research-status').classList.toggle('error', err); };
@@ -16,18 +16,14 @@ let members = { videos: new Set(), channels: new Set() };
 /** Whether a video or channel is already in the active research (Discover marks its cards with it). */
 export const inActiveResearch = (id, isChannel = false) => (isChannel ? members.channels : members.videos).has(id);
 
-async function load(id = activeResearchId()) { return (await listRecords(TYPE)).find(r => r.id === id) || null; }
-async function update(mutator) {
-  const r = await exclusive(async () => {
-    const current = await load();
-    if (!current) throw new Error('Elige o crea una investigación activa.');
-    mutator(current);
-    await saveRecord(current);
-    return current;
-  });
+/** Runs a research action on the active file and re-renders, so Discover sees the new members at once. */
+async function act(name, params = {}) {
+  const result = await perform(name, { id: activeResearchId(), ...params });
   await render();
-  return r;
+  return result.saved[0];
 }
+/** For handlers bound to inputs: the failure goes to the status line instead of an unhandled rejection. */
+const actOrSay = (name, params) => act(name, params).catch(err => status(err.message, true));
 
 /** Opens a research file in the Research view (used by the globe, the map and the graph). */
 export async function openResearch(id) {
@@ -38,10 +34,7 @@ export async function openResearch(id) {
 
 /** Creates a research file and makes it the active one (Research form, Discover bar and result cards). */
 export async function createResearch(topic) {
-  const title = String(topic || '').trim().slice(0, 160);
-  if (!title) throw new Error('Escribe un tema para la investigación.');
-  const id = crypto.randomUUID();
-  await saveRecord({ id, type: TYPE, title, terms: [], examples: [], channels: [], evidence: [], opportunity: '', proposal: {}, status: 'abierta', createdAt: new Date().toISOString() });
+  const { saved: [{ id }] } = await perform('research.create', { title: topic });
   await render();
   $('research-active').value = id;
   await render();
@@ -49,15 +42,13 @@ export async function createResearch(topic) {
 }
 
 export async function addExample(videoId) {
-  if (!VIDEO_ID.test(videoId)) throw new Error('ID de video no válido.');
-  return update(r => { r.examples = r.examples || []; if (!r.examples.some(e => e.videoId === videoId)) r.examples.push({ videoId, stance: 'neutral', note: '' }); });
+  return act('research.add', { videoIds: [videoId] });
 }
 export async function addChannel(channelId) {
-  if (!CHANNEL_ID.test(channelId)) throw new Error('ID de canal no válido.');
-  return update(r => { r.channels = r.channels || []; if (!r.channels.some(c => c.channelId === channelId)) r.channels.push({ channelId, note: '' }); });
+  return act('research.add', { channelIds: [channelId] });
 }
 export async function addTerms(terms, origin) {
-  return update(r => { r.terms = r.terms || []; for (const t of terms) if (t && !r.terms.some(x => x.text === t)) r.terms.push({ text: String(t).slice(0, 80), origin }); });
+  return act('research.add', { terms: terms.map(text => ({ text, origin })) });
 }
 
 function removable(label, onRemove, extra = []) {
@@ -114,7 +105,16 @@ function renderBar(records, r) {
   bar.append(label, info, actions);
 }
 
-async function render() {
+// One render at a time: render() empties the detail and awaits a read half-way, so two overlapping renders
+// (the one after an action and the one triggered by its objects-changed event) would duplicate the form.
+let renderQueue = Promise.resolve();
+function render() {
+  const run = renderQueue.then(renderNow, renderNow);
+  renderQueue = run.catch(() => {});
+  return run;
+}
+
+async function renderNow() {
   const records = await listRecords(TYPE);
   const select = $('research-active'), current = select.value;
   select.replaceChildren(new Option('— Ninguna —', ''), ...records.map(r => new Option(`${r.title} (${r.status || 'abierta'})`, r.id)));
@@ -137,7 +137,7 @@ async function render() {
   root.append(el('p', 'Términos que escribes o que se repiten en los títulos de una muestra de resultados. No indican volumen de búsqueda.', 'module-help'));
   for (const t of r.terms || []) {
     const search = el('button', 'Buscar', 'button tertiary'); search.type = 'button'; search.addEventListener('click', () => hooks.searchTopic(t.text));
-    root.append(removable(`${t.text} · ${t.origin === 'muestra' ? 'frecuente en títulos de una muestra' : 'propio'}`, () => update(x => { x.terms = x.terms.filter(y => y.text !== t.text); }), [search]));
+    root.append(removable(`${t.text} · ${t.origin === 'muestra' ? 'frecuente en títulos de una muestra' : 'propio'}`, () => actOrSay('research.remove', { part: 'term', key: t.text }), [search]));
   }
   const termForm = el('form', undefined, 'inline-fields');
   const termInput = el('input'); termInput.maxLength = 80; termInput.placeholder = 'Añadir término'; termInput.setAttribute('aria-label', 'Nuevo término');
@@ -152,9 +152,9 @@ async function render() {
   if (!(r.examples || []).length) root.append(el('p', 'Añade videos desde los resultados del explorador con «Añadir a investigación».', 'module-help'));
   for (const ex of r.examples || []) {
     const note = el('input'); note.maxLength = 300; note.value = ex.note || ''; note.placeholder = 'Qué observas'; note.setAttribute('aria-label', 'Nota del ejemplo');
-    note.addEventListener('change', () => update(x => { x.examples.find(y => y.videoId === ex.videoId).note = note.value; }));
-    root.append(removable([link(`https://www.youtube.com/watch?v=${ex.videoId}`, ex.videoId)], () => update(x => { x.examples = x.examples.filter(y => y.videoId !== ex.videoId); }),
-      [stanceSelect(ex.stance, v => update(x => { x.examples.find(y => y.videoId === ex.videoId).stance = v; })), note]));
+    note.addEventListener('change', () => actOrSay('research.annotate-example', { videoId: ex.videoId, note: note.value }));
+    root.append(removable([link(`https://www.youtube.com/watch?v=${ex.videoId}`, ex.videoId)], () => actOrSay('research.remove', { part: 'example', key: ex.videoId }),
+      [stanceSelect(ex.stance, v => actOrSay('research.annotate-example', { videoId: ex.videoId, stance: v })), note]));
   }
 
   // 3. Channels
@@ -162,26 +162,26 @@ async function render() {
   for (const ch of r.channels || []) {
     const save = el('button', 'Guardar como referencia', 'button tertiary'); save.type = 'button';
     save.addEventListener('click', () => hooks.saveReference(ch.channelId).then(() => status('Canal guardado en referencias.')).catch(e => status(e.message, true)));
-    root.append(removable([link(`https://www.youtube.com/channel/${ch.channelId}`, ch.channelId)], () => update(x => { x.channels = x.channels.filter(y => y.channelId !== ch.channelId); }), [save]));
+    root.append(removable([link(`https://www.youtube.com/channel/${ch.channelId}`, ch.channelId)], () => actOrSay('research.remove', { part: 'channel', key: ch.channelId }), [save]));
   }
 
   // 4. Evidence
   root.append(el('h4', '4. Evidencias'));
-  for (const ev of r.evidence || []) root.append(removable(`${STANCES[ev.stance]}: ${ev.text}${ev.ref ? ` (fuente: ${ev.ref})` : ''}`, () => update(x => { x.evidence = x.evidence.filter(y => y.id !== ev.id); })));
+  for (const ev of r.evidence || []) root.append(removable(`${STANCES[ev.stance]}: ${ev.text}${ev.ref ? ` (fuente: ${ev.ref})` : ''}`, () => actOrSay('research.remove', { part: 'evidence', key: ev.id })));
   const evForm = el('form', undefined, 'inline-fields');
   const evText = el('input'); evText.maxLength = 500; evText.placeholder = 'Observación verificable'; evText.setAttribute('aria-label', 'Texto de la evidencia'); evText.required = true;
   const evRef = el('input'); evRef.maxLength = 200; evRef.placeholder = 'Fuente (URL, video, informe)'; evRef.setAttribute('aria-label', 'Fuente de la evidencia');
   let evStance = 'favor'; const evSel = stanceSelect('favor', v => { evStance = v; });
   const evBtn = el('button', 'Registrar evidencia', 'button secondary'); evBtn.type = 'submit';
   evForm.append(evText, evSel, evRef, evBtn);
-  evForm.addEventListener('submit', e => { e.preventDefault(); update(x => { x.evidence = x.evidence || []; x.evidence.push({ id: crypto.randomUUID(), text: evText.value.trim(), stance: evStance, ref: evRef.value.trim() }); }).catch(err => status(err.message, true)); });
+  evForm.addEventListener('submit', e => { e.preventDefault(); actOrSay('research.add-evidence', { text: evText.value, stance: evStance, ref: evRef.value }); });
   root.append(evForm);
 
   // 5-6. Opportunity and proposal
   root.append(el('h4', '5. Oportunidad editorial'));
   const opp = el('textarea'); opp.rows = 3; opp.maxLength = 3000; opp.value = r.opportunity || ''; opp.setAttribute('aria-label', 'Oportunidad editorial');
   opp.placeholder = 'Qué hueco, enfoque o audiencia no está bien atendida y por qué crees que lo está';
-  opp.addEventListener('change', () => update(x => { x.opportunity = opp.value; }));
+  opp.addEventListener('change', () => actOrSay('research.edit', { opportunity: opp.value }));
   root.append(opp, el('h4', '6. Propuesta de video'));
   const prop = r.proposal || {};
   const pTitle = el('input'); pTitle.maxLength = 150; pTitle.value = prop.title || ''; pTitle.placeholder = 'Título de trabajo'; pTitle.setAttribute('aria-label', 'Título de trabajo');
@@ -189,20 +189,25 @@ async function render() {
   const pFormat = el('select'); pFormat.setAttribute('aria-label', 'Formato');
   for (const f of ['Video largo', 'Short', 'Directo', 'Serie']) pFormat.append(new Option(f, f));
   pFormat.value = prop.format || 'Video largo';
-  for (const n of [pTitle, pAngle, pFormat]) n.addEventListener('change', () => update(x => { x.proposal = { title: pTitle.value, angle: pAngle.value, format: pFormat.value }; }));
+  for (const n of [pTitle, pAngle, pFormat]) n.addEventListener('change', () => actOrSay('research.edit', { proposal: { title: pTitle.value, angle: pAngle.value, format: pFormat.value } }));
   const statusSel = el('select'); statusSel.setAttribute('aria-label', 'Estado de la investigación');
   for (const st of ['abierta', 'propuesta', 'descartada']) statusSel.append(new Option(st, st));
   statusSel.value = r.status || 'abierta';
-  statusSel.addEventListener('change', () => update(x => { x.status = statusSel.value; }));
+  statusSel.addEventListener('change', () => actOrSay('research.edit', { status: statusSel.value }));
   const goalSel = el('select'); goalSel.setAttribute('aria-label', 'Objetivo al que sirve');
   goalSel.append(new Option('— Sin objetivo —', ''));
   for (const g of (await listRecords('growth-goal')).filter(g => g.status === 'activa' || g.id === r.goalId)) goalSel.append(new Option(g.title, g.id));
   goalSel.value = r.goalId || '';
-  goalSel.addEventListener('change', () => update(x => { x.goalId = goalSel.value; }));
+  goalSel.addEventListener('change', () => actOrSay('research.edit', { goalId: goalSel.value }));
   const decide = el('button', 'Registrar decisión con esta evidencia', 'button primary'); decide.type = 'button';
   decide.addEventListener('click', () => hooks.createDecision(r).then(() => status('Decisión creada en «Decisiones y seguimiento».')).catch(e => status(e.message, true)));
   const del = el('button', 'Borrar investigación', 'button tertiary'); del.type = 'button';
-  del.addEventListener('click', async () => { await deleteRecord(r.id); select.value = ''; await render(); status('Investigación borrada.'); });
+  del.addEventListener('click', async () => {
+    try {
+      if (!(await confirmAndDelete(r, { what: 'la investigación', extra: 'Las decisiones creadas desde ella se conservan.' }))) return;
+      select.value = ''; await render(); status('Investigación borrada. Queda anotado en el registro de acciones.');
+    } catch (err) { status(err.message, true); }
+  });
   root.append(pTitle, pAngle, pFormat, el('h4', 'Estado y objetivo'), statusSel, goalSel, el('div', undefined, 'card-actions'));
   root.lastChild.append(decide, del);
 }
@@ -218,6 +223,7 @@ export async function initResearch(config) {
     status('Investigación creada y activa. Usa el explorador para añadir ejemplos y canales.');
   });
   $('research-active').addEventListener('change', () => render());
-  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed']) window.addEventListener(event, () => render().catch(console.error));
+  window.addEventListener('videoscope:records-replaced', () => render().catch(console.error));
+  window.addEventListener('videoscope:objects-changed', event => { if (concerns(event, ['research', 'growth-goal'])) render().catch(console.error); });
   await render();
 }

@@ -11,14 +11,14 @@
 
 ## Principios
 - **Ontología:** perfil, objetivos, investigaciones, observaciones, decisiones, proyectos, tareas, informes y recomendaciones son objetos tipados con enlaces y procedencia. Ver [ONTOLOGY.md](ONTOLOGY.md).
-- **Acciones:** los cambios importantes pasan por acciones con criterios, confirmación de las acciones sensibles y registro de auditoría. Ver [ACTIONS.md](ACTIONS.md).
+- **Acciones:** los cambios pasan por acciones con criterios, confirmación de las acciones sensibles (borrar, restaurar un respaldo) y registro de auditoría. Desde la 0.8.0 (sin publicar) no queda ningún módulo que escriba sin anotación: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio e importaciones de analítica. La caducidad de los informes de la API se anota con el actor «sistema». Ver [ACTIONS.md](ACTIONS.md).
 - **IA con herramientas y aprobación humana:**
   - el analista sólo cita resultados de herramientas reales;
   - propone y no ejecuta;
   - funciona sin IA.
 
   Ver [AI_PROVIDERS.md](AI_PROVIDERS.md).
-- **Local-first:** datos en el dispositivo, respaldo portable, sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Local-first:** datos en el dispositivo, respaldo portable (cifrado con frase de contraseña si se elige, desde la 0.8.0), sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Clave de YouTube:** por defecto sólo vive en la sesión. Recordarla en el dispositivo es opcional y se activa por casilla; se guarda en `localStorage` sin cifrado, porque cifrarla con una clave guardada al lado no protegería nada. Nunca va en la URL, en los respaldos ni en los registros, y sólo se envía a la API de YouTube. Ver [SECURITY.md](SECURITY.md).
 
 Estos principios se inspiran en ideas de ingeniería de plataformas de ontología y decisiones. No se copia la marca, la interfaz ni el código de ningún tercero.
