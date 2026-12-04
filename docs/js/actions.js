@@ -6,6 +6,7 @@
 import { isPlaceKey } from './ontology.js';
 import { addDays as addDaysIso, confirmable, decisionFromResearch, VERDICTS } from './decisions-core.js';
 import { researchSummary } from './research.js';
+import { MANUAL_CHECKS } from './script-review.js';
 
 export const ACTORS = { user: 'usuario', ai: 'asistente-ia' };
 /** Objects that can be associated with places, and the justification every association needs. */
@@ -78,6 +79,18 @@ const decisionOf = (p, ctx) => (ctx.get?.(p.id)?.type === 'decision' ? ctx.get(p
 const decisionCriterion = (p, ctx) => (!decisionOf(p, ctx) ? 'La decisión no existe.' : null);
 const decisionLabel = (p, ctx) => clip(ctx.get?.(p.id)?.title || 'Decisión', 80);
 const shortId = ctx => String(ctx.newId()).replace(/-/g, '').slice(0, 8);
+
+// Content lab ("title-lab"): the limits of backup.js (STRUCTURED['title-lab']).
+export const VARIANT_ORIGINS = ['propia', 'plantilla', 'ia'];
+export const MAX_THUMBNAIL_CHARS = 1_600_000;
+const THUMBNAIL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+const labOf = (p, ctx) => (ctx.get?.(p.id)?.type === 'title-lab' ? ctx.get(p.id) : null);
+const labCriterion = (p, ctx) => (!labOf(p, ctx) ? 'Crea o elige una ficha de publicación.' : null);
+const labLabel = (p, ctx) => clip(ctx.get?.(p.id)?.title, 80);
+const LAB_PARTS = { variant: ['variants', 'variante quitada'], hypothesis: ['hypotheses', 'hipótesis quitada'], thumbnail: ['thumbnails', 'miniatura quitada'] };
+const LAB_ITEM_FIELDS = { variant: ['variants', { note: 300, result: 300 }], hypothesis: ['hypotheses', { outcome: 300 }], thumbnail: ['thumbnails', { result: 300 }] };
+const emptyLab = (ctx, fields) => ({ id: ctx.newId(), type: 'title-lab', title: '', promise: '', keyTerm: '', promiseConfirmed: null, variants: [], hypotheses: [], thumbnails: [], script: '',
+  checklist: {}, decisionId: '', researchId: '', createdAt: ctx.now, ...fields });
 
 function addDays(isoDate, days) {
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -594,6 +607,125 @@ export const ACTION_TYPES = {
     criteria: [decisionCriterion, p => (!VERDICTS.includes(p.verdict) ? 'Elige si la hipótesis se confirmó, se refutó o no es concluyente.' : null)],
     apply: (p, ctx) => ({ save: [{ ...decisionOf(p, ctx), outcome: { verdict: p.verdict, text: clip(p.text, 2000), reviewedAt: ctx.now }, status: 'revisada' }] }),
     summary: (p, ctx) => `«${decisionLabel(p, ctx)}» revisada: ${p.verdict}`
+  },
+  'lab.create': {
+    label: 'Crear ficha de publicación', sensitive: false,
+    criteria: [
+      p => (blank(p.title) && blank(p.decisionId) ? 'La ficha necesita un título.' : null),
+      (p, ctx) => (!blank(p.decisionId) && ctx.get?.(p.decisionId)?.type !== 'decision' ? 'La decisión no existe.' : null)
+    ],
+    // From a decision: its title, its hypothesis as the promise and its research, so the sheet keeps the evidence chain.
+    apply: (p, ctx) => {
+      const d = blank(p.decisionId) ? null : ctx.get(p.decisionId);
+      return { save: [emptyLab(ctx, { title: clip(p.title || d?.title || 'Contenido', 160), promise: clip(d?.hypothesis, 1000), decisionId: d?.id || '', researchId: d?.researchId || '' })] };
+    },
+    summary: (p, ctx) => `Ficha de publicación: «${clip(p.title || ctx.get?.(p.decisionId)?.title, 100)}»${blank(p.decisionId) ? '' : ' (desde una decisión)'}`
+  },
+  'lab.edit': {
+    label: 'Editar ficha de publicación', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (['promise', 'keyTerm', 'promiseConfirmed', 'script', 'decisionId'].every(k => p[k] === undefined) ? 'No hay ningún cambio que guardar.' : null),
+      p => (['promise', 'keyTerm', 'script'].some(k => p[k] !== undefined && typeof p[k] !== 'string') ? 'Algún campo no es texto.' : null),
+      p => (p.script !== undefined && p.script.length > 50000 ? 'El guion admite hasta 50 000 caracteres.' : null),
+      p => (p.promiseConfirmed !== undefined && ![true, false, null].includes(p.promiseConfirmed) ? 'Indica si el contenido cumple la promesa, no la cumple o está sin revisar.' : null),
+      (p, ctx) => (!blank(p.decisionId) && ctx.get?.(p.decisionId)?.type !== 'decision' ? 'La decisión no existe.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = labOf(p, ctx), changes = {};
+      if (p.promise !== undefined) changes.promise = clip(p.promise, 1000);
+      if (p.keyTerm !== undefined) changes.keyTerm = clip(p.keyTerm, 80);
+      if (p.promiseConfirmed !== undefined) changes.promiseConfirmed = p.promiseConfirmed;
+      if (p.script !== undefined) changes.script = p.script;
+      // Linking a decision also brings its research; unlinking keeps the research already linked.
+      if (p.decisionId !== undefined) { const d = blank(p.decisionId) ? null : ctx.get(p.decisionId); changes.decisionId = d?.id || ''; changes.researchId = d?.researchId || r.researchId || ''; }
+      return { save: [{ ...r, ...changes }] };
+    },
+    summary: (p, ctx) => {
+      const parts = [];
+      if (p.promise !== undefined) parts.push('promesa');
+      if (p.keyTerm !== undefined) parts.push('término principal');
+      if (p.promiseConfirmed !== undefined) parts.push(p.promiseConfirmed === true ? 'cumple la promesa' : p.promiseConfirmed === false ? 'no cumple la promesa' : 'promesa sin revisar');
+      if (p.script !== undefined) parts.push(`guion (${p.script.length} caracteres)`);
+      if (p.decisionId !== undefined) parts.push(blank(p.decisionId) ? 'sin decisión' : `decisión «${clip(ctx.get?.(p.decisionId)?.title, 60)}»`);
+      return `«${labLabel(p, ctx)}»: ${parts.join(', ')}`;
+    }
+  },
+  'lab.add-variants': {
+    label: 'Añadir variantes de título', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (!Array.isArray(p.variants) || !p.variants.length || p.variants.some(v => blank(v?.text)) ? 'Escribe el título de la variante.' : null),
+      p => (Array.isArray(p.variants) && p.variants.some(v => !VARIANT_ORIGINS.includes(v?.origin)) ? 'El origen de la variante no es válido.' : null),
+      (p, ctx) => ((labOf(p, ctx)?.variants || []).length + (p.variants?.length || 0) > 100 ? 'Como máximo 100 variantes por ficha.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = labOf(p, ctx);
+      return { save: [{ ...r, variants: [...(r.variants || []), ...p.variants.map(v => ({ id: ctx.newId(), text: clip(v.text, 150), origin: v.origin, note: '', result: '', chosen: false }))] }] };
+    },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: ${p.variants.length} variante(s) (${[...new Set(p.variants.map(v => v.origin))].join(', ')}): ${clip(p.variants.map(v => v.text).join(' | '), 150)}`
+  },
+  'lab.choose-variant': {
+    label: 'Elegir variante de título', sensitive: false,
+    criteria: [labCriterion, (p, ctx) => (labOf(p, ctx) && !(labOf(p, ctx).variants || []).some(v => v.id === p.variantId) ? 'Esa variante ya no está.' : null)],
+    apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, variants: r.variants.map(v => ({ ...v, chosen: v.id === p.variantId })) }] }; },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: elegida «${clip((labOf(p, ctx)?.variants || []).find(v => v.id === p.variantId)?.text, 120)}»`
+  },
+  'lab.add-hypothesis': {
+    label: 'Añadir hipótesis de la ficha', sensitive: false,
+    criteria: [labCriterion, p => (blank(p.text) ? 'Escribe la hipótesis.' : null), (p, ctx) => ((labOf(p, ctx)?.hypotheses || []).length >= 100 ? 'Como máximo 100 hipótesis por ficha.' : null)],
+    apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, hypotheses: [...(r.hypotheses || []), { id: ctx.newId(), text: clip(p.text, 500), outcome: '' }] }] }; },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: hipótesis: ${clip(p.text, 150)}`
+  },
+  'lab.add-thumbnail': {
+    label: 'Guardar miniatura alternativa', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (typeof p.dataUrl !== 'string' || !THUMBNAIL.test(p.dataUrl) ? 'La miniatura debe ser una imagen PNG o JPEG.' : null),
+      p => (typeof p.dataUrl === 'string' && p.dataUrl.length > MAX_THUMBNAIL_CHARS ? 'La miniatura es demasiado grande para guardarla.' : null),
+      (p, ctx) => ((labOf(p, ctx)?.thumbnails || []).length >= 6 ? 'Máximo 6 miniaturas por ficha.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = labOf(p, ctx), list = r.thumbnails || [];
+      return { save: [{ ...r, thumbnails: [...list, { id: ctx.newId(), name: clip(p.name, 60) || `Alternativa ${list.length + 1}`, dataUrl: p.dataUrl, result: '' }] }] };
+    },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: miniatura «${clip(p.name, 60) || 'sin texto'}» (${Math.ceil(p.dataUrl.length * 3 / 4 / 1024)} KB)`
+  },
+  'lab.annotate': {
+    label: 'Anotar resultado en la ficha', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (!LAB_ITEM_FIELDS[p.part] ? 'No se reconoce qué anotar.' : null),
+      p => (LAB_ITEM_FIELDS[p.part] && !(p.field in LAB_ITEM_FIELDS[p.part][1]) ? 'Ese campo no se puede anotar.' : null),
+      p => (typeof p.text !== 'string' ? 'La anotación no es texto.' : null),
+      (p, ctx) => { const r = labOf(p, ctx), part = LAB_ITEM_FIELDS[p.part]; return r && part && !(r[part[0]] || []).some(x => x.id === p.itemId) ? 'Ese elemento ya no está en la ficha.' : null; }
+    ],
+    apply: (p, ctx) => {
+      const r = labOf(p, ctx), [field, limits] = LAB_ITEM_FIELDS[p.part];
+      return { save: [{ ...r, [field]: r[field].map(x => (x.id === p.itemId ? { ...x, [p.field]: clip(p.text, limits[p.field]) } : x)) }] };
+    },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: ${p.part === 'variant' ? 'variante' : p.part === 'hypothesis' ? 'hipótesis' : 'miniatura'}, ${p.field === 'note' ? 'nota' : 'resultado'}: ${clip(p.text, 120)}`
+  },
+  'lab.remove': {
+    label: 'Quitar de la ficha', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (!LAB_PARTS[p.part] ? 'No se reconoce qué quitar.' : null),
+      (p, ctx) => { const r = labOf(p, ctx), part = LAB_PARTS[p.part]; return r && part && !(r[part[0]] || []).some(x => x.id === p.itemId) ? 'Ese elemento ya no está en la ficha.' : null; }
+    ],
+    apply: (p, ctx) => { const r = labOf(p, ctx), [field] = LAB_PARTS[p.part]; return { save: [{ ...r, [field]: r[field].filter(x => x.id !== p.itemId) }] }; },
+    summary: (p, ctx) => { const r = labOf(p, ctx), [field, label] = LAB_PARTS[p.part], item = (r?.[field] || []).find(x => x.id === p.itemId); return `«${labLabel(p, ctx)}»: ${label}: ${clip(item?.text || item?.name, 120)}`; }
+  },
+  'lab.set-check': {
+    label: 'Marcar punto de la lista previa', sensitive: false,
+    criteria: [
+      labCriterion,
+      // Only the manual points: the automatic ones are computed from the sheet and cannot be ticked.
+      p => (!Object.hasOwn(MANUAL_CHECKS, String(p.item || '')) ? 'El punto de la lista no es válido.' : null),
+      p => (typeof p.done !== 'boolean' ? 'Indica si el punto está hecho.' : null)
+    ],
+    apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, checklist: { ...(r.checklist || {}), [p.item]: p.done } }] }; },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: ${p.done ? 'hecho' : 'pendiente'}: ${clip(MANUAL_CHECKS[p.item], 120)}`
   },
   'backup.restore': {
     label: 'Restaurar respaldo', sensitive: true,

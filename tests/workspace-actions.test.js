@@ -189,7 +189,7 @@ test('lo que escriben las acciones nuevas cabe en un respaldo válido', async ()
 });
 
 test('los módulos migrados no escriben directamente en IndexedDB', () => {
-  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js']) {
+  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js', 'docs/js/title-lab.js']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
   }
@@ -284,5 +284,44 @@ test('decisiones: marco completo antes de confirmar, opciones, seguimiento, publ
   assert.match(checkAction('decision.from-research', { researchId: 'nope' }, ctx()).failures.join(' '), /no existe/);
   // create, 3 options added, 2 edits, 1 option removed, confirm, follow-up added and marked, publish, review, from research.
   assert.equal(logs().length, 13);
+  assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
+});
+
+test('laboratorio: ficha desde una decisión, variantes con su origen, anotaciones, lista manual y miniaturas válidas', async () => {
+  const { map, ctx, logs } = memoryStore([{ id: 'd', type: 'decision', title: 'Serie de tranvías', hypothesis: 'Los mapas superpuestos retienen', researchId: 'inv' }]);
+  assert.match(checkAction('lab.create', {}, ctx()).failures.join(' '), /título/);
+  const { saved: [lab] } = await runAction('lab.create', { decisionId: 'd' }, ctx());
+  assert.deepEqual([lab.title, lab.promise, lab.decisionId, lab.researchId], ['Serie de tranvías', 'Los mapas superpuestos retienen', 'd', 'inv']);
+
+  assert.match(checkAction('lab.add-variants', { id: lab.id, variants: [{ text: 'X', origin: 'magia' }] }, ctx()).failures.join(' '), /origen/);
+  const { saved: [withVariants], log } = await runAction('lab.add-variants', { id: lab.id, variants: [{ text: 'Medellín en tranvía', origin: 'propia' }, { text: 'Así era el tranvía', origin: 'ia' }] }, ctx());
+  assert.deepEqual(withVariants.variants.map(v => [v.origin, v.chosen]), [['propia', false], ['ia', false]]);
+  assert.equal(log.actor, ACTORS.user, 'quien añade una sugerencia de IA es la persona');
+  const [v1, v2] = withVariants.variants;
+  await runAction('lab.choose-variant', { id: lab.id, variantId: v2.id }, ctx());
+  assert.deepEqual(map.get(lab.id).variants.map(v => v.chosen), [false, true]);
+  await runAction('lab.annotate', { id: lab.id, part: 'variant', itemId: v1.id, field: 'note', text: 'Directo' }, ctx());
+  assert.equal(map.get(lab.id).variants[0].note, 'Directo');
+  assert.match(checkAction('lab.annotate', { id: lab.id, part: 'variant', itemId: v1.id, field: 'text', text: 'x' }, ctx()).failures.join(' '), /no se puede anotar/);
+
+  await runAction('lab.edit', { id: lab.id, keyTerm: 'tranvía', promiseConfirmed: true, script: 'Guion.' }, ctx());
+  assert.deepEqual([map.get(lab.id).keyTerm, map.get(lab.id).promiseConfirmed], ['tranvía', true]);
+  assert.match(checkAction('lab.edit', { id: lab.id, promiseConfirmed: 'sí' }, ctx()).failures.join(' '), /promesa/);
+  assert.match(checkAction('lab.edit', { id: lab.id, script: 'x'.repeat(50001) }, ctx()).failures.join(' '), /50 000/);
+
+  assert.match(checkAction('lab.set-check', { id: lab.id, item: 'title', done: true }, ctx()).failures.join(' '), /no es válido/, 'los puntos automáticos no se marcan');
+  await runAction('lab.set-check', { id: lab.id, item: 'rights', done: true }, ctx());
+  assert.deepEqual(map.get(lab.id).checklist, { rights: true });
+
+  assert.match(checkAction('lab.add-thumbnail', { id: lab.id, dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }, ctx()).failures.join(' '), /PNG o JPEG/);
+  const { saved: [withThumb] } = await runAction('lab.add-thumbnail', { id: lab.id, name: '', dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' }, ctx());
+  assert.equal(withThumb.thumbnails[0].name, 'Alternativa 1');
+  await runAction('lab.remove', { id: lab.id, part: 'thumbnail', itemId: withThumb.thumbnails[0].id }, ctx());
+  const { saved: [withHyp] } = await runAction('lab.add-hypothesis', { id: lab.id, text: 'La fecha concreta atrae' }, ctx());
+  await runAction('lab.annotate', { id: lab.id, part: 'hypothesis', itemId: withHyp.hypotheses[0].id, field: 'outcome', text: 'Sin datos aún' }, ctx());
+  const removed = await runAction('lab.remove', { id: lab.id, part: 'variant', itemId: v1.id }, ctx());
+  assert.equal(removed.log.summary, '«Serie de tranvías»: variante quitada: Medellín en tranvía');
+  // create, add variants, choose, annotate, edit, check, add and remove a thumbnail, add and annotate a hypothesis, remove a variant.
+  assert.equal(logs().length, 11);
   assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
 });

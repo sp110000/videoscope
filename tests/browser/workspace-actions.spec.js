@@ -3,6 +3,20 @@ import { test, expect } from '@playwright/test';
 // Studio, newsroom, notes and backup restore through the action layer. Synthetic local data only.
 const rss = '<rss version="2.0"><channel><title>Fuente local</title><item><title>Noticia de prueba local</title><link>https://example.org/noticia/1</link><description>Resumen.</description></item></channel></rss>';
 
+/**
+ * Clicks and answers the confirmation dialog it opens, and only then continues: registering the next
+ * handler before this dialog has been delivered would let two handlers answer the same dialog.
+ */
+async function answerDialog(page, action, accept) {
+  const answered = new Promise(resolve => page.once('dialog', async dialog => {
+    const message = dialog.message();
+    await (accept ? dialog.accept() : dialog.dismiss());
+    resolve(message);
+  }));
+  await action();
+  return answered;
+}
+
 const auditLog = page => page.evaluate(() => new Promise(resolve => {
   const req = indexedDB.open('videoscope-local');
   req.onsuccess = () => {
@@ -29,8 +43,7 @@ test('estudio: crear, borrar con confirmación (cancelable) y desvincular al bor
   await expect(page.locator('#work-list .kanban-card')).toContainText('Serie documental');
 
   // Cancelling the dialog keeps the item; accepting deletes it.
-  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Guion piloto»'); dialog.dismiss(); });
-  await page.locator('#work-list').getByRole('button', { name: 'Eliminar Guion piloto' }).click();
+  { const message = await answerDialog(page, () => page.locator('#work-list').getByRole('button', { name: 'Eliminar Guion piloto' }).click(), false); expect(message).toContain('«Guion piloto»'); }
   await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
 
   await page.fill('#work-title', 'Investigar archivo');
@@ -38,14 +51,12 @@ test('estudio: crear, borrar con confirmación (cancelable) y desvincular al bor
   await page.fill('#work-body', 'Hemeroteca');
   await page.click('#work-form button[type=submit]');
   await expect(page.locator('#work-list .kanban-card')).toHaveCount(2);
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('#work-list').getByRole('button', { name: 'Eliminar Investigar archivo' }).click();
+  await answerDialog(page, () => page.locator('#work-list').getByRole('button', { name: 'Eliminar Investigar archivo' }).click(), true);
   await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
   await expect(page.locator('#workspace-status')).toContainText('registro de acciones');
 
   // Deleting the project keeps its items, without the link.
-  page.once('dialog', dialog => { expect(dialog.message()).toContain('no se borran'); dialog.accept(); });
-  await page.locator('#projects-list').getByRole('button', { name: 'Eliminar Serie documental' }).click();
+  { const message = await answerDialog(page, () => page.locator('#projects-list').getByRole('button', { name: 'Eliminar Serie documental' }).click(), true); expect(message).toContain('no se borran'); }
   await expect(page.locator('#projects-list')).toContainText('Crea un proyecto para empezar.');
   await expect(page.locator('#work-list .kanban-card')).toHaveCount(1);
   await expect(page.locator('#work-list .kanban-card')).not.toContainText('Serie documental');
@@ -100,11 +111,9 @@ test('bitácora: guardar una nota no borra la evidencia a medio escribir de la i
   await expect(page.locator('#notes')).toContainText('Buscar planos de 1921');
   await expect(page.getByLabel('Texto de la evidencia')).toHaveValue('Observación a medias');
 
-  page.once('dialog', dialog => dialog.dismiss());
-  await page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click();
+  await answerDialog(page, () => page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click(), false);
   await expect(page.locator('#notes')).toContainText('Buscar planos de 1921');
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click();
+  await answerDialog(page, () => page.locator('#notes').getByRole('button', { name: 'Eliminar Tranvías' }).click(), true);
   await expect(page.locator('#notes')).toContainText('Aún no hay notas.');
   await expect(page.locator('#note-status')).toContainText('registro de acciones');
 });
@@ -118,10 +127,9 @@ test('restaurar un respaldo reemplaza los registros y anota la restauración', a
   const backup = { format: 'videoscope-workspace', version: 1, exportedAt: at, records: [
     { id: 'p1', type: 'project', title: 'Proyecto restaurado', body: '', createdAt: at, updatedAt: at },
     { id: 'l1', type: 'action-log', title: 'Crear proyecto', action: 'project.create', actor: 'usuario', approvedBy: '', proposalId: '', summary: 'Proyecto creado: «Proyecto restaurado»', targetId: 'p1', at, updatedAt: at }] };
-  page.once('dialog', dialog => dialog.accept());
   await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.check('#backup-replace-confirm');
-  await page.click('#backup-import');
+  await answerDialog(page, () => page.click('#backup-import'), true);
   await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado: 2 registros');
   await expect(page.locator('#projects-list')).toContainText('Proyecto restaurado');
   await expect(page.locator('#projects-list')).not.toContainText('Proyecto anterior');
@@ -153,11 +161,9 @@ test('investigación: cada cambio queda auditado, el formulario no se duplica y 
   await detail.locator('.record-item', { hasText: 'Ningún video muestra' }).getByRole('button', { name: 'Quitar' }).click();
   await expect(detail).not.toContainText('A favor: Ningún video muestra');
 
-  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Puentes de Bogotá»'); dialog.dismiss(); });
-  await detail.getByRole('button', { name: 'Borrar investigación' }).click();
+  { const message = await answerDialog(page, () => detail.getByRole('button', { name: 'Borrar investigación' }).click(), false); expect(message).toContain('«Puentes de Bogotá»'); }
   await expect(detail).toBeVisible();
-  page.once('dialog', dialog => dialog.accept());
-  await detail.getByRole('button', { name: 'Borrar investigación' }).click();
+  await answerDialog(page, () => detail.getByRole('button', { name: 'Borrar investigación' }).click(), true);
   await expect(page.locator('#research-status')).toContainText('Investigación borrada');
   await expect(detail).toBeHidden();
 
@@ -194,12 +200,41 @@ test('decisiones: confirmar exige el marco completo, los campos se guardan sin b
   await expect(card).toContainText('Estado: decidida');
   await expect(card.getByLabel('Responsable')).toHaveValue('Dirección');
 
-  page.once('dialog', dialog => dialog.dismiss());
-  await card.getByRole('button', { name: 'Borrar', exact: true }).click();
+  await answerDialog(page, () => card.getByRole('button', { name: 'Borrar', exact: true }).click(), false);
   await expect(card).toHaveCount(1);
-  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Serie de tranvías»'); dialog.accept(); });
-  await card.getByRole('button', { name: 'Borrar', exact: true }).click();
+  { const message = await answerDialog(page, () => card.getByRole('button', { name: 'Borrar', exact: true }).click(), true); expect(message).toContain('«Serie de tranvías»'); }
   await expect(page.locator('#decision-list')).toContainText('Sin decisiones en esta vista');
 
   expect((await auditLog(page)).map(e => e.action)).toEqual(['decision.create', 'decision.add-option', 'decision.add-option', 'decision.edit', 'decision.edit', 'decision.edit', 'decision.confirm', 'object.delete']);
+});
+
+test('laboratorio: variantes y notas auditadas sin perder lo que se escribe; borrar la ficha pide confirmación', async ({ page }) => {
+  await page.goto('/#title-lab');
+  await page.fill('#lab-title', 'Episodio de puentes');
+  await page.click('#lab-form button[type=submit]');
+  await expect(page.locator('#lab-status')).toHaveText('Ficha creada.');
+  await page.fill('#lab-variant', 'Los puentes de Bogotá en 1905');
+  await page.click('#lab-variant-form button');
+  const card = page.locator('#lab-variants .variant-card');
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button', { name: 'Elegir' }).click();
+  await expect(card.getByRole('button', { name: 'Elegida' })).toBeVisible();
+  await card.getByLabel('Nota de la variante').fill('Fecha concreta');
+  await card.getByLabel('Resultado posterior').click();
+  // create, add variant, choose, note.
+  await expect.poll(async () => (await auditLog(page)).length).toBe(4);
+  await page.keyboard.type('Sin datos aún');
+  await expect(card.getByLabel('Resultado posterior')).toBeFocused();
+  await expect(card.getByLabel('Resultado posterior')).toHaveValue('Sin datos aún');
+  await page.locator('#lab-checklist').getByLabel('Subtítulos revisados').check();
+  await expect.poll(async () => (await auditLog(page)).length).toBe(6);
+
+  await answerDialog(page, () => page.click('#lab-delete'), false);
+  await expect(page.locator('#lab-detail')).toBeVisible();
+  { const message = await answerDialog(page, () => page.click('#lab-delete'), true); expect(message).toContain('«Episodio de puentes»'); }
+  await expect(page.locator('#lab-status')).toContainText('Ficha borrada');
+  await expect(page.locator('#lab-detail')).toBeHidden();
+  const log = await auditLog(page);
+  expect(log.map(e => e.action)).toEqual(['lab.create', 'lab.add-variants', 'lab.choose-variant', 'lab.annotate', 'lab.annotate', 'lab.set-check', 'object.delete']);
+  expect(log[5].summary).toBe('«Episodio de puentes»: hecho: Subtítulos revisados');
 });
