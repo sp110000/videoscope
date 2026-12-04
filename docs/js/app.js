@@ -417,6 +417,10 @@ initAnalyst();
 initCommand();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Reload only when an active worker is replaced (an update). On a first visit the new worker merely claims this
+  // page: reloading then would wipe what lives only in memory (API key, results, selection) seconds after opening.
+  let controlled = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (controlled) location.reload(); controlled = true; });
   navigator.serviceWorker.register('./sw.js').then(registration => {
     const update = $('update');
     const offerUpdate = () => { update.hidden = false; };
@@ -428,6 +432,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     });
     if (registration.waiting && navigator.serviceWorker.controller) offerUpdate();
     update.addEventListener('click', () => registration.waiting?.postMessage({ type: 'SKIP_WAITING' }));
-    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   }).catch(() => setStatus('La aplicación funciona, pero no se pudo registrar el modo offline.', true));
 }

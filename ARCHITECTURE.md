@@ -78,7 +78,7 @@ Cada `init*` se protege contra doble registro.
 
 ## Service Worker y PWA
 - Lista cerrada de recursos del shell; una prueba exige que todos los módulos de `docs/js` estén precacheados.
-- Caché versionada (`videoscope-shell-v15`), con actualización controlada por el usuario. Incluye `data/countries-110m.json`, así que el globo funciona sin conexión.
+- Caché versionada (`videoscope-shell-v16`), con actualización controlada por el usuario. La página sólo se recarga al sustituir un Service Worker activo, nunca en la primera visita. Incluye `data/countries-110m.json`, así que el globo funciona sin conexión.
 - La migración de IndexedDB conserva los datos al actualizar. La prueba de producción comprueba la versión 2 y la persistencia tras actualizar el SW.
 - La CSP se entrega por `<meta>`:
   - `connect-src` limitado a Google APIs, el piloto RSS y los puertos locales de Ollama y LM Studio;
