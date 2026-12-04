@@ -6,7 +6,11 @@ test('dominio sirve el shell de este commit y conserva IndexedDB tras actualizar
   const sw = await readFile(new URL('../../docs/sw.js', import.meta.url), 'utf8');
   const expectedCache = /const CACHE = '([^']+)'/.exec(sw)[1];
   await page.goto('/');
+  await page.evaluate(() => { window.__firstVisit = true; });
   await page.waitForFunction(() => navigator.serviceWorker?.controller);
+  // When the first worker claims the page it must not reload it (in-memory key, results and selection would be lost).
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__firstVisit === true), 'la primera visita no debe recargar la página').toBe(true);
   for (const path of ['js/analytics.js', 'js/own-analytics.js', 'js/references.js', 'js/provenance.js', 'js/youtube-analytics.js', 'js/oauth-ui.js', 'js/research-ui.js', 'js/decisions.js', 'js/title-lab.js', 'js/charts.js', 'js/ontology.js', 'js/actions.js', 'js/growth.js', 'js/growth-ui.js', 'js/graph-ui.js', 'js/views.js', 'js/script-review.js', 'js/analyst.js', 'js/analyst-ui.js', 'js/ai-providers.js', 'js/action-runner.js']) {
     const response = await page.request.get(path);
     expect(response.ok(), path).toBeTruthy();

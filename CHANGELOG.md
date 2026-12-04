@@ -2,7 +2,18 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.6.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.6.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Corrección**
+- En la primera visita, la página se recargaba sola unos segundos después de abrirse, cuando el Service Worker tomaba el control. Se perdía lo que vive sólo en memoria: la clave de API, los resultados y la selección. Ahora sólo se recarga cuando se sustituye un Service Worker activo, es decir, al aceptar una actualización. El fallo existía desde d6725d8.
+- Se reprodujo y se verificó con un servidor HTTPS local:
+  - antes: 2 navegaciones en la primera visita;
+  - después: 1;
+  - la actualización aceptada sigue recargando a la nueva versión.
+- `production-update.spec.js` lo comprueba en el dominio.
+- Service Worker `videoscope-shell-v16`.
+
+## [0.6.0] — 2026-12-04 — Publicada en `main` (f7fd3b5)
 
 **Inteligencia geográfica** (ver [GEO.md](GEO.md))
 - Globo 3D y mapa 2D (`geo-ui.js`):
@@ -46,7 +57,7 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Navegador: `tests/browser/geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda y fallo aislado, móvil).
 - Service Worker `videoscope-shell-v15`.
 
-## [0.5.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.5.0] — 2026-12-04 — Publicada en `main` (f7fd3b5)
 
 **Fundamentos**
 - Ontología v1 (`ontology.js`): tipos de objeto, enlaces, claves externas de YouTube, diez clases de procedencia y grafo.

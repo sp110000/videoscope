@@ -55,7 +55,7 @@
 
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
-**Estado:** **Bloqueada por el propietario.**
+**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
 **Criterios de aceptación:**
 - `production-update.spec.js` en el dominio.
 - Formato de Studio contrastado.
@@ -73,8 +73,9 @@
 | 0.2.0 Python | Legacy | Consulta de canales y videos con Data API v3 |
 | 0.3.0 | Vista previa publicada (2026-12-03) | PWA, búsqueda pública, consentimiento |
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
-| 0.5.0 | En la rama `security-hardening`; no desplegada | Siete motores, ontología, acciones, analista, once vistas |
-| 0.6.0 | **En la rama `security-hardening`; no desplegada** | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
+| 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |
+| 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
+| 0.6.1 | **En la rama `security-hardening`; no desplegada** | Corrección: la primera visita ya no recarga la página (SW v16) |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
@@ -87,7 +88,6 @@
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
 
 ## Bloqueos externos conocidos
-- **Fusión del PR #1:** la realiza el propietario y es la que despliega.
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.
 - **Exportación real anonimizada de Studio:** necesaria para contrastar el formato.
 - **Búsqueda real con la clave restringida del propietario:** no verificada. Incluye las señales geográficas de YouTube (país del canal, restricciones, resultados por región).

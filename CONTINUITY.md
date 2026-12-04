@@ -151,7 +151,7 @@ Detalle en [ROADMAP.md](ROADMAP.md).
 - Playwright local: 24/24, incluido `geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda, móvil).
 
 ### Bloqueos reales (requieren al propietario)
-1. **Fusionar el PR #1.**
+1. ~~**Fusionar el PR #1.**~~ Hecho; ver «Despliegue».
 2. **Clave de YouTube:** comprobar las señales geográficas con datos reales.
 3. **Móvil real de gama baja:** medir el rendimiento.
 4. Los bloqueos de la fase 4 siguen vigentes.
@@ -164,3 +164,17 @@ Tras la fusión:
    - el país del canal (desde «Canales»);
    - las restricciones regionales;
    - los resultados por región desde el panel de un país.
+
+### Despliegue (2026-12-04)
+- **Fusión:** el PR #1 se fusionó en `main` por petición expresa del propietario, con un commit de fusión (f7fd3b5) para conservar los SHA citados en esta documentación.
+- **CI en `main`:**
+  - Tests: verde.
+  - Deploy VideoScope PWA: verde; `external-rss-smoke` ejecuta `production-rss.spec.js` y `production-update.spec.js` contra el dominio.
+- **Verificado a mano en el dominio:**
+  - versión 0.6.0, SW `videoscope-shell-v15`;
+  - módulos geo y `data/countries-110m.json` responden 200;
+  - el globo carga en escritorio y en Pixel 5 emulado, sin errores de consola, sin hosts externos y sin desbordes.
+- **Fallo encontrado al verificar (anterior a esta fase, desde d6725d8):** en la primera visita la página se recargaba cuando el Service Worker tomaba el control, y se perdía lo que vive en memoria.
+  - Corregido en 0.6.1 (rama `security-hardening`).
+  - Se reprodujo y verificó con HTTPS local.
+  - Necesita un PR nuevo y su fusión: los commits posteriores a la fusión no están en el PR #1.
