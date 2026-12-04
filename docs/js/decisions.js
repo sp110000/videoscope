@@ -132,5 +132,6 @@ export async function initDecisions() {
     status('Decisión registrada.');
   });
   window.addEventListener('videoscope:records-replaced', () => renderDecisions().catch(console.error));
+  window.addEventListener('videoscope:analytics-changed', () => renderDecisions().catch(console.error));
   await renderDecisions();
 }

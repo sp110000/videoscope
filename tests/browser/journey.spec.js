@@ -43,7 +43,6 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
   await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-11-30 X.csv', mimeType: 'text/csv', buffer: Buffer.from(`Content,Video title,Views\nTotal,,500\n${VID},Bogotá colonial,500\n`) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
-  await page.selectOption('#decision-filter', '');
   await expect(page.locator('.decision-card').first()).toContainText('Vistas: 500');
   await page.locator('.decision-card').first().getByLabel('Veredicto de la revisión').selectOption('confirmada');
   await page.locator('.decision-card').first().locator('textarea').last().fill('Superó lo esperado según el CSV de noviembre');

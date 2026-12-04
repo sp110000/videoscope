@@ -217,6 +217,8 @@ export async function renderImports() {
   $('oa-analysis').hidden = !all.length;
   renderDetail(all);
   renderCompare(all);
+  // Other modules (decisions) read these reports; tell them the set changed.
+  window.dispatchEvent(new CustomEvent('videoscope:analytics-changed'));
 }
 
 /** Used by the OAuth module: replaces the in-memory API reports and re-renders. */
