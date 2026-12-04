@@ -101,6 +101,11 @@
 9. Importador de Studio: cerrar el contraste del formato con una exportación original del propietario (`scripts/check-studio-export.mjs`). Si aparece otra configuración regional, añadir sus encabezados sólo con esa evidencia.
 10. ~~Migrar a acciones lo que todavía escribe directamente: investigación, decisiones (salvo `decision.to-project`), laboratorio de contenido e importaciones de analítica.~~ **Hecho (c8d9566, 0ff1632, 3ce1270, 4023f06; publicado en 0.8.0):** 28 acciones nuevas; la caducidad de 30 días la ejecuta el actor `sistema`; una prueba revisa todos los módulos y falla si alguno distinto de `db.js` y `action-runner.js` escribe en IndexedDB. Ver [ACTIONS.md](ACTIONS.md#quién-escribe-directamente).
 11. Decisiones: «Registrar decisión» desde una investigación crea la decisión ya `decidida`, con «producir la propuesta» elegida y sin razón, y así puede convertirse en proyecto sin pasar por los criterios de `decision.confirm`. Es el comportamiento de antes de la migración, que se conservó. Propuesta: que nazca `propuesta` con esa opción marcada, para que confirmarla exija la razón. Cambia el flujo, así que conviene que el propietario lo apruebe.
+12. Señales de monetización en la ficha de un canal de referencia, sin cifras inventadas ni puntuación:
+    - videos declarados como promoción pagada (`search.list` con `videoPaidProductPlacement=true`, unas 100 unidades por canal);
+    - enlaces de las descripciones recientes clasificados (afiliado, donaciones, tienda o cursos propios, patrocinio mencionado), cada uno con el video del que sale;
+    - una línea fija con lo que no se puede saber desde fuera: pertenencia al Programa de Socios, ingresos por vía, RPM/CPM, miembros, patrocinios no declarados e importes.
+    No se leen la página del canal ni el botón «Unirse» (sería scraping). Los ingresos del canal propio requerirían el permiso `yt-analytics-monetary.readonly`, que es una decisión del propietario.
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.
