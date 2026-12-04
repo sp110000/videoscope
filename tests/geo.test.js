@@ -236,3 +236,15 @@ test('lo más popular: idiomas declarados y duración, contando lo que falta', a
   assert.deepEqual(d.languages, [{ code: 'es', n: 2 }, { code: 'en', n: 1 }]);
   assert.deepEqual([d.noLang, d.short, d.long, d.noDuration, d.count], [1, 1, 2, 1, 4]);
 });
+
+test('punto subsolar aproximado y noche: equinoccio, solsticio y mediodía UTC', async () => {
+  const { subsolarPoint, isNightAt } = await import('../docs/js/geo.js');
+  const eq = subsolarPoint(new Date('2026-03-20T12:00:00Z'));
+  assert.ok(Math.abs(eq.lat) < 1.5, `declinación ${eq.lat}`);
+  assert.ok(Math.abs(eq.lon) < 5, `longitud ${eq.lon}`);
+  const june = subsolarPoint(new Date('2026-06-21T00:00:00Z'));
+  assert.ok(june.lat > 22.5 && june.lat < 24, `declinación ${june.lat}`);
+  assert.ok(Math.abs(Math.abs(june.lon) - 180) < 5, `longitud ${june.lon}`);
+  assert.equal(isNightAt([0, 0], eq), false, 'Greenwich a mediodía es de día');
+  assert.equal(isNightAt([180, 0], eq), true, 'el antimeridiano a mediodía UTC es de noche');
+});

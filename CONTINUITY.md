@@ -390,3 +390,11 @@ Por indicación expresa del propietario, desde aquí se trabaja sólo en `main`.
 - Decisión: no se estima ningún ingreso ni se puntúa, porque no hay datos que lo sostengan; la línea de lo que no se puede saber es fija.
 - **Visión final (decisión del propietario):** la app girará en torno a la Tierra, al estilo de Google Earth, sin eliminar nada existente. Tareas 13–18 del roadmap.
 - Siguiente: tarea 7 (audiencia por país en el globo con informe autorizado), que también es una capa de la visión; después, tareas 13–18 en orden.
+
+## Fase 10 (2026-12-04): la Tierra como centro (0.8.3 a 0.10.0)
+- **Tarea 7 (0.8.3):** «Tu audiencia en este país» con comparación válida (`audienceInCountry` en `geo-model.js`).
+- **Tareas 13–15 (0.9.0):** el globo es la vista de inicio (`HOME` en `views.js`); informe de región con cinco secciones; lo más popular por país (`fetchMostPopular`, `describePopular`).
+- **Tareas 16–18 (0.10.0):** «Colorear por» (`shading()`); fundamento de hipótesis desde lo observado (`regionEvidence()`); halo y noche aproximada (`subsolarPoint`, `isNightAt` en `geo.js`).
+- **Decisiones:** las «oportunidades» son las hipótesis abiertas que el propietario asoció al país, para no inventar un tipo de dato sin evidencia. La noche es una orientación visual, no un dato. No se añadieron imágenes de satélite (licencia y coste requieren autorización).
+- **Límite conocido:** el globo empieza bajo la cabecera de la vista y su barra de herramientas; no es pantalla completa absoluta, para no quitar interfaz existente.
+- **Siguiente:** quedan las tareas 4, 6 y 9 (bloqueadas por datos reales o sin necesidad todavía). Bloqueos del propietario: exportación original de Studio, clave real en el dominio, probar señales y audiencia con datos reales, y decidir sobre imágenes de satélite.

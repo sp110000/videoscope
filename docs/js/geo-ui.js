@@ -5,7 +5,7 @@
 import { listAllRecords } from './db.js';
 import { perform } from './action-runner.js';
 import { buildGraph, describeObject, isPlaceKey, LINK_LABELS } from './ontology.js';
-import { decodeCountries, equirectangular, GEO_DATA_URL, greatCircle, orthographic, projectRing, countryAt, searchPlaces, REGIONS_ES } from './geo.js';
+import { decodeCountries, equirectangular, GEO_DATA_URL, greatCircle, orthographic, projectRing, countryAt, isNightAt, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
 import { aggregateByPlace, audienceInCountry, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PLACEABLE, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
 import { geoObservations, observeRegionResults } from './geo-observations.js';
 import { currentSelection, placeLabel, select } from './selection.js';
@@ -52,9 +52,40 @@ function applyFilters() {
   S.filtered = filterRelations(S.all.relations, { ...S.filters, layers }).filter(r => !S.region || (countryOf(r.place) && inRegion(countryOf(r.place))));
   S.places = aggregateByPlace(S.filtered);
   S.arcs = S.layers.has('conexiones') ? connections(S.filtered, geoObservations()).filter(a => countryOf(a.from) && countryOf(a.to)) : [];
+  S.shade = shading();
   renderList();
   renderPanel();
   requestDraw();
+}
+
+// «Colorear por»: relations (default), your audience (share in the latest country report) or opportunities
+// (open hypotheses you associated with the place). Each mode shades only places with evidence for it.
+function shading() {
+  const mode = S.colorBy || 'relaciones';
+  const map = new Map();
+  if (mode === 'audiencia') {
+    const reports = [...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])];
+    for (const c of S.countries) {
+      if (!c.code) continue;
+      const a = audienceInCountry(reports, c.code);
+      if (a?.share) map.set(c.key, a.share);
+    }
+  } else if (mode === 'oportunidades') {
+    for (const r of S.all.relations) {
+      if (r.relation !== 'tema') continue;
+      const rec = S.graph?.nodes.get(r.subject.ref);
+      if (rec?.type === 'hypothesis' && rec.status === 'abierta') map.set(r.place, (map.get(r.place) || 0) + 1);
+    }
+  }
+  const max = Math.max(0, ...map.values());
+  return { mode, map, max };
+}
+
+function shadeColor(c) {
+  const v = S.shade?.map.get(c.key);
+  if (!v || !S.shade.max) return COLORS.land;
+  const t = 0.25 + 0.75 * (v / S.shade.max);
+  return S.shade.mode === 'audiencia' ? `rgba(244,162,97,${t.toFixed(2)})` : `rgba(233,196,106,${t.toFixed(2)})`;
 }
 
 // ---------- projection and drawing ----------
@@ -119,6 +150,10 @@ function draw() {
   ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, w, h);
   const proj = projection();
   if (proj.kind === 'globe') {
+    // Atmosphere: a soft halo just outside the sphere (drawn, no imagery).
+    const halo = ctx.createRadialGradient(proj.cx, proj.cy, proj.r * 0.98, proj.cx, proj.cy, proj.r * 1.12);
+    halo.addColorStop(0, 'rgba(110,180,255,0.35)'); halo.addColorStop(1, 'rgba(110,180,255,0)');
+    ctx.beginPath(); ctx.arc(proj.cx, proj.cy, proj.r * 1.12, 0, Math.PI * 2); ctx.fillStyle = halo; ctx.fill();
     const g = ctx.createRadialGradient(proj.cx - proj.r * 0.3, proj.cy - proj.r * 0.35, proj.r * 0.1, proj.cx, proj.cy, proj.r);
     g.addColorStop(0, '#12304f'); g.addColorStop(1, COLORS.sphere);
     ctx.beginPath(); ctx.arc(proj.cx, proj.cy, proj.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
@@ -130,14 +165,16 @@ function draw() {
   ctx.lineWidth = 1; ctx.strokeStyle = COLORS.grid;
   for (const line of GRATICULE) polyline(ctx, line, proj);
 
+  if (S.dayNight) S.sun = subsolarPoint(new Date());
   for (const c of S.countries) {
     const path = countryPath(c, proj);
     if (!path) continue;
     const info = S.places.get(c.key);
     ctx.globalAlpha = inRegion(c) ? 1 : 0.35;
-    ctx.fillStyle = c.key === S.selected ? COLORS.selected : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land;
+    ctx.fillStyle = c.key === S.selected ? COLORS.selected : S.shade && S.shade.mode !== 'relaciones' ? shadeColor(c) : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land;
     ctx.fill(path, 'evenodd');
     ctx.lineWidth = 0.6; ctx.strokeStyle = COLORS.border; ctx.stroke(path);
+    if (S.dayNight && S.sun && isNightAt(c.label, S.sun)) { ctx.fillStyle = 'rgba(2,6,20,0.5)'; ctx.fill(path, 'evenodd'); }
     if (c.key === S.hover && c.key !== S.selected) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(path); }
     if (c.key === S.selected) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffd166'; ctx.stroke(path); }
   }
@@ -486,6 +523,25 @@ function associateForm(key) {
   return form;
 }
 
+/** What the region report actually holds, as citable lines (source and date). Nothing is added that was not observed. */
+function regionEvidence(key) {
+  const c = countryOf(key), lines = [];
+  const reports = [...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])];
+  const a = c?.code ? audienceInCountry(reports, c.code) : null;
+  if (a && a.views !== null) lines.push(`Tu audiencia en ${nameOf(key)}: ${fmtN(a.views)} visualizaciones del ${a.current.periodStart} al ${a.current.periodEnd}${a.share !== null ? ` (${fmtPct(a.share)} de las identificadas)` : ''}${a.comparison?.change !== null && a.comparison ? `; cambio frente al periodo anterior comparable: ${a.comparison.change > 0 ? '+' : ''}${fmtN(a.comparison.change)}` : ''}. Fuente: informe de país de tu canal.`);
+  const pop = c?.code ? popular.get(c.code) : null;
+  if (pop?.items.length) {
+    const d = describePopular(pop.items);
+    lines.push(`Lo más popular en ${nameOf(key)} (YouTube, ${pop.fetchedAt.slice(0, 10)}): ${d.count} videos; idioma de audio declarado ${d.languages.map(l => `${l.code} ${l.n}`).join(', ') || 'sin datos'}; ${d.short} de hasta 3 min y ${d.long} más largos.`);
+  }
+  const rels = S.all.relations.filter(r => r.place === key);
+  const competitors = rels.filter(r => r.relation === 'pais-canal').length;
+  if (competitors) lines.push(`${competitors} canal(es) observado(s) declaran ${nameOf(key)} como su país (YouTube Data API).`);
+  const searches = new Set(rels.filter(r => r.relation === 'resultados-region').map(r => r.evidence)).size;
+  if (searches) lines.push(`${rels.filter(r => r.relation === 'resultados-region').length} resultado(s) de búsquedas con regionCode=${c?.code} consultados en esta sesión.`);
+  return lines;
+}
+
 function hypothesisForm(key, researchIds) {
   const form = el('form', undefined, 'geo-form');
   form.id = 'geo-hypothesis-form';
@@ -498,7 +554,16 @@ function hypothesisForm(key, researchIds) {
   research.value = S.hypothesisResearch && [...research.options].some(o => o.value === S.hypothesisResearch) ? S.hypothesisResearch : researchIds[0] || '';
   const note = input('geo-h-note', { maxlength: 500, required: '' }); note.value = '';
   const submit = el('button', 'Crear hipótesis', 'button primary'); submit.type = 'submit';
-  form.append(el('h4', `Crear hipótesis editorial sobre ${nameOf(key)}`), field('Hipótesis (qué crees que ocurrirá y por qué)', statement), field('Fundamento (evidencia en la que se apoya)', rationale),
+  const evidence = regionEvidence(key);
+  const useEvidence = button('Usar lo observado en la región como fundamento', () => {
+    rationale.value = evidence.join('\n').slice(0, 3000);
+    status(`Fundamento rellenado con ${evidence.length} dato(s) observados, con su fuente. Revísalo antes de crear la hipótesis.`);
+  });
+  useEvidence.id = 'geo-h-use-evidence';
+  useEvidence.disabled = !evidence.length;
+  form.append(el('h4', `Crear hipótesis editorial sobre ${nameOf(key)}`), field('Hipótesis (qué crees que ocurrirá y por qué)', statement), useEvidence,
+    el('p', evidence.length ? `${evidence.length} dato(s) observados disponibles para el fundamento.` : 'Aún no hay datos observados de la región para usar como fundamento: consulta lo más popular, tu audiencia o los canales de referencia.', 'module-help'),
+    field('Fundamento (evidencia en la que se apoya)', rationale),
     field('Qué resultado la refutaría', falsifier), field('Investigación en la que se basa', research), field(`Por qué se refiere a ${nameOf(key)} (obligatorio)`, note), submit);
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -687,6 +752,10 @@ function buildControls() {
     i.addEventListener('change', () => { if (i.checked) S.layers.add(id); else S.layers.delete(id); applyFilters(); });
     l.append(i, ` ${label}`); layers.append(l);
   }
+  const dayNight = $('geo-daynight');
+  if (dayNight) dayNight.addEventListener('change', () => { S.dayNight = dayNight.checked; S.sun = subsolarPoint(new Date()); renderLegend(); requestDraw(); });
+  const colorBy = $('geo-color');
+  if (colorBy) colorBy.addEventListener('change', () => { S.colorBy = colorBy.value; applyFilters(); renderLegend(); });
   const groups = $('geo-groups');
   groups.replaceChildren(el('legend', 'Tipo de fuente'));
   for (const [id, g] of Object.entries(PROVENANCE_GROUPS)) {
@@ -737,6 +806,9 @@ function renderLegend() {
   const root = $('geo-legend');
   root.replaceChildren(el('summary', 'Cómo leer el globo y el mapa'));
   const swatch = (color, text) => { const p = el('p', undefined, 'geo-swatch'); const s = el('span'); s.style.background = color; p.append(s, ` ${text}`); return p; };
+  if (S.dayNight) root.append(swatch('rgba(2,6,20,0.9)', `Noche ahora, aproximada (Sol bajo el horizonte en el punto central de cada país, según la hora de este dispositivo; punto subsolar ${S.sun ? `${S.sun.lat.toFixed(1)}°, ${S.sun.lon.toFixed(1)}°` : ''}). Orienta, no mide nada.`));
+  if (S.shade?.mode === 'audiencia') root.append(swatch('rgba(244,162,97,1)', `Más intenso: mayor porcentaje de las visualizaciones de tu canal (último informe de país; ${S.shade.map.size} país(es) con datos). Sin informe no se colorea nada.`));
+  if (S.shade?.mode === 'oportunidades') root.append(swatch('rgba(233,196,106,1)', `Más intenso: más hipótesis abiertas que asociaste al país (${S.shade.map.size} país(es)). Es tu juicio con evidencia, no una medición.`));
   root.append(swatch(COLORS.dossier, 'País con objetos que asociaste tú (expediente)'), swatch(COLORS.signal, 'País sólo con señales (menciones, fuentes, datos de YouTube)'),
     swatch(COLORS.selected, 'País seleccionado'), swatch(COLORS.arcDossier, 'Conexión: un mismo objeto asociado a ambos lugares'), swatch(COLORS.arcChannel, 'Conexión: país declarado del canal → ubicación declarada de su video'),
     swatch(COLORS.point, 'Punto: coordenadas declaradas de un video (campo obsoleto de YouTube, puede faltar)'));

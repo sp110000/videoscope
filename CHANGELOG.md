@@ -2,6 +2,14 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.10.0] — 2026-12-04 — Publicada en `main` (caché v24)
+
+**La Tierra como centro, tareas 16–18.**
+- **Colorear por:** relaciones (como antes), tu audiencia (porcentaje de tus visualizaciones en el último informe de país) u oportunidades (hipótesis abiertas que asociaste a cada país). Sólo se colorean países con evidencia para ese modo, y la leyenda lo explica.
+- **Del informe a la acción:** «Usar lo observado en la región como fundamento» rellena el fundamento de la hipótesis con los datos observados de la región, cada uno con su fuente y fecha. No añade nada que no se haya consultado; sin datos, el botón está desactivado y dice qué falta.
+- **Acabado visual:** halo de atmósfera y una opción «Noche y día (aproximado)» calculada con el punto subsolar y la hora del dispositivo. Sin imágenes ni servicios externos.
+- Pruebas: 4 de navegador más en `earth.spec.js` y 1 unitaria (punto subsolar en equinoccio y solsticio).
+
 ## [0.9.0] — 2026-12-04 — Publicada en `main` (caché v23)
 
 **La Tierra como centro (visión del propietario, tareas 13–15).** No se elimina ninguna vista.

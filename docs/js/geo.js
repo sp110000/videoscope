@@ -178,3 +178,25 @@ export function angularDistance(a, b) {
   const va = toVec(a), vb = toVec(b);
   return Math.acos(Math.min(1, Math.max(-1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]))) * DEG;
 }
+
+/**
+ * Approximate subsolar point (where the Sun is overhead) for a date, to shade night on the globe.
+ * Simplified NOAA formulas (declination and equation of time): good to a fraction of a degree, enough for display.
+ */
+export function subsolarPoint(date = new Date()) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const day = (date.getTime() - start) / 86400000; // fractional day of year from 0
+  const g = (2 * Math.PI / 365) * (day - 0.5 + 1);
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g)); // minutes
+  const utcMinutes = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
+  let lon = -((utcMinutes + eqTime) / 4 - 180);
+  lon = ((lon + 540) % 360) - 180;
+  return { lon, lat: decl * 180 / Math.PI };
+}
+
+/** True when the Sun is below the horizon at [lon, lat] (degrees). */
+export function isNightAt([lon, lat], sun) {
+  const r = Math.PI / 180;
+  return Math.sin(lat * r) * Math.sin(sun.lat * r) + Math.cos(lat * r) * Math.cos(sun.lat * r) * Math.cos((lon - sun.lon) * r) < 0;
+}

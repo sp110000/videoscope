@@ -72,3 +72,74 @@ test('informe de región: cinco secciones, lo más popular en memoria con su cuo
   }));
   expect(stored).not.toContain('Video popular uno');
 });
+
+test('colorear por audiencia u oportunidades sólo colorea países con evidencia y lo explica', async ({ page }) => {
+  const now = new Date().toISOString();
+  const recs = [
+    { id: 'rep', type: 'analytics-import', source: 'youtube-analytics-api', reportType: 'country', title: 'Audiencia por país', channelLabel: 'Canal', periodStart: '2026-11-01', periodEnd: '2026-11-30', importedAt: now,
+      metrics: ['views'], countries: [{ country: 'CO', metrics: { views: 700 } }, { country: 'MX', metrics: { views: 300 } }], videos: [], days: [], createdAt: now, updatedAt: now },
+    { id: 'hyp', type: 'hypothesis', statement: 'Un explicador sobre café llega a espectadores de Colombia', rationale: 'r', falsifier: 'f', status: 'abierta',
+      places: [{ key: 'geo:country:CO', relation: 'tema', note: 'Tema del explicador', at: now, by: 'usuario' }], createdAt: now, updatedAt: now }];
+  await page.goto('/#overview');
+  await page.evaluate(rs => new Promise(resolve => {
+    const req = indexedDB.open('videoscope-local');
+    req.onsuccess = () => { const tx = req.result.transaction('records', 'readwrite'); for (const r of rs) tx.objectStore('records').put(r); tx.oncomplete = resolve; };
+  }), recs);
+  await page.goto('/#globe');
+  await page.reload();
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const legend = page.locator('#geo-legend');
+  await page.selectOption('#geo-color', 'audiencia');
+  await expect(legend).toContainText('2 país(es) con datos');
+  await page.selectOption('#geo-color', 'oportunidades');
+  await expect(legend).toContainText('(1 país(es)). Es tu juicio con evidencia, no una medición.');
+  await page.selectOption('#geo-color', 'relaciones');
+  await expect(legend).not.toContainText('Es tu juicio con evidencia');
+});
+
+test('del informe a la acción: el fundamento de la hipótesis se rellena sólo con lo observado y con su fuente', async ({ page }) => {
+  const now = new Date().toISOString();
+  await page.goto('/#overview');
+  await page.evaluate(r => new Promise(resolve => {
+    const req = indexedDB.open('videoscope-local');
+    req.onsuccess = () => { const tx = req.result.transaction('records', 'readwrite'); tx.objectStore('records').put(r); tx.oncomplete = resolve; };
+  }), { id: 'rep', type: 'analytics-import', source: 'youtube-analytics-api', reportType: 'country', title: 'Audiencia por país', channelLabel: 'Canal', periodStart: '2026-11-01', periodEnd: '2026-11-30', importedAt: now,
+    metrics: ['views'], countries: [{ country: 'CO', metrics: { views: 700 } }, { country: 'MX', metrics: { views: 300 } }], videos: [], days: [], createdAt: now, updatedAt: now });
+  await page.goto('/#globe');
+  await page.reload();
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await page.fill('#geo-search', 'méxico');
+  await page.press('#geo-search', 'Enter');
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await page.click('#geo-h-use-evidence');
+  await expect(page.locator('#geo-h-rationale')).toHaveValue('Tu audiencia en Colombia: 700 visualizaciones del 2026-11-01 al 2026-11-30 (70 % de las identificadas). Fuente: informe de país de tu canal.');
+  await page.fill('#geo-h-statement', 'Un explicador sobre café en español llegará a más espectadores en Colombia');
+  await page.fill('#geo-h-falsifier', 'Menos visualizaciones en Colombia que la mediana de mis videos en el mismo informe');
+  await page.fill('#geo-h-note', 'Es el país de mi mayor audiencia');
+  await page.click('#geo-hypothesis-form button[type=submit]');
+  await expect(page.locator('#geo-status')).toContainText('Hipótesis creada');
+  await expect(page.locator('#geo-panel')).toContainText('Expediente: objetos asociados por ti (1)');
+});
+
+test('sin datos observados el botón del fundamento está desactivado y dice qué falta', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await page.fill('#geo-search', 'perú');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-h-use-evidence')).toBeDisabled();
+  await expect(page.locator('#geo-panel')).toContainText('Aún no hay datos observados de la región');
+});
+
+test('noche y día aproximados: opcionales, explicados en la leyenda y sin datos externos', async ({ page }) => {
+  const external = [];
+  page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1')) external.push(r.url()); });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect(page.locator('#geo-daynight')).not.toBeChecked();
+  await page.check('#geo-daynight');
+  await expect(page.locator('#geo-legend')).toContainText('Noche ahora, aproximada');
+  await expect(page.locator('#geo-legend')).toContainText('Orienta, no mide nada.');
+  expect(external).toEqual([]);
+});
