@@ -1,8 +1,10 @@
-import { channelReference, searchYouTube } from './youtube.js';
+import { channelReference, isExactChannelReference, searchYouTube } from './youtube.js';
+import { initReferenceChannels, addReferenceChannel } from './references.js';
+import { describeResultMeta } from './provenance.js';
 import { initWorkspace } from './workspace.js';
 
 const $ = id => document.getElementById(id);
-const state = { controller: null, items: [], kind: '', pageToken: null, pageTokens: [null], pageIndex: 0, nextPageToken: null };
+const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
 const number = value => value === undefined || value === null ? 'No disponible' : Number(value).toLocaleString('es-CO');
 const date = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : 'Fecha no disponible';
 
@@ -96,6 +98,21 @@ function cardFor(item, kind) {
     metrics.append(metric('Publicado', date(item.snippet?.publishedAt), true));
   }
   content.append(metrics);
+  if (isChannel) {
+    const actions = document.createElement('div');
+    actions.className = 'card-actions';
+    const uploads = document.createElement('button');
+    uploads.type = 'button'; uploads.className = 'button tertiary'; uploads.textContent = 'Ver subidas recientes';
+    uploads.addEventListener('click', () => { $('mode').value = 'uploads'; $('query').value = item.id; $('search').click(); });
+    const save = document.createElement('button');
+    save.type = 'button'; save.className = 'button secondary'; save.textContent = 'Guardar como referencia';
+    save.addEventListener('click', async () => {
+      try { await addReferenceChannel({ channelId: item.id, title: item.snippet?.title || '' }); setStatus(`Canal guardado en referencias: ${item.snippet?.title || item.id}.`); }
+      catch (error) { setStatus(error.message, true); }
+    });
+    actions.append(uploads, save);
+    content.append(actions);
+  }
   if (item.snippet?.description) {
     const description = document.createElement('p');
     description.className = 'result-description';
@@ -104,7 +121,7 @@ function cardFor(item, kind) {
   }
   const provenance = document.createElement('p');
   provenance.className = 'source-note';
-  provenance.textContent = 'Campos publicados por YouTube · No se calculan puntuaciones ni promedios';
+  provenance.textContent = `Valores oficiales de YouTube para este recurso${state.meta ? ` · consultados ${new Date(state.meta.fetchedAt).toLocaleString('es-CO')}` : ''} · sin puntuaciones propias`;
   content.append(provenance);
   card.append(content);
   return card;
@@ -112,23 +129,14 @@ function cardFor(item, kind) {
 
 function matchesFilters(item) {
   if (state.kind !== 'video') return true;
-  const published = item.snippet?.publishedAt ? new Date(item.snippet.publishedAt) : null;
-  const from = $('date-from').value ? new Date(`${$('date-from').value}T00:00:00`) : null;
-  const to = $('date-to').value ? new Date(`${$('date-to').value}T23:59:59`) : null;
-  if (from && (!published || published < from)) return false;
-  if (to && (!published || published > to)) return false;
   const minimum = $('min-views').value === '' ? null : Number($('min-views').value);
-  if (minimum !== null && Number(item.statistics?.viewCount || 0) < minimum) return false;
-  const duration = durationParts(item.contentDetails?.duration);
-  const seconds = duration ? duration.hours * 3600 + duration.minutes * 60 + duration.seconds : null;
-  if ($('duration').value === 'short' && (seconds === null || seconds >= 240)) return false;
-  if ($('duration').value === 'medium' && (seconds === null || seconds < 240 || seconds > 1200)) return false;
-  if ($('duration').value === 'long' && (seconds === null || seconds <= 1200)) return false;
+  if (minimum !== null && (item.statistics?.viewCount === undefined || Number(item.statistics.viewCount) < minimum)) return false;
   return true;
 }
 
 function sortItems(items) {
   const sort = $('sort').value;
+  if (sort === 'api') return items;
   return [...items].sort((a, b) => {
     if (sort === 'recent') return Date.parse(b.snippet?.publishedAt || 0) - Date.parse(a.snippet?.publishedAt || 0);
     if (sort === 'oldest') return Date.parse(a.snippet?.publishedAt || 0) - Date.parse(b.snippet?.publishedAt || 0);
@@ -172,6 +180,16 @@ function renderResults() {
   $('previous-page').disabled = state.pageIndex === 0;
   $('next-page').disabled = !state.nextPageToken;
   $('page-label').textContent = `Página ${state.pageIndex + 1}`;
+  const metaRoot = $('result-meta');
+  metaRoot.hidden = !state.meta;
+  metaRoot.replaceChildren();
+  if (state.meta) {
+    for (const line of describeResultMeta(state.meta, { pageIndex: state.pageIndex, pageSize: state.items.length })) {
+      const p = document.createElement('p');
+      p.textContent = line;
+      metaRoot.append(p);
+    }
+  }
 }
 
 function setTheme(value) {
@@ -195,12 +213,20 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   if ($('theme').value === 'system') setTheme('system');
 });
 
-for (const id of ['filter', 'date-from', 'date-to', 'min-views', 'duration', 'sort']) {
+for (const id of ['filter', 'min-views', 'sort']) {
   $(id).addEventListener('input', renderResults);
   $(id).addEventListener('change', renderResults);
 }
 
-async function runSearch(pageToken = null) {
+function syncApiFilters() {
+  const disabled = $('mode').value !== 'video';
+  $('api-filters').disabled = disabled;
+  $('api-filters').classList.toggle('is-disabled', disabled);
+}
+$('mode').addEventListener('change', syncApiFilters);
+syncApiFilters();
+
+async function runSearch(pageToken, targetIndex) {
   state.controller?.abort();
   const controller = new AbortController();
   state.controller = controller;
@@ -210,13 +236,19 @@ async function runSearch(pageToken = null) {
   $('next-page').disabled = true;
   setStatus('Consultando datos públicos de YouTube…');
   try {
-    const result = await searchYouTube({ mode: $('mode').value, query: $('query').value.trim(), key: $('key').value.trim(), signal: controller.signal, pageToken });
+    const result = await searchYouTube({ ...state.request, signal: controller.signal, pageToken });
     if (controller.signal.aborted) return;
+    // Commit page position only after a successful response so a failed page never mislabels old data.
+    state.pageIndex = targetIndex;
+    state.pageTokens = state.pageTokens.slice(0, targetIndex + 1);
+    state.pageTokens[targetIndex] = pageToken;
     state.kind = result.kind;
     state.items = result.items;
+    state.meta = result.meta;
     state.nextPageToken = result.nextPageToken || null;
     renderResults();
-    setStatus(`${result.items.length} resultados en esta página. Las cifras mostradas son campos oficiales por recurso, sin agregación.`);
+    if (result.meta?.notFound) setStatus('YouTube no devolvió ningún canal para esa referencia exacta. Comprueba el @handle o el ID.', true);
+    else setStatus(`${result.items.length} resultados en esta página · ${result.meta.quotaUnits} unidades de cuota estimadas.`);
   } catch (error) {
     if (!controller.signal.aborted) setStatus(error.message || 'No se pudo completar la consulta.', true);
   } finally {
@@ -234,45 +266,50 @@ $('search').addEventListener('click', async () => {
   const key = $('key').value.trim();
   if (!query || !key) return setStatus('Introduce una consulta y una clave API.', true);
   if (!$('consent').checked) return setStatus('Para continuar, acepta la política de privacidad y los términos de uso.', true);
-  if ($('mode').value === 'uploads' || $('mode').value === 'channel') {
-    try { if ($('mode').value === 'uploads' || query.startsWith('@') || /^UC[A-Za-z0-9_-]{22}$/.test(query) || query.includes('youtube.com')) channelReference(query); }
-    catch (error) { return setStatus(error.message, true); }
+  const mode = $('mode').value;
+  if (mode === 'uploads' || (mode === 'channel' && isExactChannelReference(query))) {
+    try { channelReference(query); } catch (error) { return setStatus(error.message, true); }
   }
+  if (mode === 'video' && $('date-from').value && $('date-to').value && $('date-from').value > $('date-to').value) {
+    return setStatus('La fecha inicial es posterior a la final.', true);
+  }
+  state.request = { mode, query, key, filters: mode === 'video' ? {
+    from: $('date-from').value, to: $('date-to').value, duration: $('duration').value, order: $('api-order').value,
+    regionCode: $('region').value.trim().toUpperCase(), language: $('language').value.trim()
+  } : {} };
   state.pageTokens = [null];
   state.pageIndex = 0;
   state.items = [];
+  state.meta = null;
   state.nextPageToken = null;
   state.kind = '';
   $('filter').value = '';
-  $('date-from').value = '';
-  $('date-to').value = '';
   $('min-views').value = '';
-  $('duration').value = 'any';
-  $('sort').value = 'views';
+  $('sort').value = 'api';
   renderResults();
-  await runSearch(null);
+  await runSearch(null, 0);
 });
 
 $('next-page').addEventListener('click', async () => {
   if (!state.nextPageToken) return;
-  state.pageTokens = state.pageTokens.slice(0, state.pageIndex + 1);
-  state.pageTokens.push(state.nextPageToken);
-  state.pageIndex += 1;
-  await runSearch(state.pageTokens[state.pageIndex]);
+  await runSearch(state.nextPageToken, state.pageIndex + 1);
 });
 
 $('previous-page').addEventListener('click', async () => {
   if (state.pageIndex === 0) return;
-  state.pageIndex -= 1;
-  await runSearch(state.pageTokens[state.pageIndex]);
+  await runSearch(state.pageTokens[state.pageIndex - 1], state.pageIndex - 1);
 });
 
 $('clear').addEventListener('click', () => {
   state.controller?.abort();
   state.items = [];
+  state.kind = '';
+  state.meta = null;
+  state.request = null;
   state.nextPageToken = null;
   state.pageTokens = [null];
   state.pageIndex = 0;
+  $('result-meta').hidden = true;
   $('query').value = '';
   $('key').value = '';
   $('filter').value = '';
@@ -287,6 +324,9 @@ $('clear').addEventListener('click', () => {
   setStatus('Se limpió la consulta y la clave de esta sesión.');
 });
 
+initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked,
+  openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#dashboard'; } })
+  .catch(error => console.error('Reference channels initialization failed:', error));
 initWorkspace().catch(error => console.error('Workspace initialization failed:', error));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

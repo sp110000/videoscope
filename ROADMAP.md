@@ -1,5 +1,17 @@
 # VideoScope — roadmap hacia v1.0.0
 
+> **Cambio de dirección (2026-12-04):** VideoScope ayuda a descubrir oportunidades en YouTube, comprender qué ocurre en un nicho y tomar decisiones de contenido con evidencia verificable. Ver [PRODUCT.md](PRODUCT.md). Las funciones editoriales (RSS, escaleta, biblioteca documental, estudio) siguen operativas pero **sin nuevas ampliaciones**.
+
+## Bloques prioritarios
+
+| Bloque | Estado |
+| --- | --- |
+| 1. Explorador sólido (filtros en API, paginación atómica, procedencia, cuota, errores) | Implementado en `security-hardening` |
+| 2. Canales de referencia (grupos, notas, actualización manual fechada, subidas) | Implementado en `security-hardening`; histórico/alertas pendientes |
+| 3. Analítica del canal propio (CSV oficial → OAuth) | No implementado |
+| 4. Temas y oportunidades / outliers con método | No implementado |
+| 5. Títulos, miniaturas e IA con contexto | No implementado |
+
 Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La aplicación Python permanece como legacy y no se desarrollará en paralelo salvo correcciones de seguridad o mantenimiento necesarias.
 
 ## Estado actual

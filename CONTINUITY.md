@@ -1,0 +1,23 @@
+# Continuidad del desarrollo
+
+## Estado inicial (2026-12-04)
+- `main` = bf25aa5 (publicado en GitHub Pages). `security-hardening` = 2e810be, CI verde (tests, web, browser, security), [PR #1](https://github.com/sp110000/videoscope/pull/1) abierto sin integrar.
+- Trabajo de Codex: PWA con búsqueda YouTube, radar RSS, estudio, respaldo, IA local, endurecimiento de seguridad. Desplazado hacia gestión editorial.
+- Problemas confirmados en el explorador: filtros de fecha/duración aplicados sólo a la página local (no a la API); el índice de página avanzaba antes de que la consulta tuviera éxito (un fallo dejaba «Página 2» con datos de la página 1); los filtros del formulario cambiados tras la búsqueda contaminaban la paginación; texto sin @ en «subidas» producía un error engañoso sobre URL; 404/rateLimit/ipRefererBlocked sin mensaje; canal exacto inexistente sin aviso; sin procedencia, hora ni cuota; el orden de `videos.list` no se garantizaba igual al de `search.list`.
+
+## Cambios terminados
+- Explorador: filtros del conjunto enviados a `search.list` (fecha, duración, orden, región, idioma) separados de filtros de página; consulta congelada para paginar; paginación atómica; errores clasificados (cuota, autorización, no encontrado, red); panel de procedencia; orden de la API conservado; vídeos no disponibles contados.
+- Canales de referencia: grupos, notas, actualización manual con fecha, subidas recientes; sólo se persisten ID y notas (política de 30 días). Incluidos en respaldo JSON.
+- Documentos: PRODUCT.md (dirección, matriz vidIQ, contrato de datos, políticas), ROADMAP actualizado.
+- Service worker v8 con los nuevos módulos.
+
+## Pruebas
+- `npm run test:web`: 35/35. Playwright local (Chromium preinstalado): 7/7, incluidos 2 E2E nuevos del explorador.
+
+## Bloqueos reales
+- Integración en `main`: el PR #1 requiere aprobación/merge del propietario; esta sesión sólo puede subir a `security-hardening`. Publicación en el dominio ocurre al integrar en `main` (workflow pages.yml).
+- Búsqueda real con clave del propietario no verificada (sin clave en el entorno).
+
+## Siguiente acción exacta
+1. Propietario: revisar y fusionar el PR #1 → despliegue automático; verificar el dominio y que los datos locales persisten tras actualizar el SW.
+2. Bloque 3: importación de CSV exportado de YouTube Studio (comparación de periodos/publicaciones) sin backend.

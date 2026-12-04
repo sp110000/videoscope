@@ -6,7 +6,7 @@ export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item']);
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel']);
 const FIELDS = {
   project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
@@ -14,6 +14,7 @@ const FIELDS = {
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
+  'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
 };
 const WORK_KINDS = new Set(['idea', 'script', 'task', 'calendar']);
@@ -121,6 +122,11 @@ export function validateBackup(bundle) {
         if (record.readState !== 'read' && record.readState !== 'unread') throw new Error('El estado de lectura de la ficha no es válido.');
         if (record.selectedForEmission !== undefined && typeof record.selectedForEmission !== 'boolean') throw new Error('La selección para emisión no es válida.');
       }
+    }
+    if (record.type === 'reference-channel') {
+      if (!/^UC[A-Za-z0-9_-]{22}$/.test(record.channelId || '')) throw new Error('Un canal de referencia tiene un ID no válido.');
+      assertText(record.group, 'El grupo', 80);
+      assertText(record.notes, 'La nota', 2000);
     }
     if (record.type === 'document') {
       assertText(record.fileName, 'El nombre del archivo', 255, false);
