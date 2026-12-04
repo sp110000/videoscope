@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.14.1] — 2026-12-04 — Publicada en `main` (caché v32)
+
+- El mensaje de estado del globo se desplaza a la derecha cuando el panel «Capas, vista y lugares» está abierto, para que no quede tapado.
+
 ## [0.14.0] — 2026-12-04 — Publicada en `main` (caché v31)
 
 **Globo a pantalla completa** (petición del propietario, con capturas de referencia). En pantallas de 900 px o más, en las vistas Globo 3D y Mapa 2D:
