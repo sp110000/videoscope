@@ -165,3 +165,41 @@ test('investigación: cada cambio queda auditado, el formulario no se duplica y 
   expect(log.map(e => e.action)).toEqual(['research.create', 'research.add', 'research.add-evidence', 'research.edit', 'research.edit', 'research.remove', 'object.delete']);
   expect(log[5].summary).toBe('«Puentes de Bogotá»: evidencia quitada: Ningún video muestra el puente de 1905');
 });
+
+test('decisiones: confirmar exige el marco completo, los campos se guardan sin borrar lo que se escribe y borrar pide confirmación', async ({ page }) => {
+  await page.goto('/#decisions');
+  await page.fill('#decision-title', 'Serie de tranvías');
+  await page.fill('#decision-question', '¿Hacemos la serie?');
+  await page.click('#decision-form button[type=submit]');
+  const card = page.locator('#decision-list .decision-card');
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button', { name: 'Confirmar decisión' }).click();
+  await expect(page.locator('#decision-status')).toHaveText('Para confirmar falta: al menos dos opciones, la opción elegida, la razón.');
+  for (const text of ['Cuatro episodios', 'No por ahora']) {
+    await card.getByLabel('Nueva opción').fill(text);
+    await card.getByRole('button', { name: 'Añadir opción' }).click();
+    await expect(card.locator('.decision-options')).toContainText(text);
+  }
+  await card.getByLabel('Opción elegida').selectOption({ label: 'Cuatro episodios' });
+  await expect.poll(async () => (await auditLog(page)).length).toBe(4);
+  // The reason saves when leaving the field; what is typed next must survive that save.
+  await card.getByLabel('Razón de la elección').fill('Hay un hueco claro');
+  await card.getByLabel('Responsable').click();
+  // Wait until the reason is saved (create, 2 options, choice, reason), then type: a re-render now would lose focus.
+  await expect.poll(async () => (await auditLog(page)).length).toBe(5);
+  await page.keyboard.type('Dirección');
+  await expect(card.getByLabel('Responsable')).toBeFocused();
+  await expect(card.getByLabel('Responsable')).toHaveValue('Dirección');
+  await card.getByRole('button', { name: 'Confirmar decisión' }).click();
+  await expect(card).toContainText('Estado: decidida');
+  await expect(card.getByLabel('Responsable')).toHaveValue('Dirección');
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await card.getByRole('button', { name: 'Borrar', exact: true }).click();
+  await expect(card).toHaveCount(1);
+  page.once('dialog', dialog => { expect(dialog.message()).toContain('«Serie de tranvías»'); dialog.accept(); });
+  await card.getByRole('button', { name: 'Borrar', exact: true }).click();
+  await expect(page.locator('#decision-list')).toContainText('Sin decisiones en esta vista');
+
+  expect((await auditLog(page)).map(e => e.action)).toEqual(['decision.create', 'decision.add-option', 'decision.add-option', 'decision.edit', 'decision.edit', 'decision.edit', 'decision.confirm', 'object.delete']);
+});

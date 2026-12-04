@@ -4,6 +4,8 @@
 // Principle: an AI assistant can only PROPOSE; a person approves; the same validated action then runs.
 
 import { isPlaceKey } from './ontology.js';
+import { addDays as addDaysIso, confirmable, decisionFromResearch, VERDICTS } from './decisions-core.js';
+import { researchSummary } from './research.js';
 
 export const ACTORS = { user: 'usuario', ai: 'asistente-ia' };
 /** Objects that can be associated with places, and the justification every association needs. */
@@ -69,6 +71,13 @@ function researchAdditions(p, r) {
   return { terms, examples, channels };
 }
 const RESEARCH_PARTS = { term: ['terms', 'text', 'término quitado'], example: ['examples', 'videoId', 'ejemplo quitado'], channel: ['channels', 'channelId', 'canal quitado'], evidence: ['evidence', 'id', 'evidencia quitada'] };
+
+// Decisions: the limits of backup.js (STRUCTURED.decision). Free-text fields edited in place.
+const DECISION_TEXT = { question: 300, reason: 2000, uncertainties: 2000, owner: 120, hypothesis: 2000, expected: 1000 };
+const decisionOf = (p, ctx) => (ctx.get?.(p.id)?.type === 'decision' ? ctx.get(p.id) : null);
+const decisionCriterion = (p, ctx) => (!decisionOf(p, ctx) ? 'La decisión no existe.' : null);
+const decisionLabel = (p, ctx) => clip(ctx.get?.(p.id)?.title || 'Decisión', 80);
+const shortId = ctx => String(ctx.newId()).replace(/-/g, '').slice(0, 8);
 
 function addDays(isoDate, days) {
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -492,6 +501,99 @@ export const ACTION_TYPES = {
       if (p.goalId !== undefined) parts.push(blank(p.goalId) ? 'sin objetivo' : `objetivo «${clip(ctx.get?.(p.goalId)?.title, 60)}»`);
       return `«${researchLabel(p, ctx)}»: ${parts.join(', ')}`;
     }
+  },
+  'decision.create': {
+    label: 'Registrar decisión', sensitive: false,
+    criteria: [p => (blank(p.title) ? 'La decisión necesita un título.' : null)],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'decision', status: 'propuesta', title: clip(p.title, 200), finding: clip(p.finding, 2000), question: clip(p.question, 300),
+      options: [], chosen: '', reason: '', uncertainties: '', owner: '', followUps: [], goalId: '', recommendationId: '', hypothesis: '', expected: '', researchId: '',
+      evidenceRefs: blank(p.ref) ? [] : [{ kind: 'fuente', label: 'Referencia', ref: clip(p.ref, 300) }], workItemId: '', publishedVideoId: '', reviewDate: '', outcome: null, createdAt: ctx.now }] }),
+    summary: p => `Decisión registrada: «${clip(p.title, 120)}»`
+  },
+  'decision.from-research': {
+    label: 'Registrar decisión desde una investigación', sensitive: false,
+    criteria: [
+      (p, ctx) => (ctx.get?.(p.researchId)?.type !== 'research' ? 'La investigación no existe.' : null),
+      (p, ctx) => { const r = ctx.get?.(p.researchId); return r?.type === 'research' && blank(r.proposal?.title) && blank(r.title) ? 'La investigación necesita un tema o un título de propuesta.' : null; }
+    ],
+    // The decision quotes the research's evidence and examples; the summary records how ready the research was.
+    apply: (p, ctx) => {
+      const r = ctx.get(p.researchId);
+      return { save: [{ ...decisionFromResearch(r, researchSummary(r).text, ctx.now), id: ctx.newId() }] };
+    },
+    summary: (p, ctx) => `Decisión desde la investigación «${clip(ctx.get?.(p.researchId)?.title, 100)}»`
+  },
+  'decision.edit': {
+    label: 'Editar decisión', sensitive: false,
+    criteria: [
+      decisionCriterion,
+      p => ([...Object.keys(DECISION_TEXT), 'chosen', 'reviewDate'].every(k => p[k] === undefined) ? 'No hay ningún cambio que guardar.' : null),
+      p => (Object.keys(DECISION_TEXT).some(k => p[k] !== undefined && typeof p[k] !== 'string') ? 'Algún campo no es texto.' : null),
+      (p, ctx) => (p.chosen !== undefined && !blank(p.chosen) && !(decisionOf(p, ctx)?.options || []).some(o => o.id === p.chosen) ? 'La opción elegida no está entre las opciones.' : null),
+      p => (p.reviewDate !== undefined && !blank(p.reviewDate) && !DATE.test(p.reviewDate) ? 'La fecha de revisión debe usar AAAA-MM-DD.' : null)
+    ],
+    apply: (p, ctx) => {
+      const changes = {};
+      for (const [key, max] of Object.entries(DECISION_TEXT)) if (p[key] !== undefined) changes[key] = clip(p[key], max);
+      if (p.chosen !== undefined) changes.chosen = blank(p.chosen) ? '' : p.chosen;
+      if (p.reviewDate !== undefined) changes.reviewDate = blank(p.reviewDate) ? '' : p.reviewDate;
+      return { save: [{ ...decisionOf(p, ctx), ...changes }] };
+    },
+    summary: (p, ctx) => {
+      const names = { question: 'pregunta', reason: 'razón', uncertainties: 'incertidumbres', owner: 'responsable', hypothesis: 'hipótesis', expected: 'resultado esperado', chosen: 'opción elegida', reviewDate: 'fecha de revisión' };
+      return `«${decisionLabel(p, ctx)}»: ${Object.keys(names).filter(k => p[k] !== undefined).map(k => names[k]).join(', ')}`;
+    }
+  },
+  'decision.add-option': {
+    label: 'Añadir opción a una decisión', sensitive: false,
+    criteria: [decisionCriterion, p => (blank(p.text) ? 'Escribe la opción.' : null),
+      (p, ctx) => ((decisionOf(p, ctx)?.options || []).length >= 10 ? 'Como máximo 10 opciones.' : null)],
+    apply: (p, ctx) => { const d = decisionOf(p, ctx); return { save: [{ ...d, options: [...(d.options || []), { id: shortId(ctx), text: clip(p.text, 300) }] }] }; },
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}»: opción añadida: ${clip(p.text, 150)}`
+  },
+  'decision.remove-option': {
+    label: 'Quitar opción de una decisión', sensitive: false,
+    criteria: [decisionCriterion, (p, ctx) => (decisionOf(p, ctx) && !(decisionOf(p, ctx).options || []).some(o => o.id === p.optionId) ? 'Esa opción ya no está.' : null)],
+    // Removing the chosen option also clears the choice: a decision never points to an option it does not have.
+    apply: (p, ctx) => { const d = decisionOf(p, ctx); return { save: [{ ...d, options: d.options.filter(o => o.id !== p.optionId), chosen: d.chosen === p.optionId ? '' : d.chosen }] }; },
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}»: opción quitada: ${clip((decisionOf(p, ctx)?.options || []).find(o => o.id === p.optionId)?.text, 150)}`
+  },
+  'decision.add-follow-up': {
+    label: 'Añadir seguimiento a una decisión', sensitive: false,
+    criteria: [decisionCriterion, p => (blank(p.text) ? 'Escribe la acción de seguimiento.' : null),
+      (p, ctx) => ((decisionOf(p, ctx)?.followUps || []).length >= 30 ? 'Como máximo 30 acciones de seguimiento.' : null)],
+    apply: (p, ctx) => { const d = decisionOf(p, ctx); return { save: [{ ...d, followUps: [...(d.followUps || []), { id: shortId(ctx), text: clip(p.text, 300), done: false }] }] }; },
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}»: seguimiento añadido: ${clip(p.text, 150)}`
+  },
+  'decision.set-follow-up': {
+    label: 'Marcar seguimiento', sensitive: false,
+    criteria: [decisionCriterion, (p, ctx) => (decisionOf(p, ctx) && !(decisionOf(p, ctx).followUps || []).some(f => f.id === p.followUpId) ? 'Ese seguimiento ya no está.' : null),
+      p => (typeof p.done !== 'boolean' ? 'Indica si está hecho.' : null)],
+    apply: (p, ctx) => { const d = decisionOf(p, ctx); return { save: [{ ...d, followUps: d.followUps.map(f => (f.id === p.followUpId ? { ...f, done: p.done } : f)) }] }; },
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}»: seguimiento ${p.done ? 'hecho' : 'pendiente'}: ${clip((decisionOf(p, ctx)?.followUps || []).find(f => f.id === p.followUpId)?.text, 120)}`
+  },
+  'decision.confirm': {
+    label: 'Confirmar decisión', sensitive: false,
+    criteria: [
+      decisionCriterion,
+      (p, ctx) => (decisionOf(p, ctx) && decisionOf(p, ctx).status !== 'propuesta' ? 'La decisión ya está confirmada.' : null),
+      (p, ctx) => { const missing = decisionOf(p, ctx) ? confirmable(decisionOf(p, ctx)) : []; return missing.length ? `Para confirmar falta: ${missing.join(', ')}.` : null; }
+    ],
+    apply: (p, ctx) => ({ save: [{ ...decisionOf(p, ctx), status: 'decidida', decidedAt: ctx.now }] }),
+    summary: (p, ctx) => `Decisión confirmada: «${decisionLabel(p, ctx)}»`
+  },
+  'decision.publish': {
+    label: 'Marcar decisión como publicada', sensitive: false,
+    criteria: [decisionCriterion, p => (!VIDEO.test(String(p.videoId || '').trim()) ? 'El ID de video debe tener 11 caracteres.' : null)],
+    // The review date, if none was set, is 28 days after publication: enough for a first reading of the results.
+    apply: (p, ctx) => { const d = decisionOf(p, ctx); return { save: [{ ...d, publishedVideoId: String(p.videoId).trim(), status: 'publicada', publishedAt: ctx.today, reviewDate: d.reviewDate || addDaysIso(ctx.today, 28) }] }; },
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}» publicada como ${String(p.videoId || '').trim()}`
+  },
+  'decision.review': {
+    label: 'Registrar revisión de una decisión', sensitive: false,
+    criteria: [decisionCriterion, p => (!VERDICTS.includes(p.verdict) ? 'Elige si la hipótesis se confirmó, se refutó o no es concluyente.' : null)],
+    apply: (p, ctx) => ({ save: [{ ...decisionOf(p, ctx), outcome: { verdict: p.verdict, text: clip(p.text, 2000), reviewedAt: ctx.now }, status: 'revisada' }] }),
+    summary: (p, ctx) => `«${decisionLabel(p, ctx)}» revisada: ${p.verdict}`
   },
   'backup.restore': {
     label: 'Restaurar respaldo', sensitive: true,

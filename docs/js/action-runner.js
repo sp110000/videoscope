@@ -35,7 +35,8 @@ export async function perform(name, params, options) {
     for (const old of log.slice(MAX_LOG)) await deleteRecord(old.id);
     return outcome;
   });
-  window.dispatchEvent(new CustomEvent('videoscope:objects-changed', { detail: { action: name, ids: result.saved.map(r => r.id).concat(result.removed), types: result.types } }));
+  // origin lets the module that ran the action skip its own event when it already refreshed what it needs.
+  window.dispatchEvent(new CustomEvent('videoscope:objects-changed', { detail: { action: name, ids: result.saved.map(r => r.id).concat(result.removed), types: result.types, origin: options?.origin || '' } }));
   if (result.saved.some(r => r.type === 'work-item') || result.removed.length) window.dispatchEvent(new CustomEvent('videoscope:workspace-changed'));
   return result;
 }

@@ -189,7 +189,7 @@ test('lo que escriben las acciones nuevas cabe en un respaldo válido', async ()
 });
 
 test('los módulos migrados no escriben directamente en IndexedDB', () => {
-  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js']) {
+  for (const file of ['docs/js/workspace.js', 'docs/js/references.js', 'docs/js/research-ui.js', 'docs/js/decisions.js']) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /\b(saveRecord|deleteRecord|deleteRecordsByType|replaceAllRecords)\b/, file);
   }
@@ -241,5 +241,48 @@ test('investigación: crear, añadir sin duplicados, anotar, evidencias, editar 
   // create, add, two annotations, evidence, edit and remove.
   assert.equal(logs().length, 7);
   // What the actions wrote is still a restorable backup.
+  assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
+});
+
+test('decisiones: marco completo antes de confirmar, opciones, seguimiento, publicación y revisión', async () => {
+  const { map, ctx, logs } = memoryStore([{ id: 'inv', type: 'research', title: 'Tranvías', proposal: { title: 'Medellín en tranvía' }, opportunity: 'Mapas superpuestos',
+    evidence: [{ id: 'e1', text: 'Nadie usa planos de 1921', stance: 'favor', ref: '' }], examples: [{ videoId: 'abcdefghijk', stance: 'favor', note: '' }], terms: [], channels: [] }]);
+  assert.match(checkAction('decision.create', { title: '' }, ctx()).failures.join(' '), /título/);
+  const { saved: [d] } = await runAction('decision.create', { title: 'Serie de tranvías', question: '¿Hacemos la serie?', ref: 'Informe propio' }, ctx());
+  assert.deepEqual([d.status, d.evidenceRefs[0].ref], ['propuesta', 'Informe propio']);
+
+  assert.equal(checkAction('decision.confirm', { id: d.id }, ctx()).failures[0], 'Para confirmar falta: al menos dos opciones, la opción elegida, la razón.');
+  const { saved: [withA] } = await runAction('decision.add-option', { id: d.id, text: 'Sí, cuatro episodios' }, ctx());
+  await runAction('decision.add-option', { id: d.id, text: 'No por ahora' }, ctx());
+  const a = withA.options[0].id;
+  assert.match(checkAction('decision.edit', { id: d.id, chosen: 'zzz' }, ctx()).failures.join(' '), /no está entre las opciones/);
+  await runAction('decision.edit', { id: d.id, chosen: a, reason: ' Hay hueco ', owner: 'Dirección' }, ctx());
+  assert.deepEqual([map.get(d.id).reason, map.get(d.id).owner], ['Hay hueco', 'Dirección']);
+  // Removing the chosen option clears the choice.
+  await runAction('decision.remove-option', { id: d.id, optionId: a }, ctx());
+  assert.equal(map.get(d.id).chosen, '');
+  const { saved: [again] } = await runAction('decision.add-option', { id: d.id, text: 'Sí, dos episodios' }, ctx());
+  await runAction('decision.edit', { id: d.id, chosen: again.options.at(-1).id }, ctx());
+  const confirmed = await runAction('decision.confirm', { id: d.id }, ctx());
+  assert.deepEqual([confirmed.saved[0].status, confirmed.saved[0].decidedAt], ['decidida', NOW]);
+  assert.match(checkAction('decision.confirm', { id: d.id }, ctx()).failures.join(' '), /ya está confirmada/);
+
+  const { saved: [withFollow] } = await runAction('decision.add-follow-up', { id: d.id, text: 'Pedir planos al archivo' }, ctx());
+  await runAction('decision.set-follow-up', { id: d.id, followUpId: withFollow.followUps[0].id, done: true }, ctx());
+  assert.equal(map.get(d.id).followUps[0].done, true);
+
+  assert.match(checkAction('decision.publish', { id: d.id, videoId: 'corto' }, ctx()).failures.join(' '), /11 caracteres/);
+  await runAction('decision.publish', { id: d.id, videoId: ' ZYXWVUTSRQP ' }, ctx());
+  assert.deepEqual([map.get(d.id).publishedVideoId, map.get(d.id).status, map.get(d.id).reviewDate], ['ZYXWVUTSRQP', 'publicada', '2027-01-01']);
+  assert.match(checkAction('decision.review', { id: d.id, verdict: 'genial' }, ctx()).failures.join(' '), /confirmó/);
+  await runAction('decision.review', { id: d.id, verdict: 'confirmada', text: 'Más vistas que la mediana' }, ctx());
+  assert.deepEqual([map.get(d.id).status, map.get(d.id).outcome.verdict], ['revisada', 'confirmada']);
+
+  const { saved: [fromResearch] } = await runAction('decision.from-research', { researchId: 'inv' }, ctx());
+  assert.deepEqual([fromResearch.researchId, fromResearch.title, fromResearch.hypothesis], ['inv', 'Medellín en tranvía', 'Mapas superpuestos']);
+  assert.equal(fromResearch.evidenceRefs.length, 2);
+  assert.match(checkAction('decision.from-research', { researchId: 'nope' }, ctx()).failures.join(' '), /no existe/);
+  // create, 3 options added, 2 edits, 1 option removed, confirm, follow-up added and marked, publish, review, from research.
+  assert.equal(logs().length, 13);
   assert.equal(validateBackup(JSON.parse(await createBackup([...map.values()], NOW))).length, map.size);
 });
