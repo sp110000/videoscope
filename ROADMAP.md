@@ -149,4 +149,4 @@ La aplicación final debe verse y manejarse de forma parecida a Google Earth: **
 - **Nivel avanzado de YouTube:** métricas derivadas e históricos siguen cerrados hasta la autorización y auditoría según [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md).
 
 
-**Decisión del propietario (2026-12-04):** nada que dependa de terceros. Sólo coste 0 o código abierto. Quedan descartadas las imágenes de satélite de proveedores. La única vía compatible para el relieve son los rásteres de dominio público de Natural Earth, alojados en el propio sitio, y sólo si el propietario lo pide.
+**Decisión del propietario (2026-12-04):** nada que dependa de terceros. Sólo coste 0 o código abierto. Quedan descartadas las imágenes de satélite de proveedores. Relieve: **hecho (0.11.0)** con el ráster de dominio público de Natural Earth 1:50m alojado en el propio sitio, a petición del propietario.

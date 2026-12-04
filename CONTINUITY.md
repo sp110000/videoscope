@@ -398,3 +398,5 @@ Por indicación expresa del propietario, desde aquí se trabaja sólo en `main`.
 - **Decisiones:** las «oportunidades» son las hipótesis abiertas que el propietario asoció al país, para no inventar un tipo de dato sin evidencia. La noche es una orientación visual, no un dato. No se añadieron imágenes de satélite (licencia y coste requieren autorización).
 - **Límite conocido:** el globo empieza bajo la cabecera de la vista y su barra de herramientas; no es pantalla completa absoluta, para no quitar interfaz existente.
 - **Siguiente:** quedan las tareas 4, 6 y 9 (bloqueadas por datos reales o sin necesidad todavía). Bloqueos del propietario: exportación original de Studio, clave real en el dominio, probar señales y audiencia con datos reales, y decidir sobre imágenes de satélite.
+
+- **0.11.0:** relieve autoalojado de Natural Earth (opción `#geo-relief`, `paintOrthographic`). Regla del propietario: nada que dependa de terceros; sólo coste 0, dominio público o código abierto. El propietario va a exportar sus datos de Studio para cerrar la tarea 9 (y después la 4).

@@ -130,3 +130,9 @@ Técnicas aplicadas:
 - `search.list` con `regionCode` gasta el cupo de búsqueda (100 llamadas al día por defecto).
 - Las señales de YouTube viven en memoria: se pierden al recargar, por diseño (políticas de retención).
 - Los módulos de investigación anteriores todavía escriben directamente en IndexedDB. Las asociaciones de lugar, las hipótesis y las decisiones creadas desde el globo sí pasan por acciones.
+
+## Relieve (0.11.0)
+- **Origen:** Natural Earth 1:50m «Natural Earth I with Shaded Relief and Water» (`NE1_50M_SR_W.zip`, descargado de naciscdn.org el 2026-12-04). SHA-256 del zip: `9e85417223414bbed425aea5dca0f0b4c5661fc94d4f14494140a21a08dfa450`; del TIFF 10800×5400: `22a4d66193002df6d4f1fa59655196cde48eba232fd7f60ed2f3bba5004a65ee`.
+- **Transformación:** reducido con Lanczos a 2048×1024 y guardado como JPEG de calidad 82 (`docs/data/relief-ne1-50m-2048.jpg`, 250 KB).
+- **Licencia:** dominio público. Se atribuye igualmente en el pie del mapa.
+- **Uso:** opcional, sin servicios externos en ejecución. Es una ilustración cartográfica, no una imagen de satélite.

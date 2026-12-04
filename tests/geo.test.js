@@ -248,3 +248,23 @@ test('punto subsolar aproximado y noche: equinoccio, solsticio y mediodía UTC',
   assert.equal(isNightAt([0, 0], eq), false, 'Greenwich a mediodía es de día');
   assert.equal(isNightAt([180, 0], eq), true, 'el antimeridiano a mediodía UTC es de noche');
 });
+
+test('paintOrthographic maps the texture with the same geometry as orthographic().invert', async () => {
+  const { paintOrthographic, orthographic: ortho } = await import('../docs/js/geo.js');
+  // Synthetic texture: west half red, east half blue, northern quarter green row band.
+  const sw = 8, sh = 4, data = new Uint8ClampedArray(sw * sh * 4);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { const i = (y * sw + x) * 4; data.set(y === 0 ? [0, 255, 0, 255] : x < 4 ? [255, 0, 0, 255] : [0, 0, 255, 255], i); }
+  const n = 41, out = { width: n, height: n, data: new Uint8ClampedArray(n * n * 4) };
+  paintOrthographic({ width: sw, height: sh, data }, out, { lon0: -90, lat0: 0 });
+  const px = (x, y) => [...out.data.slice((y * n + x) * 4, (y * n + x) * 4 + 4)];
+  assert.deepEqual(px(20, 20), [255, 0, 0, 255]);
+  assert.deepEqual(px(0, 0), [0, 0, 0, 0]);
+  assert.deepEqual(px(20, 1), [0, 255, 0, 255]);
+  paintOrthographic({ width: sw, height: sh, data }, out, { lon0: 90, lat0: 0 });
+  assert.deepEqual(px(20, 20), [0, 0, 255, 255]);
+  // Agreement with invert on an off-centre pixel.
+  const p = ortho({ lon0: 30, lat0: 40, r: n / 2, cx: n / 2, cy: n / 2 }).invert(30.5, 12.5);
+  paintOrthographic({ width: sw, height: sh, data }, out, { lon0: 30, lat0: 40 });
+  const expected = p[1] >= 45 ? [0, 255, 0, 255] : p[0] < 0 ? [255, 0, 0, 255] : [0, 0, 255, 255];
+  assert.deepEqual(px(30, 12), expected);
+});

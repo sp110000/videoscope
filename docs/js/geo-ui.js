@@ -5,7 +5,7 @@
 import { listAllRecords } from './db.js';
 import { perform } from './action-runner.js';
 import { buildGraph, describeObject, isPlaceKey, LINK_LABELS } from './ontology.js';
-import { decodeCountries, equirectangular, GEO_DATA_URL, greatCircle, orthographic, projectRing, countryAt, isNightAt, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
+import { decodeCountries, equirectangular, GEO_DATA_URL, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
 import { aggregateByPlace, audienceInCountry, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PLACEABLE, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
 import { geoObservations, observeRegionResults } from './geo-observations.js';
 import { currentSelection, placeLabel, select } from './selection.js';
@@ -30,9 +30,10 @@ const S = {
   expanded: new Set(), hypothesisResearch: '',
   layers: new Set([...Object.keys(GEO_RELATIONS), ...Object.keys(LAYERS_EXTRA)]),
   filters: { topic: '', from: '', to: '', groups: Object.keys(PROVENANCE_GROUPS), coverage: 'todos' },
-  autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
+  relief: { on: false, src: null, img: null, cache: null, key: '', loading: null }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
 };
 
+const reliefOn = () => S.relief.on && !!S.relief.src;
 const status = (m, error = false) => { const s = $('geo-status'); if (s) { s.textContent = m; s.classList.toggle('error', error); } };
 const visible = () => ['globe', 'map'].includes(document.body.dataset.view) && !S.noMap;
 const countryOf = key => S.byKey.get(key);
@@ -143,6 +144,35 @@ function polyline(ctx, points, proj) {
   ctx.stroke();
 }
 
+const RELIEF_URL = 'data/relief-ne1-50m-2048.jpg';
+/** Loads the self-hosted Natural Earth relief once, only when asked for. */
+function loadRelief() {
+  if (S.relief.loading) return S.relief.loading;
+  S.relief.loading = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
+      S.relief.img = img; S.relief.src = x.getImageData(0, 0, c.width, c.height); resolve();
+    };
+    img.onerror = () => { S.relief.loading = null; reject(new Error('relief')); };
+    img.src = RELIEF_URL;
+  });
+  return S.relief.loading;
+}
+function drawReliefGlobe(ctx, proj) {
+  const n = Math.max(64, Math.min(S.drag || S.autoRotate || S.anim ? 480 : 900, Math.round(2 * proj.r * S.backing)));
+  const key = `${n}|${proj.lon0.toFixed(2)}|${proj.lat0.toFixed(2)}`;
+  if (S.relief.key !== key) {
+    if (!S.relief.cache || S.relief.cache.width !== n) { S.relief.cache = document.createElement('canvas'); S.relief.cache.width = S.relief.cache.height = n; }
+    const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(n, n);
+    paintOrthographic(S.relief.src, out, { lon0: proj.lon0, lat0: proj.lat0 });
+    cx.putImageData(out, 0, 0); S.relief.key = key;
+  }
+  if (n === 480 && !S.relief.sharpen) S.relief.sharpen = setTimeout(() => { S.relief.sharpen = 0; requestDraw(); }, 250);
+  ctx.drawImage(S.relief.cache, proj.cx - proj.r, proj.cy - proj.r, 2 * proj.r, 2 * proj.r);
+}
+
 function draw() {
   const { ctx, w, h } = S;
   if (!ctx || !w) return;
@@ -158,9 +188,11 @@ function draw() {
     g.addColorStop(0, '#12304f'); g.addColorStop(1, COLORS.sphere);
     ctx.beginPath(); ctx.arc(proj.cx, proj.cy, proj.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
     ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(80,170,255,0.12)'; ctx.stroke();
+    if (reliefOn()) drawReliefGlobe(ctx, proj);
   } else {
     const [x0, y0] = proj.project(-180, 90), [x1, y1] = proj.project(180, -90);
     ctx.fillStyle = COLORS.sphere; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    if (reliefOn()) ctx.drawImage(S.relief.img, x0, y0, x1 - x0, y1 - y0);
   }
   ctx.lineWidth = 1; ctx.strokeStyle = COLORS.grid;
   for (const line of GRATICULE) polyline(ctx, line, proj);
@@ -170,9 +202,12 @@ function draw() {
     const path = countryPath(c, proj);
     if (!path) continue;
     const info = S.places.get(c.key);
-    ctx.globalAlpha = inRegion(c) ? 1 : 0.35;
+    const plain = c.key !== S.selected && !(S.shade && S.shade.mode !== 'relaciones') && !info;
+    // With relief, plain land stays almost clear so the terrain shows; countries with evidence keep a tint.
+    ctx.globalAlpha = (inRegion(c) ? 1 : 0.35) * (reliefOn() ? (plain ? 0.08 : 0.6) : 1);
     ctx.fillStyle = c.key === S.selected ? COLORS.selected : S.shade && S.shade.mode !== 'relaciones' ? shadeColor(c) : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land;
     ctx.fill(path, 'evenodd');
+    ctx.globalAlpha = inRegion(c) ? 1 : 0.35;
     ctx.lineWidth = 0.6; ctx.strokeStyle = COLORS.border; ctx.stroke(path);
     if (S.dayNight && S.sun && isNightAt(c.label, S.sun)) { ctx.fillStyle = 'rgba(2,6,20,0.5)'; ctx.fill(path, 'evenodd'); }
     if (c.key === S.hover && c.key !== S.selected) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(path); }
@@ -754,6 +789,16 @@ function buildControls() {
   }
   const dayNight = $('geo-daynight');
   if (dayNight) dayNight.addEventListener('change', () => { S.dayNight = dayNight.checked; S.sun = subsolarPoint(new Date()); renderLegend(); requestDraw(); });
+  const relief = $('geo-relief');
+  if (relief) relief.addEventListener('change', async () => {
+    S.relief.on = relief.checked;
+    if (S.relief.on && !S.relief.src) {
+      status('Cargando el relieve (250 KB, desde este mismo sitio)…');
+      try { await loadRelief(); status('Relieve cargado: Natural Earth 1:50m, dominio público.'); }
+      catch { S.relief.on = relief.checked = false; status('No se pudo cargar el relieve.', true); }
+    }
+    renderLegend(); requestDraw();
+  });
   const colorBy = $('geo-color');
   if (colorBy) colorBy.addEventListener('change', () => { S.colorBy = colorBy.value; applyFilters(); renderLegend(); });
   const groups = $('geo-groups');
@@ -806,6 +851,7 @@ function renderLegend() {
   const root = $('geo-legend');
   root.replaceChildren(el('summary', 'Cómo leer el globo y el mapa'));
   const swatch = (color, text) => { const p = el('p', undefined, 'geo-swatch'); const s = el('span'); s.style.background = color; p.append(s, ` ${text}`); return p; };
+  if (reliefOn()) root.append(el('p', 'Fondo: relieve sombreado e hipsometría de Natural Earth 1:50m (NE1_50M_SR_W, dominio público), alojado en este sitio y reducido a 2048×1024. Es una ilustración del terreno, no una imagen de satélite ni de una fecha concreta.', 'module-help'));
   if (S.dayNight) root.append(swatch('rgba(2,6,20,0.9)', `Noche ahora, aproximada (Sol bajo el horizonte en el punto central de cada país, según la hora de este dispositivo; punto subsolar ${S.sun ? `${S.sun.lat.toFixed(1)}°, ${S.sun.lon.toFixed(1)}°` : ''}). Orienta, no mide nada.`));
   if (S.shade?.mode === 'audiencia') root.append(swatch('rgba(244,162,97,1)', `Más intenso: mayor porcentaje de las visualizaciones de tu canal (último informe de país; ${S.shade.map.size} país(es) con datos). Sin informe no se colorea nada.`));
   if (S.shade?.mode === 'oportunidades') root.append(swatch('rgba(233,196,106,1)', `Más intenso: más hipótesis abiertas que asociaste al país (${S.shade.map.size} país(es)). Es tu juicio con evidencia, no una medición.`));

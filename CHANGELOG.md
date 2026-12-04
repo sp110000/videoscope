@@ -2,6 +2,13 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.11.0] — 2026-12-04 — Publicada en `main` (caché v25)
+
+**Relieve autoalojado (decisión del propietario: sin terceros, coste 0, dominio público o código abierto).**
+- Opción «Relieve (Natural Earth)» en el globo y el mapa: relieve sombreado con hipsometría Natural Earth 1:50m (NE1_50M_SR_W, dominio público), reducido a 2048×1024 JPEG (250 KB) y servido desde el propio sitio. Desactivado por defecto: no se descarga hasta que se activa. No cambia la CSP.
+- `paintOrthographic` (geo.js) proyecta la textura sobre el globo píxel a píxel, con la misma geometría que `orthographic().invert` (prueba unitaria); resolución reducida mientras gira o se arrastra.
+- La leyenda dice que es una ilustración del terreno, no una imagen de satélite ni de una fecha.
+
 ## [0.10.0] — 2026-12-04 — Publicada en `main` (caché v24)
 
 **La Tierra como centro, tareas 16–18.**

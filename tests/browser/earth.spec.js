@@ -143,3 +143,23 @@ test('noche y día aproximados: opcionales, explicados en la leyenda y sin datos
   await expect(page.locator('#geo-legend')).toContainText('Orienta, no mide nada.');
   expect(external).toEqual([]);
 });
+
+test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el propio sitio, y pinta el globo', async ({ page }) => {
+  const requests = [];
+  page.on('request', r => requests.push(r.url()));
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect(page.locator('#geo-relief')).not.toBeChecked();
+  expect(requests.some(u => u.includes('relief-'))).toBe(false);
+  const centre = () => page.evaluate(() => { const c = document.getElementById('geo-canvas'); const x = c.getContext('2d'); const d = x.getImageData(c.width / 2, c.height / 2, 1, 1).data; return [...d]; });
+  const before = await centre();
+  await page.check('#geo-relief');
+  await expect(page.locator('#geo-status')).toContainText('Relieve cargado');
+  await expect(page.locator('#geo-legend')).toContainText('no una imagen de satélite');
+  await page.waitForTimeout(400);
+  expect(await centre()).not.toEqual(before);
+  expect(requests.filter(u => u.includes('relief-')).every(u => u.startsWith('http://127.0.0.1'))).toBe(true);
+  expect(requests.filter(u => !u.startsWith('http://127.0.0.1'))).toEqual([]);
+  await page.click('a[data-geo-mode="map"]');
+  await expect(page.locator('#geo-relief')).toBeChecked();
+});
