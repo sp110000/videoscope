@@ -127,7 +127,7 @@ La aplicación final debe verse y manejarse de forma parecida a Google Earth: **
 3. ~~Auditar accesibilidad y uso en móvil en cada vista.~~ **Hecho (4286aa9, publicado en 0.7.1):** `tests/helpers/a11y.js` y `a11y.spec.js`. Pendiente: probar con un lector de pantalla real.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
 5. ~~Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.~~ **Hecho (9956713, publicado en 0.8.0):** casilla al descargar, frase al restaurar; PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM. Ver [SECURITY.md](SECURITY.md#datos-locales-y-cifrado).
-6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
+6. **Revisada (2026-12-04), sin cambios:** ninguna fuente que usa VideoScope da datos por región o ciudad (Analytics, país del canal y búsqueda por región son por país). Dibujar fronteras subnacionales sin datos sería decorativo. Se reabre cuando haya datos subnacionales. Si se hace, sólo con datos de dominio público autoalojados (Natural Earth) y código abierto, sin servicios de terceros en ejecución ni coste.
 7. ~~Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.~~ **Hecho (0.8.3):** «Tu audiencia en este país» en el panel del globo y del mapa: visualizaciones del último informe de país, su porcentaje sobre las visualizaciones con país identificado y el cambio frente a un periodo anterior sólo si es del mismo canal, tiene los mismos días y no se solapa; si no, dice por qué. Sin informe no aparece nada. Pendiente: probarlo con un informe real.
 8. ~~Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada.~~ **Hecho (4286aa9).** Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
 9. Importador de Studio: cerrar el contraste del formato con una exportación original del propietario (`scripts/check-studio-export.mjs`). Si aparece otra configuración regional, añadir sus encabezados sólo con esa evidencia.
@@ -147,3 +147,6 @@ La aplicación final debe verse y manejarse de forma parecida a Google Earth: **
 - **Conexión de la PWA HTTPS a modelos locales:** depende de CORS y de los controles de red privada del navegador.
 - **Feeds RSS:** dependen del CORS de cada origen.
 - **Nivel avanzado de YouTube:** métricas derivadas e históricos siguen cerrados hasta la autorización y auditoría según [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md).
+
+
+**Decisión del propietario (2026-12-04):** nada que dependa de terceros. Sólo coste 0 o código abierto. Quedan descartadas las imágenes de satélite de proveedores. La única vía compatible para el relieve son los rásteres de dominio público de Natural Earth, alojados en el propio sitio, y sólo si el propietario lo pide.
