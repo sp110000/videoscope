@@ -166,3 +166,4 @@ body[data-theme=dark] .verdict-warning{color:#f2c46d}
 .title-structure .card-provenance{margin:10px 0 4px}
 .title-structure .check-list{padding-left:1.1rem;display:grid;gap:4px;font-size:11px;line-height:1.5}
 .geo-section{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.geo-section>summary{min-height:24px;font-weight:700;cursor:pointer}
+.launch-plan{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-bottom:16px}.launch-slot h4{margin:2px 0 8px}.launch-slot ol{margin:0 0 10px;padding-left:0;list-style:none;font-size:13px}.launch-slot li{margin:4px 0}.launch-empty{border-style:dashed}

@@ -2,6 +2,14 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.13.0] — 2026-12-04 — Publicada en `main` (caché v28)
+
+**Plan de lanzamiento: primeros 3 videos** (Crecimiento).
+- Cada uno de los 3 primeros videos sigue seis pasos: hipótesis con resultado esperado, decisión confirmada, proyecto, ficha con título elegido, publicación registrada y revisión con veredicto.
+- Un paso sólo cuenta como hecho si existe el registro que lo prueba. El plan no guarda nada propio: se calcula desde las decisiones, los proyectos y las fichas (`launch-plan.js`).
+- Los huecos se ocupan con las decisiones confirmadas, por orden de creación. Las propuestas se listan aparte para que las confirmes. Cada video enlaza a su siguiente paso y avisa si una revisión venció.
+- No predice resultados ni puntúa.
+
 ## [0.12.0] — 2026-12-04 — Publicada en `main` (caché v27)
 
 **Tarea 9: informe «Ubicación geográfica» de Studio.**

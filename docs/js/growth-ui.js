@@ -4,6 +4,7 @@ import { PROVENANCE } from './ontology.js';
 import { allDatasets, formatMetric } from './own-analytics.js';
 import { perform, todayLocal } from './action-runner.js';
 import { addDays } from './decisions-core.js';
+import { launchPlan } from './launch-plan.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
@@ -83,6 +84,35 @@ function fillProfile(profile) {
   set('profile-formats', profile.formats || 'largos'); set('profile-notes', profile.notes);
 }
 
+const AREA = { decisions: 'Ir a Decisiones', content: 'Ir al Laboratorio' };
+function renderLaunch(plan) {
+  const root = $('launch-plan');
+  if (!root) return;
+  root.replaceChildren();
+  plan.slots.forEach((slot, i) => {
+    const card = el('article', undefined, 'module-card launch-slot');
+    card.dataset.decision = slot.decisionId;
+    card.append(el('p', `Video ${i + 1} · ${slot.done} de ${slot.steps.length} pasos`, 'eyebrow'), el('h4', slot.title));
+    const ol = el('ol', undefined, 'check-list');
+    for (const s of slot.steps) ol.append(el('li', `${s.done ? '✓' : s.due ? '⚠' : '○'} ${s.label} — ${s.detail}`, `check-${s.done ? 'ok' : 'revisar'}`));
+    card.append(ol);
+    if (slot.next) {
+      const a = el('a', `Siguiente: ${slot.next.label} (${AREA[slot.next.view] || 'abrir'})`, 'button secondary'); a.href = `#${slot.next.view}`; card.append(a);
+    } else card.append(el('p', 'Completo: hipótesis revisada con su resultado.', 'module-status'));
+    root.append(card);
+  });
+  for (let i = 0; i < plan.empty; i += 1) {
+    const card = el('article', undefined, 'module-card launch-slot launch-empty');
+    card.append(el('p', `Video ${plan.slots.length + i + 1} · sin decisión`, 'eyebrow'),
+      el('p', 'Se ocupa con la siguiente decisión que confirmes. Puedes crearla desde una investigación, desde una hipótesis en el globo o desde el asesor («Convertir en decisión»).', 'module-help'));
+    root.append(card);
+  }
+  if (plan.empty && plan.candidates.length) {
+    const p = el('p', `Decisiones propuestas sin confirmar: ${plan.candidates.map(c => `«${c.title}»`).join(', ')}. Confírmalas en Decisiones para que entren en el plan.`, 'module-help');
+    root.append(p);
+  }
+}
+
 export async function renderGrowth() {
   if (!$('advisor-list')) return;
   const today = todayLocal();
@@ -96,6 +126,7 @@ export async function renderGrowth() {
   goals.replaceChildren();
   if (!snapshot.goals.length) goals.append(el('p', 'Sin objetivos. Con un canal sin publicaciones, empieza por un objetivo de proceso.', 'notes-empty'));
   for (const g of snapshot.goals.sort((a, b) => (a.status === 'activa' ? 0 : 1) - (b.status === 'activa' ? 0 : 1) || a.deadline.localeCompare(b.deadline))) goals.append(goalItem(g, snapshot, today));
+  renderLaunch(launchPlan(snapshot, today));
   const list = $('advisor-list');
   list.replaceChildren();
   list.append(el('p', `Asesor v${ADVISOR_VERSION}: ${recommendations.length} recomendación(es) a partir de ${snapshot.research.length} investigación(es), ${snapshot.decisions.length} decisión(es), ${snapshot.references.length} canal(es) de referencia y ${snapshot.reports.length} informe(s). Reglas explícitas, sin puntuaciones de éxito.`, 'module-help'));
