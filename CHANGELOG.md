@@ -2,6 +2,16 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.13.1] — 2026-12-04 — Publicada en `main` (caché v29)
+
+**Rendimiento del relieve.** La proyección del relieve sobre el globo se calcula en un Web Worker de módulo propio (`relief-worker.js`), con la misma función pura `paintOrthographic`. Si el navegador no admite workers, se usa el camino síncrono anterior.
+- **Medición:** Chromium sin interfaz, 1280×900, rotación automática con relieve durante 3 s, CPU frenada 4× (CDP) para aproximar un móvil modesto.
+  - Antes: 28 tareas largas de 99–116 ms en el hilo principal.
+  - Después: ninguna.
+- Sin la CPU frenada, `paintOrthographic` tarda 9,8 ms a 480 px y 30,9 ms a 900 px (Node, mismo servidor).
+- Mientras el globo se mueve, el disco dibujado puede ir una petición por detrás; al parar vuelve a ser exacto.
+- Sin dependencias ni cambios de CSP: el worker se sirve desde el propio sitio (`script-src 'self'`).
+
 ## [0.13.0] — 2026-12-04 — Publicada en `main` (caché v28)
 
 **Plan de lanzamiento: primeros 3 videos** (Crecimiento).

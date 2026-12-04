@@ -136,3 +136,7 @@ Técnicas aplicadas:
 - **Transformación:** reducido con Lanczos a 2048×1024 y guardado como JPEG de calidad 82 (`docs/data/relief-ne1-50m-2048.jpg`, 250 KB).
 - **Licencia:** dominio público. Se atribuye igualmente en el pie del mapa.
 - **Uso:** opcional, sin servicios externos en ejecución. Es una ilustración cartográfica, no una imagen de satélite.
+
+## Rendimiento del relieve (0.13.1)
+- La textura se proyecta en `relief-worker.js` (Web Worker de módulo). El hilo principal sólo dibuja el último disco calculado. Se pide un cálculo cada vez: a 480 px mientras el globo se mueve y a 900 px cuando para.
+- **Medición** (Chromium sin interfaz, CPU frenada 4×, rotación automática durante 3 s): sin worker, 28 tareas largas de unos 105 ms; con worker, ninguna. Es una medida de laboratorio, no de un dispositivo real concreto.

@@ -30,7 +30,7 @@ const S = {
   expanded: new Set(), hypothesisResearch: '',
   layers: new Set([...Object.keys(GEO_RELATIONS), ...Object.keys(LAYERS_EXTRA)]),
   filters: { topic: '', from: '', to: '', groups: Object.keys(PROVENANCE_GROUPS), coverage: 'todos' },
-  relief: { on: false, src: null, img: null, cache: null, key: '', loading: null }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
+  relief: { on: false, src: null, img: null, cache: null, key: '', loading: null, worker: undefined, pending: '', lastMs: 0, sharpen: 0 }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
 };
 
 const reliefOn = () => S.relief.on && !!S.relief.src;
@@ -160,17 +160,46 @@ function loadRelief() {
   });
   return S.relief.loading;
 }
+// The worker paints; the main thread draws the latest painted disc. While the globe moves, that disc can be one
+// request behind (a fraction of a degree at the rotation speeds used); it is exact again as soon as it stops.
+function reliefWorker() {
+  if (S.relief.worker !== undefined) return S.relief.worker;
+  try {
+    const w = new Worker(new URL('./relief-worker.js', import.meta.url), { type: 'module' });
+    const copy = new Uint8ClampedArray(S.relief.src.data);
+    w.postMessage({ type: 'texture', width: S.relief.src.width, height: S.relief.src.height, buffer: copy.buffer }, [copy.buffer]);
+    w.onmessage = ({ data }) => {
+      S.relief.pending = '';
+      const c = S.relief.cache && S.relief.cache.width === data.n ? S.relief.cache : Object.assign(document.createElement('canvas'), { width: data.n, height: data.n });
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), data.n, data.n), 0, 0);
+      S.relief.cache = c; S.relief.key = data.key; S.relief.lastMs = data.ms;
+      requestDraw();
+    };
+    w.onerror = () => { w.terminate(); S.relief.worker = null; S.relief.pending = ''; requestDraw(); };
+    S.relief.worker = w;
+  } catch { S.relief.worker = null; }
+  return S.relief.worker;
+}
 function drawReliefGlobe(ctx, proj) {
-  const n = Math.max(64, Math.min(S.drag || S.autoRotate || S.anim ? 480 : 900, Math.round(2 * proj.r * S.backing)));
+  const moving = Boolean(S.drag || S.autoRotate || S.anim);
+  const n = Math.max(64, Math.min(moving ? 480 : 900, Math.round(2 * proj.r * S.backing)));
   const key = `${n}|${proj.lon0.toFixed(2)}|${proj.lat0.toFixed(2)}`;
   if (S.relief.key !== key) {
-    if (!S.relief.cache || S.relief.cache.width !== n) { S.relief.cache = document.createElement('canvas'); S.relief.cache.width = S.relief.cache.height = n; }
-    const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(n, n);
-    paintOrthographic(S.relief.src, out, { lon0: proj.lon0, lat0: proj.lat0 });
-    cx.putImageData(out, 0, 0); S.relief.key = key;
+    const worker = reliefWorker();
+    if (worker) {
+      // One request at a time; the next frame asks again with the orientation of that moment.
+      if (!S.relief.pending) { S.relief.pending = key; worker.postMessage({ type: 'paint', n, lon0: proj.lon0, lat0: proj.lat0, key }); }
+    } else {
+      if (!S.relief.cache || S.relief.cache.width !== n) { S.relief.cache = document.createElement('canvas'); S.relief.cache.width = S.relief.cache.height = n; }
+      const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(n, n);
+      const t = performance.now();
+      paintOrthographic(S.relief.src, out, { lon0: proj.lon0, lat0: proj.lat0 });
+      S.relief.lastMs = performance.now() - t;
+      cx.putImageData(out, 0, 0); S.relief.key = key;
+    }
   }
-  if (n === 480 && !S.relief.sharpen) S.relief.sharpen = setTimeout(() => { S.relief.sharpen = 0; requestDraw(); }, 250);
-  ctx.drawImage(S.relief.cache, proj.cx - proj.r, proj.cy - proj.r, 2 * proj.r, 2 * proj.r);
+  if (moving && !S.relief.sharpen) S.relief.sharpen = setTimeout(() => { S.relief.sharpen = 0; requestDraw(); }, 250);
+  if (S.relief.cache) ctx.drawImage(S.relief.cache, proj.cx - proj.r, proj.cy - proj.r, 2 * proj.r, 2 * proj.r);
 }
 
 function draw() {

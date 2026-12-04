@@ -163,6 +163,15 @@ test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el pr
   expect(await centre()).not.toEqual(before);
   expect(requests.filter(u => u.includes('relief-')).every(u => u.startsWith('http://127.0.0.1'))).toBe(true);
   expect(requests.filter(u => !u.startsWith('http://127.0.0.1'))).toEqual([]);
+  // Painted off the main thread by the module worker, served from this site.
+  expect(requests.some(u => u.endsWith('/js/relief-worker.js'))).toBe(true);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const turned = await centre();
+  await page.locator('#geo-canvas').focus();
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(centre).not.toEqual(turned);
+  expect(errors).toEqual([]);
   await page.click('a[data-geo-mode="map"]');
   await expect(page.locator('#geo-relief')).toBeChecked();
 });
