@@ -1,5 +1,7 @@
 export const BACKUP_FORMAT = 'videoscope-workspace';
 export const BACKUP_VERSION = 1;
+export const ENCRYPTED_BACKUP_FORMAT = 'videoscope-workspace-encrypted';
+export const ENCRYPTED_BACKUP_VERSION = 1;
 export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
@@ -106,13 +108,13 @@ export function validateBackup(bundle) {
     if ((record.type === 'source' && record.subtype !== 'news') && record.url) {
       let url;
       try { url = new URL(record.url); } catch { throw new Error('Una referencia contiene una URL inválida.'); }
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Una referencia contiene una URL no permitida.');
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Una referencia debe usar HTTPS sin credenciales.');
     }
     if ((record.type === 'source' && record.subtype === 'news') || record.type === 'news-source' || record.type === 'editorial-item') {
       const value = record.type === 'editorial-item' ? record.canonicalUrl : record.url;
       let url;
       try { url = new URL(value); } catch { throw new Error('Una fuente o ficha contiene una URL inválida.'); }
-      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Las fuentes y fichas deben usar una URL HTTPS segura.');
+      if (url.protocol !== 'https:' || url.username || url.password || (record.type !== 'editorial-item' && (url.search || url.hash))) throw new Error('Las fuentes RSS deben usar HTTPS sin credenciales, parámetros o fragmentos; las referencias editoriales deben usar HTTPS.');
       for (const key of ['category', 'country', 'language', 'sourceName', 'projectName', 'notes', 'published']) assertText(record[key], `El campo ${key}`, key === 'notes' ? 3000 : 500);
       if ((record.type === 'news-source' || record.type === 'source') && record.active !== undefined && typeof record.active !== 'boolean') throw new Error('El estado de la fuente debe ser activo o pausado.');
       if (record.type === 'editorial-item') {
@@ -134,6 +136,45 @@ export function validateBackup(bundle) {
     throw new Error('El respaldo referencia un proyecto que no está incluido. Se canceló la restauración.');
   }
   return records;
+}
+
+export async function encryptBackup(plaintext, passphrase, cryptoApi = globalThis.crypto) {
+  if (typeof plaintext !== 'string' || new TextEncoder().encode(plaintext).byteLength > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo supera 32 MB o no contiene texto válido.');
+  if (typeof passphrase !== 'string' || passphrase.length < 12) throw new Error('Usa una frase de contraseña de al menos 12 caracteres.');
+  if (!cryptoApi?.subtle) throw new Error('Este navegador no ofrece Web Crypto seguro; usa el respaldo JSON normal.');
+  const salt = cryptoApi.getRandomValues(new Uint8Array(16));
+  const iv = cryptoApi.getRandomValues(new Uint8Array(12));
+  const material = await cryptoApi.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const key = await cryptoApi.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310_000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const ciphertext = await cryptoApi.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
+  const toBase64 = bytes => {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+    return btoa(binary);
+  };
+  return JSON.stringify({ format: ENCRYPTED_BACKUP_FORMAT, version: ENCRYPTED_BACKUP_VERSION, kdf: 'PBKDF2-SHA-256', iterations: 310_000, cipher: 'AES-256-GCM', salt: toBase64(salt), iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) });
+}
+
+export async function decryptBackup(envelope, passphrase, cryptoApi = globalThis.crypto) {
+  if (!isObject(envelope) || envelope.format !== ENCRYPTED_BACKUP_FORMAT || envelope.version !== ENCRYPTED_BACKUP_VERSION || envelope.kdf !== 'PBKDF2-SHA-256' || envelope.iterations !== 310_000 || envelope.cipher !== 'AES-256-GCM' || Object.keys(envelope).some(key => !['format', 'version', 'kdf', 'iterations', 'cipher', 'salt', 'iv', 'ciphertext'].includes(key))) throw new Error('El archivo cifrado no tiene un formato admitido.');
+  if (typeof passphrase !== 'string' || passphrase.length < 12) throw new Error('La frase de contraseña debe tener al menos 12 caracteres.');
+  if (!cryptoApi?.subtle) throw new Error('Este navegador no ofrece Web Crypto seguro.');
+  const decode = (value, exact) => {
+    if (typeof value !== 'string' || value.length > Math.ceil((MAX_BACKUP_FILE_BYTES + 64) * 4 / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new Error('El archivo cifrado contiene datos inválidos.');
+    const binary = atob(value);
+    if (exact && binary.length !== exact) throw new Error('El archivo cifrado contiene parámetros inválidos.');
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+  };
+  try {
+    const salt = decode(envelope.salt, 16); const iv = decode(envelope.iv, 12); const ciphertext = decode(envelope.ciphertext);
+    if (ciphertext.length < 16 || ciphertext.length > MAX_BACKUP_FILE_BYTES + 16) throw new Error('El respaldo cifrado supera el límite permitido.');
+    const material = await cryptoApi.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    const key = await cryptoApi.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: envelope.iterations, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const clear = await cryptoApi.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    const plaintext = new TextDecoder('utf-8', { fatal: true }).decode(clear);
+    if (new TextEncoder().encode(plaintext).byteLength > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo descifrado supera 32 MB.');
+    return validateBackup(JSON.parse(plaintext));
+  } catch { throw new Error('No se pudo descifrar o validar el respaldo. Comprueba la frase y que el archivo esté completo.'); }
 }
 
 export async function parseBackupFile(file) {

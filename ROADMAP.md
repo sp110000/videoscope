@@ -14,7 +14,7 @@ Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La apl
 | 0.7.0 producción local | En implementación | Proyectos, calendario, ideas, guiones, tareas, bibliografía y documentos propios en IndexedDB. |
 | 0.8.0 interoperabilidad | En implementación | Respaldo y restauración JSON versión 1, con validación estricta y exclusión de datos YouTube; faltan validar y publicar. |
 | 0.8.1 radar editorial | En implementación | Directorio RSS/Atom local, categorías/país/idioma, deduplicación exacta, filtros, fichas y escaleta para TeleTreinta Noticias. Integración Vierordt futura y desacoplada. |
-| 0.9.0 seguridad/calidad | En progreso | CSP, pruebas JS/API, accesibilidad, almacenamiento, PWA, dependencia y seguridad. |
+| 0.9.0 seguridad/calidad | Endurecimiento en verificación | Locks reproducibles, auditoría de dependencias, permisos mínimos, Actions SHA, escaneo de secretos, validación de importaciones, CSP y caché limitada. E2E Chromium y preflight real siguen pendientes de evidencia. |
 | 1.0.0 estable | No declarar | Requiere pruebas en verde, revisión legal/políticas, API real, instalación y publicación verificadas, y aprobación del propietario. |
 
 ## Próximas tareas
@@ -36,3 +36,6 @@ Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La apl
 - Conexión a feeds RSS/Atom depende de CORS del sitio de origen.
 - Conexión directa PWA HTTPS a Ollama/LM Studio local depende de CORS, mixed content y controles PNA del navegador.
 - Las búsquedas API reales deben probarse con la clave restringida del propietario y sin compartirla.
+- GitHub Pages no oculta claves de API ni permite configurar libremente todos los encabezados HTTP de respuesta; una clave enviada desde el navegador siempre es visible a quien controle ese navegador.
+- La invocación con `X-Goog-Api-Key` puede necesitar CORS preflight; la red local bloqueó la comprobación externa sin clave, por lo que se requiere verificarla desde CI o desde el origen publicado.
+- En el macOS 12 disponible, la versión fijada de Playwright no admite instalar Chromium; los jobs E2E de Ubuntu en CI deben aportar la evidencia de navegador antes de completar esta fase.

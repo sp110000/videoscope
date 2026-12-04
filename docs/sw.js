@@ -1,9 +1,9 @@
-const CACHE = 'videoscope-shell-v6';
+const CACHE = 'videoscope-shell-v7';
 const CORE = [
   './', './index.html', './styles.css', './manifest.webmanifest', './icon.svg',
   './icons/icon-192.svg', './icons/icon-512.svg', './js/app.js', './js/youtube.js',
   './help.html', './privacy.html', './terms.html', './audit-youtube.html',
-  './js/db.js', './js/workspace.js', './js/rss.js', './js/local-ai.js', './js/advanced.js', './js/backup.js'
+  './js/db.js', './js/workspace.js', './js/rss.js', './js/feed-sources.js', './js/opml.js', './js/local-ai.js', './js/advanced.js', './js/backup.js'
 ];
 
 self.addEventListener('install', event => {

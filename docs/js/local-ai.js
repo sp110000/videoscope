@@ -12,7 +12,10 @@ export async function generateLocalText({ provider, endpoint, model, prompt, sig
   const config = localAiProvider(provider);
   let url;
   try { url = new URL(endpoint || config.defaultUrl); } catch { throw new Error('La dirección del modelo local no es válida.'); }
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password) {
+  const expected = provider === 'ollama'
+    ? { port: '11434', path: '/api/generate' }
+    : { port: '1234', path: '/v1/chat/completions' };
+  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.port !== expected.port || url.pathname !== expected.path || url.username || url.password || url.search || url.hash) {
     throw new Error('Por privacidad, esta conexión directa solo permite un modelo en este dispositivo.');
   }
   if (!model?.trim() || !prompt?.trim()) throw new Error('Indica el modelo local y una instrucción propia.');
@@ -21,7 +24,7 @@ export async function generateLocalText({ provider, endpoint, model, prompt, sig
     : { model: model.trim(), messages: [{ role: 'user', content: prompt.trim() }], stream: false };
   let response;
   try {
-    response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, cache: 'no-store' });
+    response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors' });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new Error('No se pudo conectar. El navegador puede bloquear la red local o el modelo puede requerir CORS; consulta la guía antes de habilitar permisos.');

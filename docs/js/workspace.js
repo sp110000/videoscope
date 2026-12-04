@@ -1,5 +1,7 @@
 import { deleteRecord, deleteRecordsByType, listAllRecords, listRecords, replaceAllRecords, saveRecord } from './db.js';
 import { loadFeedFile, loadFeedFromUrl } from './rss.js';
+import { AUTHORIZED_FEEDS } from './feed-sources.js';
+import { createOpml, parseOpmlFile } from './opml.js';
 import { generateLocalText } from './local-ai.js';
 import { createBackup, parseBackupFile } from './backup.js';
 
@@ -41,7 +43,7 @@ function downloadText(fileName, text, type) {
 function externalLink(value) {
   try {
     const url = new URL(value);
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
   } catch { return ''; }
 }
 
@@ -239,7 +241,7 @@ function initStudio() {
     const rawUrl = $('source-url').value.trim();
     const url = rawUrl ? externalLink(rawUrl) : '';
     if (!title || (rawUrl && !url)) {
-      $('source-status').textContent = 'Indica un título y, si añades una URL, usa HTTP/HTTPS.';
+      $('source-status').textContent = 'Indica un título y, si añades una URL, usa HTTPS sin credenciales.';
       return;
     }
     try {
@@ -275,37 +277,10 @@ function initStudio() {
 }
 
 function renderFeed(feed) {
-  const root = $('feed-results');
-  root.replaceChildren();
-  const heading = document.createElement('p');
-  heading.className = 'feed-heading';
-  heading.textContent = `${feed.title} · ${feed.items.length} entradas leídas en memoria`;
-  root.append(heading);
-  if (!feed.items.length) {
-    const empty = document.createElement('p');
-    empty.textContent = 'El feed no contiene entradas legibles.';
-    root.append(empty);
-  }
-  for (const item of feed.items) {
-    const article = document.createElement('article');
-    article.className = 'feed-item';
-    const title = document.createElement('h3');
-    const link = document.createElement('a');
-    link.href = item.link;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = item.title;
-    title.append(link);
-    const meta = document.createElement('p');
-    meta.textContent = [item.author, item.published].filter(Boolean).join(' · ');
-    article.append(title, meta);
-    if (item.description) {
-      const description = document.createElement('p');
-      description.textContent = item.description;
-      article.append(description);
-    }
-    root.append(article);
-  }
+  const source = { title: feed.title, category: 'Otra', country: '', language: '', url: '' };
+  feedItems = deduplicateNews([...feedItems, ...feed.items.map(item => ({ ...item, sourceId: '', sourceName: source.title, category: source.category, country: source.country, language: source.language }))]);
+  updateFeedFilterOptions();
+  renderNews();
 }
 
 function renderSourceDirectory(sources) {
@@ -321,8 +296,12 @@ function renderSourceDirectory(sources) {
     const metadata = document.createElement('p'); metadata.textContent = [source.category, source.country, source.language, source.active === false ? 'Pausada' : 'Activa'].filter(Boolean).join(' · ');
     const url = document.createElement('p'); url.textContent = source.url;
     const project = document.createElement('p'); if (source.projectName) project.textContent = `Proyecto: ${source.projectName}`;
+    const approved = AUTHORIZED_FEEDS.some(feed => feed.url === source.url);
+    if (!approved) { const restriction = document.createElement('p'); restriction.textContent = 'Referencia local; lectura remota deshabilitada hasta revisar CSP y CORS. Puedes abrir el archivo descargado localmente.'; row.append(restriction); }
     const controls = document.createElement('div');
     const load = document.createElement('button'); load.className = 'button tertiary'; load.type = 'button'; load.textContent = 'Leer fuente';
+    load.disabled = !approved || source.active === false;
+    if (!approved) load.title = 'Dominio aún no incluido en la allowlist de CSP.';
     load.addEventListener('click', () => loadDirectorySource(source));
     const toggle = document.createElement('button'); toggle.className = 'button tertiary'; toggle.type = 'button'; toggle.textContent = source.active === false ? 'Activar' : 'Pausar';
     toggle.addEventListener('click', async () => { await saveRecord({ ...source, active: source.active === false }); await reloadSources(); });
@@ -368,6 +347,7 @@ async function refreshHomeOverview() {
 }
 
 async function loadDirectorySource(source) {
+  if (!AUTHORIZED_FEEDS.some(feed => feed.url === source.url)) { $('feed-status').textContent = `${source.title}: dominio no autorizado para lectura remota. Importa el XML local o espera su revisión CSP/CORS.`; return; }
   $('feed-status').textContent = `Leyendo ${source.title}…`;
   try {
     const feed = await loadFeedFromUrl(source.url);
@@ -441,6 +421,28 @@ function initNewsroom() {
       event.target.reset(); await reloadSources(); $('feed-status').textContent = 'Fuente guardada localmente.';
     } catch (error) { $('feed-status').textContent = error.message; }
   });
+  $('add-elpais-feed').addEventListener('click', async () => {
+    const pilot = AUTHORIZED_FEEDS[0];
+    const sources = await listRecords('source');
+    if (sources.some(source => source.subtype === 'news' && source.url === pilot.url)) { $('feed-status').textContent = 'EL PAÍS Colombia ya está en tu directorio.'; return; }
+    await saveRecord({ id: id(), type: 'source', subtype: 'news', title: pilot.title, url: pilot.url, category: pilot.category, country: pilot.country, language: pilot.language, active: true, createdAt: new Date().toISOString() });
+    await reloadSources(); $('feed-status').textContent = 'Fuente piloto añadida solo a tu directorio local.';
+  });
+  $('opml-import-button').addEventListener('click', () => $('opml-file').click());
+  $('opml-file').addEventListener('change', async event => {
+    try {
+      const imported = await parseOpmlFile(event.target.files[0]);
+      const current = await listRecords('source'); const existing = new Set(current.map(source => source.url));
+      const records = imported.filter(source => !existing.has(source.url)).map(source => ({ ...source, id: id(), type: 'source', subtype: 'news', createdAt: new Date().toISOString() }));
+      await Promise.all(records.map(saveRecord)); await reloadSources();
+      $('feed-status').textContent = `OPML importado: ${records.length} fuentes nuevas guardadas localmente y pausadas. Solo ${AUTHORIZED_FEEDS.length} fuente remota cuenta con autorización CSP; las demás requieren revisión.`;
+    } catch (error) { $('feed-status').textContent = error.message; }
+    finally { event.target.value = ''; }
+  });
+  $('opml-export').addEventListener('click', async () => {
+    try { downloadText('videoscope-fuentes.opml', createOpml((await listRecords('source')).filter(source => source.subtype === 'news')), 'text/xml;charset=utf-8'); $('feed-status').textContent = 'Directorio exportado a OPML.'; }
+    catch (error) { $('feed-status').textContent = error.message; }
+  });
   $('load-all-feeds').addEventListener('click', async () => { const active = (await listRecords('source')).filter(source => source.subtype === 'news' && source.active !== false); if (!active.length) { $('feed-status').textContent = 'No hay fuentes activas en el directorio.'; return; } for (const source of active) await loadDirectorySource(source); });
   $('news-search').addEventListener('input', renderNews); $('news-category').addEventListener('change', renderNews);
   for (const [selectId, property] of [['news-country', 'country'], ['news-language', 'language']]) {
@@ -466,13 +468,13 @@ function initFeeds() {
   $('feed-url-form').addEventListener('submit', async event => {
     event.preventDefault();
     $('feed-status').textContent = 'Leyendo el feed…';
-    try { renderFeed(await loadFeedFromUrl($('feed-url').value.trim())); $('feed-status').textContent = 'Feed leído. Los resultados permanecen solo en esta sesión.'; }
+    try { const feed = await loadFeedFromUrl($('feed-url').value.trim()); renderFeed(feed); $('feed-status').textContent = `${feed.items.length} noticias recibidas. Los artículos permanecen solo en esta sesión.`; }
     catch (error) { showError(error); }
   });
   $('feed-file-form').addEventListener('submit', async event => {
     event.preventDefault();
     $('feed-status').textContent = 'Abriendo XML local…';
-    try { renderFeed(await loadFeedFile($('feed-file').files[0])); $('feed-status').textContent = 'Archivo leído localmente; no se ha subido a ningún servidor.'; }
+    try { const feed = await loadFeedFile($('feed-file').files[0]); renderFeed(feed); $('feed-status').textContent = `Archivo leído localmente: ${feed.items.length} noticias; no se ha subido a ningún servidor.`; }
     catch (error) { showError(error); }
   });
 }

@@ -222,7 +222,7 @@ async function runSearch(pageToken = null) {
   } finally {
     if (state.controller === controller) {
       $('search').disabled = false;
-      $('search').innerHTML = '<span aria-hidden="true">⌕</span> Investigar';
+      $('search').replaceChildren(Object.assign(document.createElement('span'), { ariaHidden: 'true', textContent: '⌕' }), document.createTextNode(' Investigar'));
       $('previous-page').disabled = state.pageIndex === 0;
       $('next-page').disabled = !state.nextPageToken;
     }
@@ -279,7 +279,11 @@ $('clear').addEventListener('click', () => {
   $('filter').disabled = true;
   $('analysis-filters').hidden = true;
   $('pagination').hidden = true;
-  $('results').innerHTML = '<div class="empty-state"><span aria-hidden="true">⌕</span><h3>Tu investigación aparecerá aquí</h3><p>Elige un tipo de búsqueda, introduce tu consulta y acepta las condiciones.</p></div>';
+  const empty = document.createElement('div'); empty.className = 'empty-state';
+  const icon = document.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.textContent = '⌕';
+  const title = document.createElement('h3'); title.textContent = 'Tu investigación aparecerá aquí';
+  const detail = document.createElement('p'); detail.textContent = 'Elige un tipo de búsqueda, introduce tu consulta y acepta las condiciones.';
+  empty.append(icon, title, detail); $('results').replaceChildren(empty);
   setStatus('Se limpió la consulta y la clave de esta sesión.');
 });
 

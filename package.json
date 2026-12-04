@@ -1,0 +1,16 @@
+{
+  "name": "videoscope-pwa-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:web": "node --test tests/web.test.js",
+    "test:e2e": "playwright test",
+    "test:e2e:production": "playwright test --config=playwright.production.config.js"
+  },
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

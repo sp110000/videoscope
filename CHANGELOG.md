@@ -2,6 +2,19 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [Seguridad] — 2026-12-04 — En verificación
+
+- Se agregan locks pip/npm con versiones y hashes; las dependencias vulnerables reportadas durante la auditoría se actualizaron a versiones fijas.
+- CI instala desde lockfiles, ejecuta `pip-audit`, `npm audit`, informe de licencias Python y allowlist de licencias npm.
+- Se reducen permisos por job y se fijan Actions a SHA completos verificados contra sus releases oficiales.
+- Se agrega escáner local de patrones comunes de secretos sin imprimir valores y sobre el historial accesible; no sustituye una herramienta DLP exhaustiva.
+- Se endurecen URLs y límites de importación, se rechazan redirecciones RSS, se requiere HTTPS para fuentes y referencias, y se comprueba XML/OPML contra DTD/ENTITY.
+- Las solicitudes RSS usan `redirect: error`, además de validar la URL final cuando el navegador entrega una respuesta.
+- Se elimina `innerHTML` de los puntos revisados; se conserva CSP explícita y caché del Service Worker limitada al shell estático.
+- Se añade prototipo Web Crypto de respaldo cifrado sin reemplazar el formato JSON ni cambiar el flujo de restauración existente.
+- E2E separa RSS local, una fixture local con CSP denegando un origen y otra fixture probando fallo CORS. El smoke externo del feed autorizado de EL PAÍS es una verificación separada.
+- Esta fase no declara v1.0.0: Playwright Chromium no se ejecuta en el macOS 12 disponible y la comprobación de preflight de Google requiere CI/origen real y una clave restringida del propietario.
+
 ## [0.3.0] — 2026-12-03 — Vista previa publicada
 
 - Se inició la consolidación de la PWA en módulos HTML/CSS/JavaScript.

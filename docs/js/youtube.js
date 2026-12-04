@@ -19,9 +19,9 @@ export function channelReference(input) {
 
 async function request(endpoint, params, key, signal) {
   const url = new URL(endpoint, API_BASE);
-  for (const [name, value] of Object.entries({ ...params, key })) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   let response;
-  try { response = await fetch(url, { signal, cache: 'no-store', referrerPolicy: 'strict-origin' }); }
+  try { response = await fetch(url, { signal, cache: 'no-store', referrerPolicy: 'strict-origin', headers: { 'X-Goog-Api-Key': key } }); }
   catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new Error('No se pudo conectar con YouTube. Comprueba tu conexión.');
