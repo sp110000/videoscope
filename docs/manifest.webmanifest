@@ -2,7 +2,7 @@
   "id": "./",
   "name": "VideoScope · Investigación audiovisual",
   "short_name": "VideoScope",
-  "description": "Investigación audiovisual local-first para YouTube.",
+  "description": "Investigación audiovisual y estudio de producción local-first.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelReference, searchYouTube } from '../docs/js/youtube.js';
+import { generateLocalText, localAiProvider } from '../docs/js/local-ai.js';
+import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED } from '../docs/js/advanced.js';
+import { loadFeedFromUrl } from '../docs/js/rss.js';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +52,79 @@ test('traduce errores de cuota de forma entendible', async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test('pasa el token de paginación a YouTube y conserva solo el token siguiente', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    const parsed = new URL(url);
+    calls.push(parsed);
+    if (parsed.pathname.endsWith('/search')) {
+      return { ok: true, json: async () => ({ items: [{ id: { videoId: 'v1' } }], nextPageToken: 'page-2' }) };
+    }
+    return { ok: true, json: async () => ({ items: [{ id: 'v1', snippet: { title: 'Video' } }] }) };
+  };
+  try {
+    const result = await searchYouTube({ mode: 'video', query: 'historia', key: 'test', pageToken: 'page-1', signal: new AbortController().signal });
+    assert.equal(calls[0].searchParams.get('pageToken'), 'page-1');
+    assert.equal(result.nextPageToken, 'page-2');
+    assert.equal(result.items[0].id, 'v1');
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('el adaptador de IA solo admite loopback y el texto enviado es explícito', async () => {
+  assert.equal(localAiProvider('ollama').defaultUrl, 'http://localhost:11434/api/generate');
+  await assert.rejects(generateLocalText({ provider: 'ollama', endpoint: 'https://remote.example/api', model: 'model', prompt: 'idea' }), /solo permite un modelo en este dispositivo/);
+  const originalFetch = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (_url, options) => {
+    sent = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ response: 'Una idea original.' }) };
+  };
+  try {
+    const output = await generateLocalText({ provider: 'ollama', endpoint: 'http://localhost:11434/api/generate', model: 'local-model', prompt: 'Propón una estructura narrativa.' });
+    assert.equal(output, 'Una idea original.');
+    assert.equal(sent.prompt, 'Propón una estructura narrativa.');
+    assert.equal(Object.hasOwn(sent, 'key'), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('el nivel avanzado de YouTube está desactivado por defecto', () => {
+  assert.equal(ADVANCED_YOUTUBE_ANALYTICS_ENABLED, false);
+  assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, false);
+});
+
+test('rechaza URL RSS inválida antes de realizar una solicitud', async () => {
+  await assert.rejects(loadFeedFromUrl('javascript:alert(1)'), /HTTPS/);
+});
+
+test('la lectura RSS explica bloqueos CORS sin usar proxy', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  try {
+    await assert.rejects(loadFeedFromUrl('https://feeds.example.org/rss.xml'), /CORS.*archivo local/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('la hoja de estilos mantiene el diseño completo y las secciones de producto', async () => {
+  const css = await readFile(path.join(root, 'docs/styles.css'), 'utf8');
+  const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
+  assert.ok(css.length > 10_000, 'stylesheet must not regress to a minimal placeholder');
+  for (const id of ['feeds', 'studio', 'local-ai', 'analysis-filters', 'pagination']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+});
+
+test('IndexedDB almacena registros propios en esquema versionado y los módulos están desacoplados', async () => {
+  const db = await readFile(path.join(root, 'docs/js/db.js'), 'utf8');
+  const workspace = await readFile(path.join(root, 'docs/js/workspace.js'), 'utf8');
+  assert.match(db, /DB_VERSION\s*=\s*1/);
+  assert.match(db, /createObjectStore\('records'/);
+  assert.match(workspace, /type: 'project'/);
+  assert.match(workspace, /type: 'work-item'/);
+  assert.match(workspace, /type: 'source'/);
+  assert.match(workspace, /type: 'document'/);
+});
+
 test('manifest y recursos de shell existen y no incluyen llamadas API', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'docs/manifest.webmanifest'), 'utf8'));
   assert.equal(manifest.display, 'standalone');
@@ -64,8 +140,9 @@ test('páginas enlazan a políticas y páginas locales existentes', async () => 
   for (const file of htmlFiles) {
     const html = await readFile(path.join(root, 'docs', file), 'utf8');
     for (const [, target] of html.matchAll(/(?:href|src)="(?!https?:|#|mailto:)([^"?]+)"/g)) {
-      if (target.startsWith('data:')) continue;
-      const resolved = path.join(root, 'docs', target === './' ? 'index.html' : target.replace(/^\.\//, ''));
+      const cleanTarget = target.replace(/^\.\//, '');
+      if (target.startsWith('data:') || cleanTarget.startsWith('#')) continue;
+      const resolved = path.join(root, 'docs', cleanTarget === '' ? 'index.html' : cleanTarget);
       assert.ok((await readFile(resolved)).length > 0, `${file} -> ${target}`);
     }
   }

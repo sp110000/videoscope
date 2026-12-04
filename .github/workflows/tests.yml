@@ -22,3 +22,8 @@ jobs:
       - run: node --check docs/js/app.js
       - run: node --check docs/js/youtube.js
       - run: node --check docs/sw.js
+      - run: node --check docs/js/db.js
+      - run: node --check docs/js/workspace.js
+      - run: node --check docs/js/rss.js
+      - run: node --check docs/js/local-ai.js
+      - run: node --check docs/js/advanced.js

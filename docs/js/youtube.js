@@ -41,31 +41,31 @@ async function request(endpoint, params, key, signal) {
   return body;
 }
 
-export async function searchYouTube({ mode, query, key, signal }) {
+export async function searchYouTube({ mode, query, key, signal, pageToken }) {
   if (mode === 'channel') {
     const exact = query.startsWith('@') || /^UC[A-Za-z0-9_-]{22}$/.test(query) || /youtube\.com/i.test(query);
     const found = exact
       ? await request('channels', { part: 'snippet,statistics,contentDetails', ...channelReference(query) }, key, signal)
-      : await request('search', { part: 'snippet', type: 'channel', maxResults: '25', q: query }, key, signal);
-    if (exact) return { kind: 'channel', items: found.items || [] };
+      : await request('search', { part: 'snippet', type: 'channel', maxResults: '25', q: query, ...(pageToken ? { pageToken } : {}) }, key, signal);
+    if (exact) return { kind: 'channel', items: found.items || [], nextPageToken: null, previousPageToken: null };
     const ids = (found.items || []).map(item => item.id?.channelId).filter(Boolean);
-    if (!ids.length) return { kind: 'channel', items: [] };
+    if (!ids.length) return { kind: 'channel', items: [], nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null };
     const details = await request('channels', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal);
-    return { kind: 'channel', items: details.items || [] };
+    return { kind: 'channel', items: details.items || [], nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null };
   }
   if (mode === 'uploads') {
     const channel = await request('channels', { part: 'contentDetails', ...channelReference(query) }, key, signal);
     const playlistId = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
     if (!playlistId) return { kind: 'video', items: [] };
-    const playlist = await request('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50' }, key, signal);
+    const playlist = await request('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(pageToken ? { pageToken } : {}) }, key, signal);
     const ids = (playlist.items || []).map(item => item.contentDetails?.videoId).filter(Boolean);
-    if (!ids.length) return { kind: 'video', items: [] };
+    if (!ids.length) return { kind: 'video', items: [], nextPageToken: playlist.nextPageToken || null, previousPageToken: playlist.prevPageToken || null };
     const details = await request('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal);
-    return { kind: 'video', items: details.items || [] };
+    return { kind: 'video', items: details.items || [], nextPageToken: playlist.nextPageToken || null, previousPageToken: playlist.prevPageToken || null };
   }
-  const found = await request('search', { part: 'snippet', type: 'video', maxResults: '25', q: query }, key, signal);
+  const found = await request('search', { part: 'snippet', type: 'video', maxResults: '25', q: query, ...(pageToken ? { pageToken } : {}) }, key, signal);
   const ids = (found.items || []).map(item => item.id?.videoId).filter(Boolean);
-  if (!ids.length) return { kind: 'video', items: [] };
+  if (!ids.length) return { kind: 'video', items: [], nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null };
   const details = await request('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal);
-  return { kind: 'video', items: details.items || [] };
+  return { kind: 'video', items: details.items || [], nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null };
 }

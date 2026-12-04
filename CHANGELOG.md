@@ -13,3 +13,12 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Los datos oficiales de YouTube no se persisten localmente; las métricas derivadas permanecen desactivadas.
 - Publicada como vista previa en https://videoscope.historiasclinicas.net el 2026-12-03; el dominio, HTTPS y workflow de Pages fueron comprobados.
 - CI pasó en el commit d6725d8: 11 pruebas Python y 7 pruebas web. Este release no se considera v1.0.0 estable.
+
+## [0.4.0] — 2026-12-03 — En implementación
+
+- Se corrigió la regresión de estilos que dejaba la interfaz sin el diseño responsive.
+- Se preparan métricas oficiales por recurso, filtros de investigación y paginación.
+- Se preparan proyectos, planificación, ideas, guiones, documentos y notas propias en IndexedDB.
+- Se añaden lectores RSS/Atom con URL HTTPS (CORS del origen requerido) y archivo XML local.
+- Se añade un adaptador experimental de IA local, consentido por envío, limitado a loopback y sin API Data.
+- Se mantiene cerrado el nivel avanzado de métricas YouTube y se documenta el proceso de aceptación/auditoría.
