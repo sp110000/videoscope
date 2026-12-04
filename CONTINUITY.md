@@ -224,18 +224,31 @@ Tras la fusión:
   - `api-key.spec.js`: 5 pruebas con los 12 escenarios;
   - `discover.spec.js`: 5 pruebas, una en Pixel 5 emulado.
 - Comprobación de secretos limpia. Las claves de las pruebas son ficticias («FAKE-…»).
-- CI de 18ed525 y 44acdb9: verde (tests, security, web, browser).
+- CI de 18ed525, 44acdb9, 2c7870e, 1a66a5d y 92bc38e: verde (tests, security, web, browser), en `push` y en el PR.
 
-### Estado de publicación
-- Todo está en `security-hardening`. No hay PR abierto ni fusión.
-- Producción sigue en 0.6.1 (02333e9, SW v16).
+### Despliegue (2026-12-04)
+- **Fusión:** el propietario lo pidió expresamente. [PR #3](https://github.com/sp110000/videoscope/pull/3) se fusionó con un commit de fusión (6f1ac32) tras pasar el CI del PR.
+- **Incidencia de GitHub Pages:** el primer intento de despliegue falló sin relación con el código.
+  - `deploy-pages` no encontró el artefacto recién subido (0 artefactos un segundo después de subirlo).
+  - La repetición del trabajo falló porque entonces la ejecución tenía 2 artefactos con el mismo nombre.
+  - Se lanzó una ejecución nueva del mismo flujo con `workflow_dispatch` sobre `main` (6f1ac32): `build` y `external-rss-smoke` en verde, con `production-rss.spec.js` y `production-update.spec.js` contra el dominio.
+  - Nada se publicó a medias: el dominio sirvió 0.6.1 hasta el despliegue correcto.
+- **Verificado en el dominio** (escritorio y Pixel 5 emulado), con una clave ficticia y la API de YouTube simulada; ninguna petición llegó a Google:
+  - versión 0.7.0 y caché `videoscope-shell-v17`;
+  - primera visita con una sola carga de página;
+  - pie de la búsqueda nuevo y filtros plegados;
+  - «Recordar» desmarcado por defecto;
+  - tras guardar y recargar: clave presente, `readOnly`, enmascarada, casilla marcada y «Clave guardada en este dispositivo»;
+  - búsqueda con la clave recordada: la clave va en la cabecera `X-Goog-Api-Key` y nunca en la URL;
+  - investigación creada desde una tarjeta y la tarjeta marcada «Ya en la investigación»;
+  - «Borrar clave»: nada guardado, campo vacío y casilla desmarcada;
+  - sin desbordes ni errores de consola.
 
 ### Bloqueos reales (requieren al propietario)
-1. **Publicar 0.7.0:** autorizar un PR desde `security-hardening` y su fusión.
-2. **Clave restringida del propietario:** comprobar en el dominio, con la clave real, que se recuerda, se bloquea, se usa tras recargar y se borra. También comprobar una búsqueda y «Comparar en su canal» con datos reales.
-3. Siguen vigentes los bloqueos de las fases 4 y 5.
+1. **Clave restringida del propietario:** comprobar en el dominio, con la clave real, que se recuerda, se bloquea, se usa tras recargar y se borra. También comprobar una búsqueda y «Comparar en su canal» con datos reales.
+2. Siguen vigentes los bloqueos de las fases 4 y 5.
 
 ### Siguiente acción exacta
-1. Si el propietario lo autoriza: abrir el PR de 0.7.0, fusionarlo con un commit de fusión y verificar el dominio (`production-update.spec.js` y una visita manual con SW v17).
+1. Propietario: en el dominio, recordar la clave real, recargar, hacer una búsqueda real y probar «Comparar en su canal»; después decidir si la deja recordada.
 2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 

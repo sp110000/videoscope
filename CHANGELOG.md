@@ -2,7 +2,7 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.7.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.7.0] — 2026-12-04 — Publicada en `main` (6f1ac32, PR #3)
 
 **Recordar la clave de YouTube (opcional)**
 - Casilla «Recordar esta clave en este dispositivo», desactivada por defecto, junto a un botón «Borrar clave».

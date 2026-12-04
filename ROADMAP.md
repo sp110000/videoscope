@@ -55,16 +55,16 @@
 
 ### H. Acceso y flujo de Descubrir
 **Alcance:** recordar la clave de YouTube de forma opcional; tarjetas de Descubrir con acciones de investigar, comparar y guardar; barra de investigación activa; procedencia y filtros plegados; móvil.
-**Estado:** **Hecho en la rama** (0.7.0), sin desplegar. Probado con claves ficticias y API simulada.
+**Estado:** **Hecho y publicado** (0.7.0, 6f1ac32). Probado con claves ficticias y API simulada, también en el dominio.
 **Criterios de aceptación:**
 - `tests/key-store.test.js` y `tests/browser/api-key.spec.js` cubren los 12 escenarios de la clave, incluidos el almacenamiento lleno, bloqueado o inexistente.
 - `tests/browser/discover.spec.js` recorre búsqueda → investigación → comparación → decisión, también en Pixel 5 emulado.
 - La clave no aparece en URL, respaldos, registros ni mensajes de error.
-- **Pendiente:** comprobarlo en el dominio con la clave restringida del propietario, tras autorizar el PR y la fusión.
+- **Pendiente:** comprobarlo en el dominio con la clave restringida del propietario.
 
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
-**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5 y 02333e9) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
+**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5, 02333e9 y 6f1ac32) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
 **Criterios de aceptación:**
 - `production-update.spec.js` en el dominio.
 - Formato de Studio contrastado.
@@ -72,7 +72,6 @@
 - Tareas 1–8 de [COMPETITIVE.md](COMPETITIVE.md) registradas.
 
 **Dependencias:**
-- La publicación de 0.7.0 depende de que el propietario autorice un PR desde `security-hardening` y su fusión.
 - La tarea 5 de COMPETITIVE.md depende de la exportación real o del cliente OAuth.
 - Vierordt depende de que su servidor admita el origen de la PWA o de un puente local (ver [AI_PROVIDERS.md](AI_PROVIDERS.md)).
 
@@ -84,8 +83,8 @@
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
 | 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |
 | 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
-| 0.6.1 | **Publicada en `main` (02333e9, SW v16)**; `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
-| 0.7.0 | En la rama `security-hardening` (SW v17), sin PR ni despliegue | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
+| 0.6.1 | Publicada en `main` (02333e9, SW v16); `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
+| 0.7.0 | **Publicada en `main` (6f1ac32, PR #3, SW v17)**; `production-update.spec.js` en verde en el dominio | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
