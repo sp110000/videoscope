@@ -163,11 +163,27 @@ export async function fetchRecentUploads(channelIds, key, signal) {
     const details = await request('videos', { part: 'snippet,contentDetails', id: ids.join(','), maxResults: '50' }, key, signal, ledger);
     for (const video of orderedById(ids, details.items)) {
       items.push({ channelId: owner.id, channelTitle: owner.snippet?.title || '', videoId: video.id, title: String(video.snippet?.title || '').slice(0, 300),
-        publishedAt: video.snippet?.publishedAt || '', durationSeconds: isoDurationSeconds(video.contentDetails?.duration) });
+        publishedAt: video.snippet?.publishedAt || '', durationSeconds: isoDurationSeconds(video.contentDetails?.duration),
+        // Kept in memory only, for the monetization signals (links and mentions); never stored.
+        description: String(video.snippet?.description || '').slice(0, 5000) });
     }
   }
   return { items, missing: valid.filter(id => !owners.some(o => o.id === id)), withoutUploads,
     meta: meta(ledger, { source: 'channels.list + playlistItems.list + videos.list', scope: 'reference-uploads' }) };
+}
+
+/**
+ * Videos each channel's creator declared as paid promotion (search.list with videoPaidProductPlacement=true): one
+ * search call per channel, up to its 50 most recent. `complete` is false when YouTube reports more.
+ */
+export async function fetchDeclaredPaidPromotion(channelIds, key, signal) {
+  const ledger = newLedger();
+  const declared = {};
+  for (const channelId of [...new Set(channelIds)].filter(id => CHANNEL_ID.test(id))) {
+    const body = await request('search', { part: 'id', channelId, type: 'video', videoPaidProductPlacement: 'true', order: 'date', maxResults: '50' }, key, signal, ledger);
+    declared[channelId] = { ids: (body.items || []).map(item => item.id?.videoId).filter(Boolean), complete: !body.nextPageToken };
+  }
+  return { declared, meta: meta(ledger, { source: 'search.list (videoPaidProductPlacement=true)', scope: 'declared-paid-promotion' }) };
 }
 
 export async function searchYouTube({ mode, query, key, signal, pageToken, filters = {} }) {

@@ -102,7 +102,7 @@ test('subidas recientes: clave en cabecera, cuota observada, vídeos no disponib
   };
   try {
     const result = await fetchRecentUploads([A, B, 'UC' + 'c'.repeat(22), 'no-es-un-id'], 'FAKE-title-test-key-000000');
-    assert.deepEqual(result.items, [{ channelId: A, channelTitle: 'Canal A', videoId: 'v1', title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z', durationSeconds: 180 }]);
+    assert.deepEqual(result.items, [{ channelId: A, channelTitle: 'Canal A', videoId: 'v1', title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z', durationSeconds: 180, description: '' }]);
     assert.deepEqual(result.withoutUploads, [B]);
     assert.deepEqual(result.missing, ['UC' + 'c'.repeat(22)]);
     assert.deepEqual(calls.map(c => c.endpoint), ['channels', 'playlistItems', 'videos']);

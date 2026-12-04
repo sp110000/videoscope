@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.8.2] — 2026-12-04 — Publicada en `main` (caché v21)
+
+- **Señales de monetización** (Canales, tarea 12 del roadmap). Para cada canal del grupo elegido muestra qué promociona según sus datos públicos, no lo que gana:
+  - videos que el creador declaró como promoción pagada (opcional, 1 búsqueda por canal);
+  - enlaces y menciones en las descripciones de sus 50 subidas más recientes, clasificados con reglas visibles en «Método», cada uno con el video del que sale;
+  - una línea fija con lo que no se puede saber desde fuera (Programa de Socios, ingresos, RPM/CPM, miembros, patrocinios no declarados e importes).
+- Sin puntuación ni estimación de ingresos. Las descripciones se analizan en memoria y no se guardan ni van al respaldo. No se lee la página del canal.
+- Pruebas: 3 unitarias (`tests/monetization-signals.test.js`) y 2 de navegador (`monetization.spec.js`, escritorio y Pixel 5, con API simulada y clave ficticia). No se ha probado con canales reales.
+
 ## [0.8.1] — 2026-12-04 — Publicada en `main` (caché v20)
 
 - **Decisión desde una investigación:** nace `propuesta` con «producir la propuesta» marcada. Para convertirla en proyecto hay que escribir la razón y pulsar «Confirmar decisión» (tarea 11, aprobada por el propietario). Las decisiones ya guardadas no cambian.

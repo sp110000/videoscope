@@ -101,11 +101,11 @@
 9. Importador de Studio: cerrar el contraste del formato con una exportación original del propietario (`scripts/check-studio-export.mjs`). Si aparece otra configuración regional, añadir sus encabezados sólo con esa evidencia.
 10. ~~Migrar a acciones lo que todavía escribe directamente: investigación, decisiones (salvo `decision.to-project`), laboratorio de contenido e importaciones de analítica.~~ **Hecho (c8d9566, 0ff1632, 3ce1270, 4023f06; publicado en 0.8.0):** 28 acciones nuevas; la caducidad de 30 días la ejecuta el actor `sistema`; una prueba revisa todos los módulos y falla si alguno distinto de `db.js` y `action-runner.js` escribe en IndexedDB. Ver [ACTIONS.md](ACTIONS.md#quién-escribe-directamente).
 11. ~~Decisiones: «Registrar decisión» desde una investigación creaba la decisión ya `decidida` y sin razón.~~ **Hecho (aprobado por el propietario):** nace `propuesta` con «producir la propuesta» marcada; convertirla en proyecto exige escribir la razón y confirmarla. Las decisiones existentes no cambian.
-12. Señales de monetización en la ficha de un canal de referencia, sin cifras inventadas ni puntuación:
-    - videos declarados como promoción pagada (`search.list` con `videoPaidProductPlacement=true`, unas 100 unidades por canal);
-    - enlaces de las descripciones recientes clasificados (afiliado, donaciones, tienda o cursos propios, patrocinio mencionado), cada uno con el video del que sale;
-    - una línea fija con lo que no se puede saber desde fuera: pertenencia al Programa de Socios, ingresos por vía, RPM/CPM, miembros, patrocinios no declarados e importes.
-    No se leen la página del canal ni el botón «Unirse» (sería scraping). Los ingresos del canal propio requerirían el permiso `yt-analytics-monetary.readonly`, que es una decisión del propietario.
+12. ~~Señales de monetización en la ficha de un canal de referencia.~~ **Hecho (0.8.2):** en Canales, «Señales de monetización» (`monetization-signals.js`):
+    - videos declarados como promoción pagada (`search.list` con `videoPaidProductPlacement=true`; 1 búsqueda por canal del cupo de búsquedas, opcional);
+    - enlaces y menciones de las 50 descripciones más recientes, clasificados por reglas visibles (donaciones, afiliado, tienda, cursos, patrocinio mencionado, código de descuento), cada uno con el video del que sale;
+    - una línea fija con lo que no se puede saber desde fuera.
+    Sin puntuación ni estimación de ingresos; en memoria y sin guardar. No se lee la página del canal. Pendiente: probarlo con canales reales.
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.

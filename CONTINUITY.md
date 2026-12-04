@@ -382,3 +382,10 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Publicada con el PR 
 ### Siguiente acción exacta
 1. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
 2. Siguiente trabajo técnico sin bloqueo: tarea 7 del roadmap (audiencia por país en el globo sólo con un informe autorizado). Las tareas 4 y 9 esperan datos reales; la 6 sólo si hace falta detalle subnacional.
+
+## Fase 9 (2026-12-04): trabajo directo en `main` (0.8.1 y 0.8.2)
+Por indicación expresa del propietario, desde aquí se trabaja sólo en `main`. Cada push a `main` despliega: por eso cada cambio de la aplicación sube versión y caché.
+- **0.8.1 (52f3686), tarea 11:** una decisión registrada desde una investigación nace `propuesta`; convertirla en proyecto exige la razón y confirmarla.
+- **0.8.2, tarea 12:** señales de monetización de los canales de referencia. Reglas en `monetization-signals.js` (`METHOD`), descripciones en memoria (`fetchRecentUploads` las devuelve recortadas a 5000 caracteres), promociones declaradas con `fetchDeclaredPaidPromotion`.
+- Decisión: no se estima ningún ingreso ni se puntúa, porque no hay datos que lo sostengan; la línea de lo que no se puede saber es fija.
+- Siguiente: tarea 7 (audiencia por país en el globo con informe autorizado).

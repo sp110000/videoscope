@@ -1,6 +1,7 @@
 import { listRecords } from './db.js';
 import { confirmAndDelete, perform } from './action-runner.js';
-import { channelReference, fetchChannels, fetchRecentUploads } from './youtube.js';
+import { channelReference, fetchChannels, fetchDeclaredPaidPromotion, fetchRecentUploads } from './youtube.js';
+import { describeSignals, METHOD as MONEY_METHOD, UNKNOWNS } from './monetization-signals.js';
 import { compareTitle, describeTitles, METHOD } from './title-structure.js';
 import { observeChannels } from './geo-observations.js';
 import { formatDateTime } from './provenance.js';
@@ -175,11 +176,84 @@ function renderTitles() {
   root.append(method);
 }
 
+let money = null;
+const videoLink = (videoId, title) => { const a = el('a', title || videoId); a.href = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`; a.rel = 'noopener noreferrer'; a.target = '_blank'; return a; };
+
+/** Monetization signals: what each channel promotes in public, with the video behind each signal. No score. */
+function renderMoney() {
+  const root = $('money-result');
+  if (!root) return;
+  root.replaceChildren();
+  if (!money) return;
+  const quota = [`${money.general} unidad(es) del cupo general`, money.search ? `${money.search} búsqueda(s)` : ''].filter(Boolean).join(' y ');
+  root.append(el('p', `${money.channels.length} canal(es)${money.group ? ` del grupo «${money.group}»` : ''} · consultado ${formatDateTime(money.fetchedAt)} · ${quota} observadas.`, 'source-note'));
+  for (const c of money.channels) {
+    const card = el('article', undefined, 'record-item');
+    card.append(el('h4', c.channelTitle || c.channelId));
+    if (c.declared) {
+      const recent = c.declaredRecent ? `; ${c.declaredRecent} de ellos entre las ${c.analysed} subidas analizadas` : '';
+      card.append(el('p', c.declared.count
+        ? `Promoción pagada declarada por el creador: ${c.declared.count}${c.declared.complete ? '' : ' o más'} video(s)${recent}.`
+        : 'Ningún video declarado como promoción pagada (un patrocinio sin declarar no aparece aquí).'));
+    } else card.append(el('p', 'Promoción pagada declarada: no consultada.', 'module-help'));
+    if (!c.kinds.length) card.append(el('p', `Sin enlaces ni menciones reconocidos en las ${c.analysed} descripciones analizadas.`, 'module-help'));
+    else {
+      const ul = el('ul');
+      for (const k of c.kinds) {
+        const li = el('li', `${k.label}: ${k.videos} de ${c.analysed} descripciones. Ej.: `);
+        k.examples.forEach((ex, i) => { if (i) li.append(document.createTextNode('; ')); li.append(videoLink(ex.videoId, ex.title), document.createTextNode(` (${ex.evidence})`)); });
+        ul.append(li);
+      }
+      card.append(ul);
+    }
+    root.append(card);
+  }
+  const method = el('details', undefined, 'card-provenance');
+  method.append(el('summary', 'Método'));
+  const ul = el('ul');
+  for (const line of MONEY_METHOD) ul.append(el('li', line));
+  method.append(ul);
+  root.append(method);
+}
+
+function initMoney(options) {
+  if (!$('money-analyze')) return;
+  $('money-unknowns').textContent = UNKNOWNS;
+  $('money-analyze').addEventListener('click', async () => {
+    const say = (message, isError = false) => { $('money-status').textContent = message; $('money-status').classList.toggle('error', isError); };
+    const key = options.getKey();
+    if (!key) return say('Introduce la clave API en «Acceso a YouTube».', true);
+    if (!options.hasConsent()) return say('Acepta la política de privacidad y los términos en «Acceso a YouTube».', true);
+    const group = $('reference-filter').value;
+    const records = (await listRecords(TYPE)).filter(record => !group || record.group === group);
+    if (!records.length) return say('No hay canales de referencia en este grupo.', true);
+    say('Consultando descripciones recientes…');
+    $('money-analyze').disabled = true;
+    try {
+      const ids = records.map(record => record.channelId);
+      const uploads = await fetchRecentUploads(ids, key);
+      let declared = null, search = 0;
+      if ($('money-declared').checked) {
+        say('Buscando videos declarados como promoción pagada…');
+        const result = await fetchDeclaredPaidPromotion(uploads.items.length ? [...new Set(uploads.items.map(i => i.channelId))] : [], key);
+        declared = result.declared; search = result.meta.quota.search;
+      }
+      money = { channels: describeSignals(uploads.items, declared), fetchedAt: uploads.meta.fetchedAt, general: uploads.meta.quota.general, search, group };
+      renderMoney();
+      const gaps = uploads.missing.length + uploads.withoutUploads.length;
+      say(`Señales listas.${gaps ? ` ${gaps} canal(es) sin subidas públicas o no disponibles.` : ''}`);
+    } catch (error) { say(error.message, true); }
+    finally { $('money-analyze').disabled = false; }
+  });
+}
+
 /** Called after a backup restore: drops in-memory stats and re-renders table and groups. */
 export async function reloadReferenceChannels() {
   live = { items: new Map(), fetchedAt: null };
   titles = { items: [], fetchedAt: null, quota: 0, group: '' };
   renderTitles();
+  money = null;
+  renderMoney();
   await renderReferences();
 }
 
@@ -237,5 +311,6 @@ export async function initReferenceChannels(config) {
       status(`${result.items.length} canales actualizados · ${result.meta.quota.general} unidad(es) del cupo general observadas.${result.missing.length ? ` ${result.missing.length} ya no están disponibles en YouTube.` : ''}`);
     } catch (error) { status(error.message, true); }
   });
+  initMoney(options);
   await renderReferences();
 }
