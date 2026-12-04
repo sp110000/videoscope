@@ -44,7 +44,7 @@ GitHub Pages sirve archivos estáticos y no ofrece backend propio para ocultar c
 
 ## Notificación responsable
 
-Notifica vulnerabilidades de forma privada al propietario del repositorio mediante la función **Report a vulnerability** de GitHub Security Advisories si está habilitada. Si no aparece, solicita al propietario un canal privado mediante la información de contacto publicada en `historiasclinicas.net/contacto`. No publiques secretos, exploits funcionales ni datos de usuarios en issues públicos. Incluye versión/commit afectado, impacto, pasos mínimos reproducibles y mitigación sugerida. No adjuntes claves API ni datos privados. El equipo acusará recibo y coordinará una corrección y divulgación responsable; no se promete un SLA hasta que el titular de VideoScope lo establezca formalmente.
+Notifica vulnerabilidades de forma privada al propietario del repositorio mediante la función **Report a vulnerability** de GitHub Security Advisories si está habilitada. Si no aparece, solicita al propietario un canal privado mediante la información de contacto publicada en `historiasclinicas.net/contacto`. No publiques secretos, exploits funcionales ni datos de usuarios en issues públicos. Incluye versión/commit afectado, impacto, pasos mínimos reproducibles y mitigación sugerida. No adjuntes claves API ni datos privados. El equipo acusará recibo y coordinará una corrección y divulgación responsable; no se promete un SLA hasta que el Dr. Santiago Polo lo establezca formalmente.
 
 ## Verificación y limitaciones
 

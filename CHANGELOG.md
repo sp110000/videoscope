@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.15.1] — 2026-12-04 — Publicada en `main` (caché v34)
+
+- Privacidad y términos nombran como responsable y proveedor al **Dr. Santiago Polo**, a petición suya. También SECURITY.md y YOUTUBE_AUDIT.md. Sigue pendiente revisar la dirección de contacto y las obligaciones legales antes del lanzamiento público.
+
 ## [0.15.0] — 2026-12-04 — Publicada en `main` (caché v33)
 
 **Logo oficial de VideoScope** (proporcionado por el propietario).
