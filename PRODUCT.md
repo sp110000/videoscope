@@ -40,8 +40,14 @@ Implementación: `docs/js/provenance.js` genera el panel de procedencia; `docs/j
 
 ## Capacidades y políticas (fuentes oficiales)
 
-- [YouTube Data API v3](https://developers.google.com/youtube/v3/docs) — `search.list` (100 unidades), `channels/videos/playlistItems.list` (1 unidad) según la [calculadora de cuota](https://developers.google.com/youtube/v3/determine_quota_cost). Implementable ahora con clave del usuario.
-- [Developer Policies](https://developers.google.com/youtube/terms/developer-policies): los datos de la API no deben conservarse más de 30 días sin actualizarse. Por eso los canales de referencia guardan sólo el ID y notas propias; las estadísticas viven en memoria.
+- [YouTube Data API v3](https://developers.google.com/youtube/v3/docs). Cuota según [determine_quota_cost](https://developers.google.com/youtube/data/determine_quota_cost) (consultada 2026-12-04): `search.list` tiene **cupo propio** (por defecto 100 llamadas/día, 1 por llamada); `channels/videos/playlistItems.list` cuestan 1 unidad del **cupo general** (10.000 unidades/día por defecto). Cada página adicional vuelve a costar. Reinicio a medianoche, hora del Pacífico. VideoScope muestra sólo las **solicitudes observadas en el navegador** por cupo; no conoce ni muestra el consumo efectivo del proyecto ni la cuota restante (ver Google Cloud).
+- Filtros: `regionCode` = videos visibles en esa región (no es el país de origen del canal; `snippet.country` de un canal es otra cosa, declarada por el propietario); `relevanceLanguage` = idioma preferente, prioriza pero no excluye. Fechas del filtro y de las tarjetas en America/Bogota, convertidas a instantes UTC para la API.
+
+### Condiciones de la política (lo que dice la fuente)
+- [Developer Policies](https://developers.google.com/youtube/terms/developer-policies): los datos de API almacenados deben actualizarse o eliminarse en un plazo razonable (máximo 30 días en la política vigente consultada); hay reglas específicas para datos de usuarios autorizados y para estadísticas. Almacenar con actualización y método documentado **no está prohibido en general**.
+
+### Decisión de esta versión (no es una exigencia de la política)
+- Los canales de referencia persisten sólo el ID y las notas propias; las estadísticas viven en memoria hasta recargar. Se elige así para no implementar todavía la caducidad/actualización obligatoria. Un histórico de instantáneas es posible en una versión posterior, con caducidad de 30 días y método documentado.
 - [Derived metrics policy](https://developers.google.com/youtube/terms/derived-metrics-policy): las métricas derivadas exigen identificarse como tales y cumplir requisitos. Los outliers/históricos se implementarán documentando el método y se revisarán contra esta política antes de publicarlos. No es una prohibición general de análisis.
 - [YouTube Analytics API](https://developers.google.com/youtube/analytics) — requiere OAuth del propietario del canal; datos privados de competidores: **no permitido/inexistente**.
 - Los acuerdos o permisos de vidIQ no se transfieren a VideoScope.

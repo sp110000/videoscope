@@ -21,3 +21,6 @@
 ## Siguiente acción exacta
 1. Propietario: revisar y fusionar el PR #1 → despliegue automático; verificar el dominio y que los datos locales persisten tras actualizar el SW.
 2. Bloque 3: importación de CSV exportado de YouTube Studio (comparación de periodos/publicaciones) sin backend.
+
+## Fase 2 (2026-12-04) — cierre de explorador y canales
+Revisión de f579930 confirmó y se corrigieron: CI sólo ejecutaba tests/web.test.js; resolución de @handle sin consentimiento; modelo de cuota obsoleto (search.list tiene cupo propio, 1 por llamada); fechas UTC vs. presentación local; paginación oculta si videos.list omitía todos los detalles; tabla de referencias sin refrescar tras restaurar respaldo.

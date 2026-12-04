@@ -1,5 +1,6 @@
 import { listRecords, saveRecord, deleteRecord } from './db.js';
 import { channelReference, fetchChannels } from './youtube.js';
+import { formatDateTime } from './provenance.js';
 
 // Only the channel ID plus the user's own labels/notes are persisted. Statistics are fetched on demand
 // and kept in memory, so no YouTube API data is stored beyond the session.
@@ -8,6 +9,7 @@ const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const $ = id => document.getElementById(id);
 let options = { getKey: () => '', hasConsent: () => false, openUploads: () => {} };
 let live = { items: new Map(), fetchedAt: null };
+let initialized = false;
 
 const number = value => value === undefined || value === null ? 'No disponible' : Number(value).toLocaleString('es-CO');
 
@@ -26,9 +28,10 @@ export async function addReferenceChannel({ channelId, group = '', note = '' }) 
   await renderReferences();
 }
 
-async function resolveChannelId(input, key) {
+async function resolveChannelId(input, key, consent) {
   const ref = channelReference(input);
   if (ref.id) return ref.id;
+  if (!consent) throw new Error('Resolver un @handle o URL contacta con YouTube: acepta antes la política de privacidad y los términos en la sección de investigación, o pega el ID UC… para guardarlo sin conexión.');
   if (!key) throw new Error('Para resolver un @handle o URL introduce la clave API en la sección de investigación, o pega el ID UC… del canal.');
   const response = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=id&${new URLSearchParams(ref)}`, {
     cache: 'no-store', referrerPolicy: 'strict-origin', headers: { 'X-Goog-Api-Key': key }
@@ -97,19 +100,27 @@ async function renderReferences() {
   const caption = document.createElement('p');
   caption.className = 'source-note';
   caption.textContent = live.fetchedAt
-    ? `Valores oficiales de channels.list consultados ${new Date(live.fetchedAt).toLocaleString('es-CO')}. YouTube redondea los suscriptores públicos. Comparación recurso por recurso, sin totales ni puntuaciones.`
+    ? `Valores oficiales de channels.list consultados ${formatDateTime(live.fetchedAt)}. YouTube redondea los suscriptores públicos. Comparación recurso por recurso, sin totales ni puntuaciones.`
     : 'Pulsa «Actualizar ahora» para consultar estadísticas oficiales (1 unidad de cuota por cada 50 canales).';
   root.append(caption);
 }
 
+/** Called after a backup restore: drops in-memory stats and re-renders table and groups. */
+export async function reloadReferenceChannels() {
+  live = { items: new Map(), fetchedAt: null };
+  await renderReferences();
+}
+
 export async function initReferenceChannels(config) {
   options = { ...options, ...config };
-  if (!$('reference-form')) return;
+  if (!$('reference-form') || initialized) return;
+  initialized = true;
+  window.addEventListener('videoscope:records-replaced', () => { reloadReferenceChannels().catch(console.error); });
   const status = (message, isError = false) => { $('reference-status').textContent = message; $('reference-status').classList.toggle('error', isError); };
   $('reference-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {
-      const channelId = await resolveChannelId($('reference-input').value, options.getKey());
+      const channelId = await resolveChannelId($('reference-input').value, options.getKey(), options.hasConsent());
       await addReferenceChannel({ channelId, group: $('reference-group').value.trim(), note: $('reference-note').value.trim() });
       event.target.reset();
       status('Canal guardado. Pulsa «Actualizar ahora» para ver sus estadísticas actuales.');
@@ -127,7 +138,7 @@ export async function initReferenceChannels(config) {
       const result = await fetchChannels(records.map(record => record.channelId), key);
       live = { items: new Map(result.items.map(item => [item.id, item])), fetchedAt: result.meta.fetchedAt };
       await renderReferences();
-      status(`${result.items.length} canales actualizados · ${result.meta.quotaUnits} unidades de cuota.${result.missing.length ? ` ${result.missing.length} ya no están disponibles en YouTube.` : ''}`);
+      status(`${result.items.length} canales actualizados · ${result.meta.quota.general} unidad(es) del cupo general observadas.${result.missing.length ? ` ${result.missing.length} ya no están disponibles en YouTube.` : ''}`);
     } catch (error) { status(error.message, true); }
   });
   await renderReferences();

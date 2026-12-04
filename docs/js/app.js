@@ -1,12 +1,12 @@
 import { channelReference, isExactChannelReference, searchYouTube } from './youtube.js';
 import { initReferenceChannels, addReferenceChannel } from './references.js';
-import { describeResultMeta } from './provenance.js';
+import { describeResultMeta, describeQuota, formatDate, formatDateTime, DISPLAY_TIME_ZONE } from './provenance.js';
 import { initWorkspace } from './workspace.js';
 
 const $ = id => document.getElementById(id);
 const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
 const number = value => value === undefined || value === null ? 'No disponible' : Number(value).toLocaleString('es-CO');
-const date = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : 'Fecha no disponible';
+const date = value => formatDate(value);
 
 function setStatus(message = '', isError = false) {
   $('status').textContent = message;
@@ -95,7 +95,7 @@ function cardFor(item, kind) {
     metrics.append(metric('Me gusta', item.statistics?.likeCount));
     metrics.append(metric('Comentarios', item.statistics?.commentCount));
     metrics.append(metric('Duración', durationLabel(item.contentDetails?.duration), true));
-    metrics.append(metric('Publicado', date(item.snippet?.publishedAt), true));
+    metrics.append(metric(`Publicado (${DISPLAY_TIME_ZONE})`, date(item.snippet?.publishedAt), true));
   }
   content.append(metrics);
   if (isChannel) {
@@ -121,7 +121,7 @@ function cardFor(item, kind) {
   }
   const provenance = document.createElement('p');
   provenance.className = 'source-note';
-  provenance.textContent = `Valores oficiales de YouTube para este recurso${state.meta ? ` · consultados ${new Date(state.meta.fetchedAt).toLocaleString('es-CO')}` : ''} · sin puntuaciones propias`;
+  provenance.textContent = `Valores oficiales de YouTube para este recurso${state.meta ? ` · consultados ${formatDateTime(state.meta.fetchedAt)}` : ''} · sin puntuaciones propias`;
   content.append(provenance);
   card.append(content);
   return card;
@@ -156,9 +156,12 @@ function renderResults() {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     const title = document.createElement('h3');
-    title.textContent = 'No se encontraron resultados';
+    const allUnavailable = state.meta?.unavailable > 0;
+    title.textContent = allUnavailable ? 'Ningún elemento de esta página tiene detalles disponibles' : 'No se encontraron resultados';
     const detail = document.createElement('p');
-    detail.textContent = 'Prueba otra consulta. YouTube puede omitir datos que no estén disponibles públicamente.';
+    detail.textContent = allUnavailable
+      ? `YouTube listó ${state.meta.unavailable} elemento(s), pero no devolvió sus detalles (privados, eliminados o restringidos). Puedes seguir paginando.`
+      : 'Prueba otra consulta. YouTube puede omitir datos que no estén disponibles públicamente.';
     empty.append(title, detail);
     root.append(empty);
   } else if (!visible.length) {
@@ -176,7 +179,7 @@ function renderResults() {
   $('analysis-filters').hidden = state.kind !== 'video' || !state.items.length;
   $('filter').disabled = !state.items.length;
   $('result-count').textContent = state.kind === 'video' && state.items.length ? `${visible.length} de ${state.items.length} en esta página` : '';
-  $('pagination').hidden = !state.items.length || (!state.nextPageToken && state.pageIndex === 0);
+  $('pagination').hidden = !state.meta || (!state.nextPageToken && state.pageIndex === 0);
   $('previous-page').disabled = state.pageIndex === 0;
   $('next-page').disabled = !state.nextPageToken;
   $('page-label').textContent = `Página ${state.pageIndex + 1}`;
@@ -248,7 +251,7 @@ async function runSearch(pageToken, targetIndex) {
     state.nextPageToken = result.nextPageToken || null;
     renderResults();
     if (result.meta?.notFound) setStatus('YouTube no devolvió ningún canal para esa referencia exacta. Comprueba el @handle o el ID.', true);
-    else setStatus(`${result.items.length} resultados en esta página · ${result.meta.quotaUnits} unidades de cuota estimadas.`);
+    else setStatus(`${result.items.length} resultados en esta página · ${result.meta.quota.search} llamada(s) a search.list y ${result.meta.quota.general} unidad(es) del cupo general observadas.`);
   } catch (error) {
     if (!controller.signal.aborted) setStatus(error.message || 'No se pudo completar la consulta.', true);
   } finally {
@@ -275,7 +278,7 @@ $('search').addEventListener('click', async () => {
   }
   state.request = { mode, query, key, filters: mode === 'video' ? {
     from: $('date-from').value, to: $('date-to').value, duration: $('duration').value, order: $('api-order').value,
-    regionCode: $('region').value.trim().toUpperCase(), language: $('language').value.trim()
+    regionCode: $('region').value.trim().toUpperCase(), language: $('language').value.trim(), timeZone: DISPLAY_TIME_ZONE
   } : {} };
   state.pageTokens = [null];
   state.pageIndex = 0;

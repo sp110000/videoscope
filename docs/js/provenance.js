@@ -1,23 +1,46 @@
 // Data contract helpers: every figure shown must say where it came from, when, and what it does NOT mean.
 
+export const DISPLAY_TIME_ZONE = 'America/Bogota';
+
+export function formatDateTime(value, timeZone = DISPLAY_TIME_ZONE) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return 'fecha desconocida';
+  return `${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(d)} (${timeZone})`;
+}
+
+export function formatDate(value, timeZone = DISPLAY_TIME_ZONE) {
+  const d = new Date(value);
+  if (!value || Number.isNaN(d.getTime())) return 'Fecha no disponible';
+  return new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone }).format(d);
+}
+
+/** Requests observed locally, by quota bucket. Never presents remaining or effective project quota. */
+export function describeQuota(quota = {}) {
+  const parts = [];
+  if (quota.search) parts.push(`${quota.search} llamada${quota.search === 1 ? '' : 's'} a search.list (cupo propio de search.list; por defecto 100 llamadas/día)`);
+  if (quota.general) parts.push(`${quota.general} unidad${quota.general === 1 ? '' : 'es'} del cupo general (por defecto 10.000/día)`);
+  const used = parts.length ? parts.join(' y ') : 'ninguna solicitud con coste';
+  return `Solicitudes observadas en este navegador: ${used}. No es el consumo efectivo del proyecto ni la cuota restante: consúltalos en Google Cloud (se reinicia a medianoche, hora del Pacífico).`;
+}
+
 const ORDER_LABEL = { relevance: 'relevancia', date: 'fecha', viewCount: 'vistas', rating: 'valoración', title: 'título' };
 
 export function describeApiFilters(apiFilters = {}) {
   const parts = [];
-  if (apiFilters.publishedAfter) parts.push(`publicado desde ${apiFilters.publishedAfter.slice(0, 10)}`);
-  if (apiFilters.publishedBefore) parts.push(`publicado hasta ${apiFilters.publishedBefore.slice(0, 10)}`);
+  if (apiFilters.publishedAfter) parts.push(`publicado desde ${formatDateTime(apiFilters.publishedAfter)}`);
+  if (apiFilters.publishedBefore) parts.push(`publicado hasta ${formatDateTime(apiFilters.publishedBefore)}`);
   if (apiFilters.videoDuration) parts.push(`duración ${apiFilters.videoDuration}`);
   if (apiFilters.order) parts.push(`orden por ${ORDER_LABEL[apiFilters.order] || apiFilters.order}`);
-  if (apiFilters.regionCode) parts.push(`región ${apiFilters.regionCode}`);
-  if (apiFilters.relevanceLanguage) parts.push(`idioma preferente ${apiFilters.relevanceLanguage}`);
+  if (apiFilters.regionCode) parts.push(`resultados para la región ${apiFilters.regionCode} (videos visibles allí; no es el país de origen del canal)`);
+  if (apiFilters.relevanceLanguage) parts.push(`idioma preferente ${apiFilters.relevanceLanguage} (prioriza, no excluye otros idiomas)`);
   return parts;
 }
 
 export function describeResultMeta(meta, { pageIndex = 0, pageSize = 0 } = {}) {
   if (!meta) return [];
   const lines = [];
-  const when = new Date(meta.fetchedAt);
-  lines.push(`Fuente: YouTube Data API v3 (${meta.source}) · consultado ${Number.isNaN(when.getTime()) ? 'en fecha desconocida' : when.toLocaleString('es-CO')} · ${meta.quotaUnits} unidades de cuota estimadas para esta página.`);
+  lines.push(`Fuente: YouTube Data API v3 (${meta.source}) · consultado ${formatDateTime(meta.fetchedAt)}.`);
+  lines.push(describeQuota(meta.quota));
   if (meta.scope === 'search') {
     lines.push(`Alcance: página ${pageIndex + 1}, ${pageSize} elementos de los resultados que YouTube decidió devolver. No es una muestra completa ni representativa de YouTube.`);
     if (meta.totalResults !== null && meta.totalResults !== undefined) {
@@ -30,6 +53,7 @@ export function describeResultMeta(meta, { pageIndex = 0, pageSize = 0 } = {}) {
   } else if (meta.scope === 'exact') {
     lines.push('Alcance: resolución exacta de un canal por @handle, ID o URL (sin búsqueda aproximada).');
   }
+  if (meta.listed === 0) lines.push('YouTube no listó elementos en esta página.');
   if (meta.unavailable > 0) lines.push(`${meta.unavailable} elementos listados no devolvieron detalles (privados, eliminados o restringidos) y se omiten.`);
   lines.push('Las vistas, «me gusta» y comentarios son acumulados desde la publicación; no indican crecimiento reciente.');
   return lines;

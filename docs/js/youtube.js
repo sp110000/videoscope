@@ -2,8 +2,12 @@ const API_BASE = 'https://www.googleapis.com/youtube/v3/';
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const HANDLE = /^@[A-Za-z0-9._-]{3,100}$/;
 
-// Official per-call quota costs (YouTube Data API v3 quota calculator).
-export const QUOTA_COST = { search: 100, channels: 1, videos: 1, playlistItems: 1 };
+// Quota model per https://developers.google.com/youtube/data/determine_quota_cost (checked 2026-12-04):
+// search.list has its own bucket (default 100 calls/day, 1 per call); other endpoints share 10,000 units/day.
+// These are requests observed by this browser, not the project's effective consumption.
+export const QUOTA_BUCKET = { search: 'search', channels: 'general', videos: 'general', playlistItems: 'general' };
+export const QUOTA_COST = { search: 1, channels: 1, videos: 1, playlistItems: 1 };
+function newLedger() { return { calls: [], search: 0, general: 0 }; }
 
 export class YouTubeApiError extends Error {
   constructor(message, { status = 0, reason = '', category = 'error' } = {}) {
@@ -65,7 +69,7 @@ async function request(endpoint, params, key, signal, ledger) {
     if (error.name === 'AbortError') throw error;
     throw new YouTubeApiError('No se pudo conectar con YouTube. Comprueba tu conexión.', { category: 'network' });
   }
-  if (ledger) { ledger.calls.push(endpoint); ledger.units += QUOTA_COST[endpoint] || 1; }
+  if (ledger) { ledger.calls.push(endpoint); ledger[QUOTA_BUCKET[endpoint] || 'general'] += QUOTA_COST[endpoint] || 1; }
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw apiError(response.status, body?.error?.errors?.[0]?.reason || '');
   return body;
@@ -73,11 +77,31 @@ async function request(endpoint, params, key, signal, ledger) {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Offset in minutes of an IANA zone at a given instant (positive east of UTC). */
+export function zoneOffsetMinutes(timeZone, instant) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(instant).filter(p => p.type !== 'literal').map(p => [p.type, Number(p.value)]));
+  return (Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - instant.getTime()) / 60000;
+}
+
+/** Converts a local calendar date + time in an IANA zone to an RFC 3339 UTC instant. */
+export function zonedDateToUtc(dateText, time, timeZone) {
+  const [y, m, d] = dateText.split('-').map(Number);
+  const [hh, mm, ss] = time.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm, ss);
+  let instant = new Date(guess - zoneOffsetMinutes(timeZone, new Date(guess)) * 60000);
+  instant = new Date(guess - zoneOffsetMinutes(timeZone, instant) * 60000);
+  return instant.toISOString().replace('.000Z', 'Z');
+}
+
+export const DEFAULT_TIME_ZONE = 'America/Bogota';
+
 /** Builds the search.list filters that YouTube itself applies to the whole result set. */
 export function searchApiFilters(filters = {}) {
   const out = {};
-  if (filters.from && ISO_DATE.test(filters.from)) out.publishedAfter = `${filters.from}T00:00:00Z`;
-  if (filters.to && ISO_DATE.test(filters.to)) out.publishedBefore = `${filters.to}T23:59:59Z`;
+  const zone = filters.timeZone || DEFAULT_TIME_ZONE;
+  if (filters.from && ISO_DATE.test(filters.from)) out.publishedAfter = zonedDateToUtc(filters.from, '00:00:00', zone);
+  if (filters.to && ISO_DATE.test(filters.to)) out.publishedBefore = zonedDateToUtc(filters.to, '23:59:59', zone);
   if (['short', 'medium', 'long'].includes(filters.duration)) out.videoDuration = filters.duration;
   if (['relevance', 'date', 'viewCount', 'rating', 'title'].includes(filters.order)) out.order = filters.order;
   if (/^[A-Z]{2}$/.test(filters.regionCode || '')) out.regionCode = filters.regionCode;
@@ -91,11 +115,11 @@ function orderedById(ids, items) {
 }
 
 function meta(ledger, extra) {
-  return { fetchedAt: new Date().toISOString(), quotaUnits: ledger.units, calls: ledger.calls, ...extra };
+  return { fetchedAt: new Date().toISOString(), quota: { search: ledger.search, general: ledger.general }, calls: ledger.calls, ...extra };
 }
 
 export async function fetchChannels(ids, key, signal) {
-  const ledger = { units: 0, calls: [] };
+  const ledger = newLedger();
   const valid = [...new Set(ids)].filter(id => CHANNEL_ID.test(id));
   const items = [];
   for (let i = 0; i < valid.length; i += 50) {
@@ -107,7 +131,7 @@ export async function fetchChannels(ids, key, signal) {
 }
 
 export async function searchYouTube({ mode, query, key, signal, pageToken, filters = {} }) {
-  const ledger = { units: 0, calls: [] };
+  const ledger = newLedger();
   const page = pageToken ? { pageToken } : {};
   if (mode === 'channel') {
     if (isExactChannelReference(query)) {
@@ -143,5 +167,5 @@ export async function searchYouTube({ mode, query, key, signal, pageToken, filte
   const details = ids.length ? await request('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal, ledger) : { items: [] };
   return { kind: 'video', items: orderedById(ids, details.items), nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null,
     meta: meta(ledger, { source: 'search.list + videos.list', scope: 'search', totalResults: found.pageInfo?.totalResults ?? null,
-      unavailable: ids.length - (details.items || []).length, apiFilters }) };
+      listed: ids.length, unavailable: ids.length - (details.items || []).length, apiFilters, timeZone: filters.timeZone || DEFAULT_TIME_ZONE }) };
 }

@@ -25,10 +25,11 @@ test('explorador: filtros a la API, procedencia, paginación fallida sin desajus
   await page.check('#consent');
   await page.click('#search');
   await expect(page.locator('#results .result-card')).toHaveCount(1);
-  expect(searches[0].searchParams.get('publishedAfter')).toBe('2026-01-01T00:00:00Z');
+  expect(searches[0].searchParams.get('publishedAfter')).toBe('2026-01-01T05:00:00Z');
   expect(searches[0].searchParams.get('videoDuration')).toBe('medium');
   await expect(page.locator('#result-meta')).toContainText('No equivale a búsquedas realizadas por usuarios');
-  await expect(page.locator('#result-meta')).toContainText('101 unidades');
+  await expect(page.locator('#result-meta')).toContainText('1 llamada a search.list');
+  await expect(page.locator('#result-meta')).toContainText('ni la cuota restante');
   // Changing form inputs after the search must not alter the filters used for the next page.
   await page.selectOption('#duration', 'long');
   failNext = true;
@@ -67,4 +68,57 @@ test('canales de referencia guardan solo ID y notas y se actualizan bajo demanda
   expect(JSON.stringify(stored[0])).not.toContain('50000');
   await page.reload();
   await expect(page.locator('.reference-table tbody tr')).toHaveCount(1);
+});
+
+test('resolver un @handle sin consentimiento no hace ninguna solicitud de red', async ({ page }) => {
+  let calls = 0;
+  await page.route('https://www.googleapis.com/**', route => { calls += 1; return route.abort(); });
+  await page.goto('/');
+  await page.fill('#key', 'clave-de-prueba');
+  await page.fill('#reference-input', '@CanalPrueba');
+  await page.click('#reference-form button[type=submit]');
+  await expect(page.locator('#reference-status')).toContainText('acepta antes');
+  expect(calls).toBe(0);
+  // Un ID válido se guarda localmente, sin red ni consentimiento.
+  await page.fill('#reference-input', CH);
+  await page.click('#reference-form button[type=submit]');
+  await expect(page.locator('.reference-table tbody tr')).toHaveCount(1);
+  expect(calls).toBe(0);
+});
+
+test('página sin detalles mantiene la paginación y lo explica', async ({ page }) => {
+  await page.route('https://www.googleapis.com/youtube/v3/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/search')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: { videoId: 'gone' } }], nextPageToken: 'P2' }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [] }) });
+  });
+  await page.goto('/');
+  await page.fill('#query', 'q'); await page.fill('#key', 'k'); await page.check('#consent');
+  await page.click('#search');
+  await expect(page.locator('#results')).toContainText('no devolvió sus detalles');
+  await expect(page.locator('#pagination')).toBeVisible();
+  await expect(page.locator('#next-page')).toBeEnabled();
+  await page.click('#next-page');
+  await expect(page.locator('#page-label')).toHaveText('Página 2');
+  await expect(page.locator('#previous-page')).toBeEnabled();
+});
+
+test('restaurar un respaldo actualiza canales de referencia y grupos sin recargar', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('#reference-input', CH);
+  await page.fill('#reference-group', 'Antiguo');
+  await page.click('#reference-form button[type=submit]');
+  await expect(page.locator('.reference-table')).toContainText('Antiguo');
+  const other = 'UC' + 'b'.repeat(22);
+  const backup = { format: 'videoscope-workspace', version: 1, exportedAt: '2026-12-04T00:00:00Z', records: [
+    { id: 'r1', type: 'reference-channel', channelId: other, title: '', group: 'Restaurado', notes: 'nota', createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z' }] };
+  page.on('dialog', dialog => dialog.accept());
+  await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.check('#backup-replace-confirm');
+  await page.click('#backup-import');
+  await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
+  await expect(page.locator('.reference-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.reference-table')).toContainText('Restaurado');
+  await expect(page.locator('.reference-table')).not.toContainText('Antiguo');
+  await expect(page.locator('#reference-filter option')).toHaveText(['Todos los grupos', 'Restaurado']);
 });

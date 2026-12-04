@@ -554,6 +554,8 @@ function initBackup() {
       }
       await replaceAllRecords(records);
       await Promise.all([reloadWorkspace(), reloadNotes()]);
+      // Other modules (reference channels, own analytics) refresh their views and drop in-memory caches.
+      window.dispatchEvent(new CustomEvent('videoscope:records-replaced'));
       $('backup-form').reset();
       $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. No se importó información de YouTube.`;
     } catch (error) { $('backup-status').textContent = error.message; }

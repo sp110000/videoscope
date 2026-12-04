@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelReference, fetchChannels, isExactChannelReference, searchApiFilters, searchYouTube, YouTubeApiError } from '../docs/js/youtube.js';
-import { describeResultMeta } from '../docs/js/provenance.js';
+import { describeResultMeta, describeQuota, formatDate } from '../docs/js/provenance.js';
+import { zonedDateToUtc } from '../docs/js/youtube.js';
 import { createBackup, validateBackup } from '../docs/js/backup.js';
 
 const CH = 'UCylJe5QnD00InD88Alpy31A';
@@ -28,15 +29,16 @@ test('los filtros del conjunto se envían a search.list y se conservan al pagina
   const filters = { from: '2026-01-01', to: '2026-02-01', duration: 'long', order: 'date', regionCode: 'CO', language: 'es' };
   const result = await searchYouTube({ mode: 'video', query: 'historia', key: 'k', signal, pageToken: 'P2', filters });
   const search = calls[0];
-  assert.equal(search.searchParams.get('publishedAfter'), '2026-01-01T00:00:00Z');
-  assert.equal(search.searchParams.get('publishedBefore'), '2026-02-01T23:59:59Z');
+  // Calendar dates are interpreted in America/Bogota (UTC-5).
+  assert.equal(search.searchParams.get('publishedAfter'), '2026-01-01T05:00:00Z');
+  assert.equal(search.searchParams.get('publishedBefore'), '2026-02-02T04:59:59Z');
   assert.equal(search.searchParams.get('videoDuration'), 'long');
   assert.equal(search.searchParams.get('order'), 'date');
   assert.equal(search.searchParams.get('regionCode'), 'CO');
   assert.equal(search.searchParams.get('relevanceLanguage'), 'es');
   assert.equal(search.searchParams.get('pageToken'), 'P2');
   assert.deepEqual(result.items.map(i => i.id), ['b', 'a'], 'se respeta el orden devuelto por search.list');
-  assert.equal(result.meta.quotaUnits, 101);
+  assert.deepEqual(result.meta.quota, { search: 1, general: 1 });
   assert.equal(result.meta.totalResults, 1000000);
 });
 
@@ -74,11 +76,11 @@ test('fetchChannels agrupa por 50 IDs y reporta faltantes', async () => {
   assert.equal(calls.length, 2);
   assert.equal(result.items.length, 50);
   assert.deepEqual(result.missing, [ids[3]]);
-  assert.equal(result.meta.quotaUnits, 2);
+  assert.deepEqual(result.meta.quota, { search: 0, general: 2 });
 });
 
 test('la procedencia no presenta totalResults como demanda ni acumulados como crecimiento', () => {
-  const lines = describeResultMeta({ source: 'search.list + videos.list', scope: 'search', fetchedAt: '2026-12-04T10:00:00Z', quotaUnits: 101, totalResults: 5000, apiFilters: { order: 'date' }, unavailable: 0 }, { pageIndex: 1, pageSize: 25 }).join('\n');
+  const lines = describeResultMeta({ source: 'search.list + videos.list', scope: 'search', fetchedAt: '2026-12-04T10:00:00Z', quota: { search: 1, general: 1 }, totalResults: 5000, apiFilters: { order: 'date' }, unavailable: 0 }, { pageIndex: 1, pageSize: 25 }).join('\n');
   assert.match(lines, /No equivale a búsquedas realizadas por usuarios/);
   assert.match(lines, /no indican crecimiento reciente/);
   assert.match(lines, /página 2/);
@@ -93,4 +95,33 @@ test('respaldo conserva canales de referencia y rechaza IDs inválidos', async (
   assert.equal(restored.find(r => r.type === 'reference-channel').channelId, CH);
   const bad = JSON.parse(await createBackup([{ ...record, channelId: 'x' }], '2026-12-04T00:00:00Z'));
   assert.throws(() => validateBackup(bad), /ID no válido/);
+});
+
+test('cuota: separa el cupo de search.list del general y no muestra cuota restante', () => {
+  const text = describeQuota({ search: 1, general: 1 });
+  assert.match(text, /1 llamada a search\.list/);
+  assert.match(text, /1 unidad del cupo general/);
+  assert.match(text, /No es el consumo efectivo del proyecto ni la cuota restante/);
+  assert.doesNotMatch(text, /quedan|restantes:/i);
+});
+
+test('zona horaria America/Bogota: límites y presentación coherentes cerca de medianoche', () => {
+  assert.equal(zonedDateToUtc('2026-03-10', '00:00:00', 'America/Bogota'), '2026-03-10T05:00:00Z');
+  assert.equal(zonedDateToUtc('2026-03-10', '23:59:59', 'America/Bogota'), '2026-03-11T04:59:59Z');
+  // 23:30 Bogotá del 10 de marzo = 04:30 UTC del 11: dentro del filtro "hasta 2026-03-10" y mostrado como 10 de marzo.
+  const lateNight = '2026-03-11T04:30:00Z';
+  assert.ok(lateNight <= zonedDateToUtc('2026-03-10', '23:59:59', 'America/Bogota'));
+  assert.match(formatDate(lateNight), /10/);
+  // 00:30 Bogotá del 11 = 05:30 UTC del 11: fuera del filtro y mostrado como 11 de marzo.
+  const afterMidnight = '2026-03-11T05:30:00Z';
+  assert.ok(afterMidnight > zonedDateToUtc('2026-03-10', '23:59:59', 'America/Bogota'));
+  assert.match(formatDate(afterMidnight), /11/);
+});
+
+test('página donde videos.list omite todos los detalles conserva el token siguiente', async () => {
+  mockFetch(u => u.pathname.endsWith('/search') ? ok({ items: [{ id: { videoId: 'x' } }], nextPageToken: 'P3' }) : ok({ items: [] }));
+  const result = await searchYouTube({ mode: 'video', query: 'q', key: 'k', signal });
+  assert.equal(result.items.length, 0);
+  assert.equal(result.nextPageToken, 'P3');
+  assert.equal(result.meta.unavailable, 1);
 });
