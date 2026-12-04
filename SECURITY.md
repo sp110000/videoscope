@@ -28,7 +28,7 @@ Fuera del modelo: protección frente a malware o administrador del dispositivo, 
 
 IndexedDB y localStorage no son llaveros seguros y no están cifrados por VideoScope. Los datos son accesibles a scripts ejecutados en el mismo origen y a usuarios con acceso al perfil del navegador. Protege el dispositivo y los archivos exportados. La recuperación depende de la copia de respaldo que conserva el usuario.
 
-Respaldo cifrado (desde la 0.8.0, sin publicar). Al descargar el respaldo se puede elegir cifrarlo con una frase de contraseña:
+Respaldo cifrado (desde la 0.8.0). Al descargar el respaldo se puede elegir cifrarlo con una frase de contraseña:
 - **Derivación:** PBKDF2-HMAC-SHA256 con 600 000 iteraciones, la cifra de la guía de OWASP sobre almacenamiento de contraseñas consultada el 2026-12-04. Web Crypto no ofrece Argon2id. Sal aleatoria de 16 bytes por archivo.
 - **Cifrado:** AES-256-GCM con IV aleatorio de 12 bytes. El sobre JSON declara formato, versión, derivación, iteraciones y cifrado; al restaurar se rechaza cualquier otro valor o campo antes de descifrar.
 - **Frase:** 12 caracteres como mínimo, escrita dos veces. Sólo existe en los campos del formulario mientras se prepara el archivo y se borra después; VideoScope no la guarda. Si se olvida, el respaldo no se puede recuperar.
