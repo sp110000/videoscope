@@ -96,14 +96,24 @@ test('descubrir: tarjetas legibles, procedencia plegada y de la búsqueda a la i
   await expect(page.locator('.decision-card').first()).toContainText('Aún no hay base suficiente');
 });
 
-test('descubrir: el video a comparar puede no estar en la página de subidas y se dice', async ({ page }) => {
+test('descubrir: si el video a comparar no está en la primera página de subidas, se dice cómo seguir y cuánto cuesta', async ({ page }) => {
   await mockYouTube(page);
-  await page.route('https://www.googleapis.com/youtube/v3/playlistItems**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: UPLOADS.map(videoId => ({ contentDetails: { videoId } })) }) }));
+  // Page 1 of the uploads does not contain the video; page 2 does.
+  await page.route('https://www.googleapis.com/youtube/v3/playlistItems**', route => {
+    const second = new URL(route.request().url()).searchParams.get('pageToken') === 'U2';
+    const ids = second ? [IDS[0], ...UPLOADS] : UPLOADS;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: ids.map(videoId => ({ contentDetails: { videoId } })), ...(second ? {} : { nextPageToken: 'U2' }) }) });
+  });
   await page.goto('/#discover');
   await search(page);
   await page.locator('#results .result-card').first().getByRole('button', { name: 'Comparar en su canal' }).click();
-  await expect(page.locator('#status')).toContainText('no está en esta página de subidas recientes');
+  await expect(page.locator('#status')).toContainText('no está en esta página de subidas; pulsa «Siguiente →»');
+  await expect(page.locator('#status')).toContainText('esta página consumió 3 unidad(es) del cupo general');
   await expect(page.locator('#results .result-card.is-focus')).toHaveCount(0);
+  await page.click('#next-page');
+  await expect(page.locator('#page-label')).toHaveText('Página 2');
+  await expect(page.locator('#status')).toContainText('está resaltado');
+  await expect(page.locator('#results .result-card.is-focus')).toHaveAttribute('data-id', IDS[0]);
 });
 
 test('descubrir: filtros de YouTube plegados con recuento y sólo para videos por tema; crear investigación desde la barra', async ({ page }) => {

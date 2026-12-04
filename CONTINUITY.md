@@ -194,7 +194,7 @@ Tras la fusión:
   - sincronización entre pestañas.
 
   `key-store.js` es el único módulo que toca la clave persistida; las pruebas lo comprueban.
-- **Descubrir (44acdb9, 8f71f5e y el commit de documentación):**
+- **Descubrir (44acdb9, 8f71f5e, 2c7870e y el commit siguiente):**
   - tarjetas con marco de miniatura y duración;
   - una línea de metadatos;
   - acciones visibles (investigar, comparar en el canal, guardar el canal);
@@ -215,7 +215,7 @@ Tras la fusión:
   - Google Cloud restringe la clave por sitio y por API.
 - **Escritura verificada:** el guardado se lee de vuelta. Si el navegador acepta la escritura y la descarta, no se afirma haberla guardado.
 - **Consentimiento:** se sigue pidiendo en cada sesión aunque la clave esté recordada.
-- **Comparar en el canal:** usa la página más reciente de subidas (50 videos). Si el video no está en ella, se dice. No se pagina automáticamente para no gastar cuota sin avisar.
+- **Comparar en el canal:** usa la página más reciente de subidas (50 videos). Si el video no está en ella, se dice cómo seguir («Siguiente →») y cuánta cuota consumió la página; el video se sigue resaltando en las páginas anteriores del canal. No se pagina automáticamente para no gastar cuota sin avisar.
 - **Investigación desde Descubrir:** se crea con el tema de la búsqueda (o con el título del resultado en los otros modos). Registrar la decisión desde la barra usa el mismo `createDecisionFromResearch` que la vista Investigación. El hallazgo incluye «Aún no hay base suficiente» cuando falta evidencia.
 
 ### Pruebas
@@ -237,5 +237,5 @@ Tras la fusión:
 
 ### Siguiente acción exacta
 1. Si el propietario lo autoriza: abrir el PR de 0.7.0, fusionarlo con un commit de fusión y verificar el dominio (`production-update.spec.js` y una visita manual con SW v17).
-2. Siguiente trabajo de producto: tareas 8 y 9 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (paginar la comparación con cuota visible y plegar el panel de acceso), y la auditoría de accesibilidad (tarea 3).
+2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (plegar el panel de acceso) y la auditoría de accesibilidad (tarea 3).
 

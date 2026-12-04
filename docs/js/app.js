@@ -415,7 +415,10 @@ async function runSearch(pageToken, targetIndex) {
       let focus = '';
       if (state.focusVideo && state.kind === 'video') {
         const card = [...$('results').querySelectorAll('.result-card')].find(c => c.dataset.id === state.focusVideo);
-        focus = card ? ' El video que querías comparar está resaltado.' : ' El video que querías comparar no está en esta página de subidas recientes; la comparación usa los videos de esta página.';
+        // The video stays the target while paging, so «Siguiente →» keeps looking for it in older uploads.
+        if (card) focus = ' El video que querías comparar está resaltado.';
+        else if (state.nextPageToken) focus = ` El video que querías comparar no está en esta página de subidas; pulsa «Siguiente →» para buscarlo en subidas anteriores (esta página consumió ${result.meta.quota.general} unidad(es) del cupo general; cada página consume lo mismo).`;
+        else focus = ' El video que querías comparar no está en las subidas listadas de este canal.';
         card?.scrollIntoView({ block: 'center' });
       }
       setStatus(`${result.items.length} resultados en esta página · ${result.meta.quota.search} llamada(s) a search.list y ${result.meta.quota.general} unidad(es) del cupo general observadas.${focus}`);

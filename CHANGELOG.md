@@ -29,7 +29,7 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - procedencia de la tarjeta plegada en «Procedencia».
 - Acciones siempre visibles en cada tarjeta:
   - «Añadir a investigación», o «Nueva investigación con este video/canal» si no hay ninguna activa, que la crea con el tema de la búsqueda;
-  - «Comparar en su canal»: abre las subidas del canal con la comparación propia frente a su mediana y resalta el video, o avisa si no está en esa página;
+  - «Comparar en su canal»: abre las subidas del canal con la comparación propia frente a su mediana y resalta el video. Si no está en esa página, indica que «Siguiente →» lo busca en subidas anteriores y cuánta cuota consumió la página; el video se sigue resaltando al paginar;
   - «Guardar canal como referencia»: sólo guarda el ID.
 - Un resultado que ya está en la investigación activa lo indica («Ya en la investigación») en lugar de ofrecer añadirlo otra vez.
 - Barra «Investigación activa»: elegir o crear la investigación, recuentos y primer hueco según `researchSummary`, «Abrir investigación» y «Registrar decisión».
