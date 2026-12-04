@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.8.1] — 2026-12-04 — Publicada en `main` (caché v20)
+
+- **Decisión desde una investigación:** nace `propuesta` con «producir la propuesta» marcada. Para convertirla en proyecto hay que escribir la razón y pulsar «Confirmar decisión» (tarea 11, aprobada por el propietario). Las decisiones ya guardadas no cambian.
+
 ## [0.8.0] — 2026-12-04 — Publicada en `main` (210be4e, PR #5)
 
 **Ningún módulo escribe ya directamente en IndexedDB.** Todo cambio pasa por una acción que lo valida, lo serializa y lo anota en el registro de acciones.

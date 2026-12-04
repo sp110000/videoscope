@@ -94,6 +94,8 @@ test('aceptación: de un canal sin publicaciones a la revisión de la decisión 
   await card.getByLabel('Razón de la elección').blur();
   await page.locator('.decision-card').first().getByLabel('Qué resultado la confirmaría (definido antes de publicar)').fill('Más vistas que la mediana de mis videos en el mismo informe');
   await page.locator('.decision-card').first().getByLabel('Qué resultado la confirmaría (definido antes de publicar)').blur();
+  await page.locator('.decision-card').first().getByRole('button', { name: 'Confirmar decisión' }).click();
+  await expect(page.locator('.decision-card').first()).toContainText('Estado: decidida');
 
   // 11. Proyecto con tareas.
   await page.locator('.decision-card').first().getByRole('button', { name: 'Convertir en proyecto con tareas' }).click();

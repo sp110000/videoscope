@@ -49,7 +49,7 @@ Las acciones son la única vía para que los módulos y el analista IA cambien o
 | `research.add-evidence` | No | Research | Texto; postura válida; 500 evidencias como máximo |
 | `research.edit` | No | Research | Al menos un cambio entre oportunidad, propuesta, estado y objetivo; estado y formato conocidos; objetivo existente o ninguno |
 | `decision.create` | No | Decision (`propuesta`) | Título |
-| `decision.from-research` | No | Decision (`decidida`, elegida «producir la propuesta»; la razón queda por escribir) con la evidencia y los ejemplos de la investigación | Investigación existente con tema o título de propuesta. No pasa por `decision.confirm`: ver la tarea 11 del roadmap |
+| `decision.from-research` | No | Decision (`propuesta`, con «producir la propuesta» marcada) con la evidencia y los ejemplos de la investigación | Investigación existente con tema o título de propuesta. Para convertirla en proyecto hay que escribir la razón y confirmarla (`decision.confirm`) |
 | `decision.edit` | No | Decision | Al menos un cambio; textos; la opción elegida debe ser una de las opciones; revisión AAAA-MM-DD o vacía |
 | `decision.add-option` / `decision.remove-option` | No | Decision | Texto; 10 opciones como máximo / opción presente (si era la elegida, deja de estarlo) |
 | `decision.add-follow-up` / `decision.set-follow-up` | No | Decision | Texto; 30 seguimientos como máximo / seguimiento presente; hecho o pendiente |

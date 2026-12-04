@@ -37,7 +37,8 @@ export function findVideoInReports(reports, videoId) {
 
 export function decisionFromResearch(research, summaryText, now = new Date().toISOString()) {
   return {
-    id: crypto.randomUUID(), type: 'decision', status: 'decidida',
+    // Born proposed with «produce» preselected: decision.confirm then requires the written reason before a project.
+    id: crypto.randomUUID(), type: 'decision', status: 'propuesta',
     title: (research.proposal?.title || research.title || '').slice(0, 200),
     question: `¿Producimos «${(research.proposal?.title || research.title || '').slice(0, 200)}»?`.slice(0, 300),
     options: [{ id: 'a', text: (research.proposal?.title || 'Producir la propuesta').slice(0, 300) }, { id: 'b', text: 'Seguir investigando antes de decidir' }, { id: 'c', text: 'Descartar el tema' }],

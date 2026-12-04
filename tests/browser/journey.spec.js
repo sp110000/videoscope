@@ -39,7 +39,17 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
   const card = page.locator('.decision-card').first();
   await expect(card).toContainText('Bogotá colonial en 10 mapas');
   await expect(card).toContainText('Evidencias referenciadas');
+  // Born proposed: without a reason neither confirming nor converting to a project goes through.
+  await expect(card).toContainText('Estado: propuesta');
   await card.getByRole('button', { name: 'Convertir en proyecto con tareas' }).click();
+  await expect(page.locator('#decision-status')).toContainText('Confirma la decisión');
+  await page.locator('.decision-card').first().getByRole('button', { name: 'Confirmar decisión' }).click();
+  await expect(page.locator('#decision-status')).toContainText('la razón');
+  await page.locator('.decision-card').first().getByLabel('Razón de la elección').fill('La muestra muestra un hueco cartográfico');
+  await page.locator('.decision-card').first().getByLabel('Razón de la elección').blur();
+  await page.locator('.decision-card').first().getByRole('button', { name: 'Confirmar decisión' }).click();
+  await expect(page.locator('.decision-card').first()).toContainText('Estado: decidida');
+  await page.locator('.decision-card').first().getByRole('button', { name: 'Convertir en proyecto con tareas' }).click();
   await show(page, 'workspace');
   await expect(page.locator('#work-list')).toContainText('Grabar: Bogotá colonial en 10 mapas');
   await show(page, 'decisions');

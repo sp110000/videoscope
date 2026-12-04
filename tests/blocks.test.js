@@ -39,7 +39,9 @@ test('decisión desde investigación conserva referencias a la evidencia', () =>
   assert.equal(d.title, 'Propuesta');
   assert.equal(d.researchId, 'r1');
   assert.equal(d.evidenceRefs.length, 2);
-  assert.equal(d.status, 'decidida');
+  assert.equal(d.status, 'propuesta');
+  assert.equal(d.chosen, 'a');
+  assert.equal(d.reason, '');
 });
 
 import { createBackup, validateBackup } from '../docs/js/backup.js';
