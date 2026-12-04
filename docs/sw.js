@@ -1,4 +1,40 @@
-const CACHE='videoscope-shell-v1';
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest','./icon.svg']))));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('videoscope-shell-')&&k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin||!['','index.html','manifest.webmanifest','icon.svg'].includes(url.pathname.slice(new URL(self.registration.scope).pathname.length))||url.search)return;event.respondWith(fetch(event.request).catch(()=>caches.match(event.request)));});
+const CACHE = 'videoscope-shell-v2';
+const CORE = [
+  './', './index.html', './styles.css', './manifest.webmanifest', './icon.svg',
+  './icons/icon-192.svg', './icons/icon-512.svg', './js/app.js', './js/youtube.js',
+  './help.html', './privacy.html', './terms.html'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)));
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(key => key.startsWith('videoscope-shell-') && key !== CACHE).map(key => caches.delete(key))
+  )).then(() => self.clients.claim()));
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.search || url.pathname.endsWith('/sw.js')) return;
+  // Never intercept YouTube API traffic; only known same-origin shell assets are cached.
+  const scopePath = new URL(self.registration.scope).pathname;
+  const relative = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : null;
+  if (relative === null) return;
+  const allowed = CORE.map(path => path.replace(/^\.\//, ''));
+  if (!allowed.includes(relative)) return;
+  event.respondWith(fetch(request).then(response => {
+    if (response.ok && response.type === 'basic') {
+      const copy = response.clone();
+      caches.open(CACHE).then(cache => cache.put(request, copy));
+    }
+    return response;
+  }).catch(() => caches.match(request).then(cached => cached || caches.match('./index.html'))));
+});

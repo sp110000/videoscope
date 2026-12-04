@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from videoscope import analyze
 
 def item(id, views):
@@ -6,20 +5,23 @@ def item(id, views):
             "publishedAt": "2026-01-01T00:00:00Z"},
             "statistics": {} if views is None else {"viewCount": str(views)}}
 
-def test_outlier():
-    rows = analyze([item("a", 10), item("b", 20), item("c", 100)],
-                   datetime(2026, 1, 2, tzinfo=timezone.utc))
-    assert rows[0]["outlier"] == 5
-    assert rows[0]["vistas_dia"] == 100
+def test_original_statistics_only_and_sorted():
+    rows = analyze([item("a", 10), item("b", 20), item("c", 100)])
+    assert [row["id"] for row in rows] == ["c", "b", "a"]
+    assert rows[0]["vistas"] == 100
+    assert "outlier" not in rows[0]
+    assert "vistas_dia" not in rows[0]
 
-def test_missing():
-    assert analyze([item("a", None)])[0]["outlier"] is None
+def test_missing_statistics():
+    row = analyze([item("a", None)])[0]
+    assert row["vistas"] is None
+    assert "outlier" not in row
 
 def test_empty():
     assert analyze([]) == []
 
-def test_zero():
-    assert analyze([item("a", 0)])[0]["outlier"] is None
+def test_zero_is_original_value():
+    assert analyze([item("a", 0)])[0]["vistas"] == 0
 
 from videoscope import YouTube, channel_reference, channel_row
 import pytest
