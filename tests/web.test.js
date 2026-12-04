@@ -208,8 +208,10 @@ test('la hoja de estilos mantiene el diseño completo y las secciones de product
 test('IndexedDB almacena registros propios en esquema versionado y los módulos están desacoplados', async () => {
   const db = await readFile(path.join(root, 'docs/js/db.js'), 'utf8');
   const workspace = await readFile(path.join(root, 'docs/js/workspace.js'), 'utf8');
-  assert.match(db, /DB_VERSION\s*=\s*1/);
+  assert.match(db, /DB_VERSION\s*=\s*2/);
   assert.match(db, /createObjectStore\('records'/);
+  assert.match(db, /createIndex\('refs', 'refs', \{ unique: false, multiEntry: true \}\)/);
+  assert.match(db, /oldVersion > 0 && oldVersion < 2/, 'la migración v1→v2 rellena el índice de enlaces');
   assert.match(workspace, /type: 'project'/);
   assert.match(workspace, /type: 'work-item'/);
   assert.match(workspace, /type: 'source'/);
@@ -254,6 +256,12 @@ test('manifest y recursos de shell existen y no incluyen llamadas API', async ()
   const core = worker.match(/const CORE = \[([\s\S]*?)\];/)[1];
   assert.doesNotMatch(core, /googleapis|youtube\.com/i);
   for (const [, asset] of core.matchAll(/'\.\/([^']+)'/g)) assert.ok((await readFile(path.join(root, 'docs', asset))).length > 0, asset);
+});
+
+test('el Service Worker precachea todos los módulos JS (la app funciona sin conexión tras actualizar)', async () => {
+  const worker = await readFile(path.join(root, 'docs/sw.js'), 'utf8');
+  const core = worker.match(/const CORE = \[([\s\S]*?)\];/)[1];
+  for (const file of (await readdir(path.join(root, 'docs/js'))).filter(f => f.endsWith('.js'))) assert.match(core, new RegExp(`'\\./js/${file.replace('.', '\\.')}'`), file);
 });
 
 test('páginas enlazan a políticas y páginas locales existentes', async () => {

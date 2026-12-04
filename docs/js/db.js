@@ -1,21 +1,42 @@
+import { refsOf } from './ontology.js';
+
 const DB_NAME = 'videoscope-local';
-const DB_VERSION = 1;
+// v1: store "records" with indexes type/updatedAt. v2: multiEntry index "refs" (ontology links) with backfill.
+export const DB_VERSION = 2;
 let opening;
+
+/** Adds the derived link index field. refs is never exported in backups (allowlisted fields). */
+export const withRefs = record => ({ ...record, refs: refsOf(record) });
+
+export function upgradeRecords(db, tx, oldVersion) {
+  const store = db.objectStoreNames.contains('records') ? tx.objectStore('records') : db.createObjectStore('records', { keyPath: 'id' });
+  if (!store.indexNames.contains('type')) store.createIndex('type', 'type', { unique: false });
+  if (!store.indexNames.contains('updatedAt')) store.createIndex('updatedAt', 'updatedAt', { unique: false });
+  if (!store.indexNames.contains('refs')) store.createIndex('refs', 'refs', { unique: false, multiEntry: true });
+  if (oldVersion > 0 && oldVersion < 2) {
+    // Backfill: compute refs for every existing record without touching updatedAt or any user field.
+    const cursorRequest = store.openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      cursor.update(withRefs(cursor.value));
+      cursor.continue();
+    };
+  }
+}
 
 export function openLocalDb() {
   if (!('indexedDB' in globalThis)) return Promise.reject(new Error('Este navegador no ofrece IndexedDB.'));
   if (opening) return opening;
   opening = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = event => upgradeRecords(request.result, request.transaction, event.oldVersion);
+    request.onsuccess = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains('records')) {
-        const store = db.createObjectStore('records', { keyPath: 'id' });
-        store.createIndex('type', 'type', { unique: false });
-        store.createIndex('updatedAt', 'updatedAt', { unique: false });
-      }
+      // A newer version opened in another tab: release this connection so its migration is not blocked.
+      db.onversionchange = () => { db.close(); opening = null; };
+      resolve(db);
     };
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => { opening = null; reject(new Error('No se pudo abrir el almacenamiento local.')) };
     request.onblocked = () => { opening = null; reject(new Error('Cierra otras pestañas de VideoScope y vuelve a intentar.')) };
   });
@@ -33,7 +54,7 @@ function transactionDone(tx) {
 export async function saveRecord(record) {
   const db = await openLocalDb();
   const tx = db.transaction('records', 'readwrite');
-  tx.objectStore('records').put({ ...record, updatedAt: new Date().toISOString() });
+  tx.objectStore('records').put(withRefs({ ...record, updatedAt: new Date().toISOString() }));
   await transactionDone(tx);
   return record;
 }
@@ -48,6 +69,19 @@ export async function listRecords(type) {
   });
   await transactionDone(tx);
   return records.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+/** Reverse lookup: every stored object that links to target (an object id or a yt:… key). */
+export async function listByRef(target) {
+  const db = await openLocalDb();
+  const tx = db.transaction('records', 'readonly');
+  const request = tx.objectStore('records').index('refs').getAll(target);
+  const records = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await transactionDone(tx);
+  return records;
 }
 
 export async function listAllRecords() {
@@ -68,7 +102,7 @@ export async function replaceAllRecords(records) {
   const tx = db.transaction('records', 'readwrite');
   const store = tx.objectStore('records');
   store.clear();
-  for (const record of records) store.put(record);
+  for (const record of records) store.put(withRefs(record));
   await transactionDone(tx);
 }
 
