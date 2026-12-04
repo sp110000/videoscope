@@ -60,3 +60,23 @@ export function thumbnailChecks({ text = '', fontSize = 96, textColor = '#ffffff
   }
   return checks;
 }
+
+const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const QUESTION_START = /^(qué|que|cómo|como|por qué|cuándo|cuando|quién|quien|dónde|donde|cuál|cual)(?=\s)/i;
+
+/**
+ * Rule-based title templates from the user's own research (no AI, no prediction).
+ * Each output is a draft the user must review; origin "plantilla".
+ */
+export function titleTemplates({ keyTerm = '', promise = '', proposalTitle = '', terms = [], existing = [] } = {}) {
+  const k = keyTerm.trim(), p = promise.trim().replace(/[.。]+$/, ''), t = proposalTitle.trim();
+  const out = [];
+  if (t) out.push(t);
+  if (k && p) out.push(`${cap(k)}: ${p.charAt(0).toLowerCase()}${p.slice(1)}`);
+  if (p && QUESTION_START.test(p) && !p.endsWith('?')) out.push(`¿${cap(p)}?`);
+  if (k) out.push(`${cap(k)}, explicado paso a paso`);
+  const term = terms.map(x => String(x?.text ?? x).trim()).find(x => x && k && !x.toLowerCase().includes(k.toLowerCase()));
+  if (k && term) out.push(`${cap(k)} y ${term}`);
+  const seen = new Set(existing.map(e => e.toLowerCase()));
+  return out.filter(x => x.length >= 8 && x.length <= 100).filter(x => { const key = x.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
+}

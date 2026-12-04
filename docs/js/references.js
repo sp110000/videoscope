@@ -31,8 +31,8 @@ export async function addReferenceChannel({ channelId, group = '', note = '' }) 
 async function resolveChannelId(input, key, consent) {
   const ref = channelReference(input);
   if (ref.id) return ref.id;
-  if (!consent) throw new Error('Resolver un @handle o URL contacta con YouTube: acepta antes la política de privacidad y los términos en la sección de investigación, o pega el ID UC… para guardarlo sin conexión.');
-  if (!key) throw new Error('Para resolver un @handle o URL introduce la clave API en la sección de investigación, o pega el ID UC… del canal.');
+  if (!consent) throw new Error('Resolver un @handle o URL contacta con YouTube: acepta antes la política de privacidad y los términos en «Acceso a YouTube», o pega el ID UC… para guardarlo sin conexión.');
+  if (!key) throw new Error('Para resolver un @handle o URL introduce la clave API en «Acceso a YouTube», o pega el ID UC… del canal.');
   const response = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=id&${new URLSearchParams(ref)}`, {
     cache: 'no-store', referrerPolicy: 'strict-origin', headers: { 'X-Goog-Api-Key': key }
   }).catch(() => { throw new Error('No se pudo conectar con YouTube.'); });
@@ -129,8 +129,8 @@ export async function initReferenceChannels(config) {
   $('reference-filter').addEventListener('change', () => renderReferences());
   $('reference-refresh').addEventListener('click', async () => {
     const key = options.getKey();
-    if (!key) return status('Introduce la clave API en la sección de investigación.', true);
-    if (!options.hasConsent()) return status('Acepta la política de privacidad y los términos en la sección de investigación.', true);
+    if (!key) return status('Introduce la clave API en «Acceso a YouTube».', true);
+    if (!options.hasConsent()) return status('Acepta la política de privacidad y los términos en «Acceso a YouTube».', true);
     const records = await listRecords(TYPE);
     if (!records.length) return status('No hay canales que actualizar.', true);
     status('Consultando estadísticas oficiales…');

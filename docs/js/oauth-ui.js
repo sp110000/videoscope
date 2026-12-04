@@ -29,7 +29,7 @@ async function purgeExpired() {
 async function connect() {
   const clientId = $('yta-client').value.trim();
   if (!validClientId(clientId)) return status('Introduce un ID de cliente OAuth válido (termina en .apps.googleusercontent.com). Ver la guía de configuración.', true);
-  if (!$('consent').checked) return status('Acepta la política de privacidad y los términos en la sección de investigación.', true);
+  if (!$('consent').checked) return status('Acepta la política de privacidad y los términos en «Acceso a YouTube».', true);
   try { localStorage.setItem(CLIENT_KEY, clientId); } catch { /* optional */ }
   status('Abriendo la autorización de Google…');
   try {

@@ -26,7 +26,7 @@ test('OAuth: conectar, consultar canal vacío, consultar con datos, guardar y de
     const body = url.pathname.endsWith('/channels') ? { items: [{ id: 'UCown', snippet: { title: 'TeleTreinta' } }] } : { items: [{ id: 'vid1', snippet: { title: 'Primer video', publishedAt: '2026-01-01T00:00:00Z' } }] };
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
   });
-  await page.goto('/');
+  await page.goto('/#analytics');
   await page.fill('#yta-client', '1234-abc.apps.googleusercontent.com');
   await page.click('#yta-connect');
   await expect(page.locator('#yta-status')).toContainText('Acepta la política');

@@ -8,6 +8,10 @@ import { initDecisions, createDecisionFromResearch } from './decisions.js';
 import { initTitleLab } from './title-lab.js';
 import { describeResultMeta, describeQuota, formatDate, formatDateTime, DISPLAY_TIME_ZONE } from './provenance.js';
 import { initWorkspace } from './workspace.js';
+import { initViews } from './views.js';
+import { initGrowth } from './growth-ui.js';
+import { initGraph } from './graph-ui.js';
+import { initAnalyst } from './analyst-ui.js';
 
 const $ = id => document.getElementById(id);
 const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
@@ -380,16 +384,20 @@ $('clear').addEventListener('click', () => {
   setStatus('Se limpió la consulta y la clave de esta sesión.');
 });
 
+initViews();
 initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked,
-  openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#dashboard'; } })
+  openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#discover'; } })
   .catch(error => console.error('Reference channels initialization failed:', error));
 initOwnAnalytics().then(() => initOAuth()).catch(error => console.error('Own analytics initialization failed:', error));
-const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; location.hash = '#dashboard'; $('search').click(); };
+const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; location.hash = '#discover'; $('search').click(); };
 initResearch({ searchTopic, saveReference: channelId => addReferenceChannel({ channelId }), createDecision: createDecisionFromResearch })
   .catch(error => console.error('Research initialization failed:', error));
 initDecisions().catch(error => console.error('Decisions initialization failed:', error));
 initTitleLab().catch(error => console.error('Title lab initialization failed:', error));
 initWorkspace().catch(error => console.error('Workspace initialization failed:', error));
+initGrowth().catch(error => console.error('Growth initialization failed:', error));
+initGraph().catch(error => console.error('Graph initialization failed:', error));
+initAnalyst();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').then(registration => {

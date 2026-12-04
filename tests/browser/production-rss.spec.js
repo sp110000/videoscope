@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('dominio productivo instala el shell PWA y lee el piloto CORS real de EL PAÍS', async ({ page }) => {
   const violations = [];
   page.on('console', message => { if (message.type() === 'error') violations.push(message.text()); });
-  await page.goto('/');
+  await page.goto('/#workspace');
   await expect(page.locator('#workspace-status')).toContainText('Almacenamiento local listo');
   const manifestHref = await page.locator('link[rel=manifest]').getAttribute('href');
   const manifest = await page.evaluate(async href => (await (await fetch(href)).json()), manifestHref);

@@ -1,6 +1,16 @@
 // Decision tracking: finding → decision → prepared content → publication → review.
 
-export const DECISION_STATUSES = ['decidida', 'en preparación', 'publicada', 'revisada'];
+export const DECISION_STATUSES = ['propuesta', 'decidida', 'en preparación', 'publicada', 'revisada'];
+
+/** A decision can leave «propuesta» only with a chosen option and an explicit reason. */
+export function confirmable(d) {
+  const missing = [];
+  if (!d.question?.trim()) missing.push('la pregunta');
+  if ((d.options || []).filter(o => o.text?.trim()).length < 2) missing.push('al menos dos opciones');
+  if (!d.chosen || !(d.options || []).some(o => o.id === d.chosen)) missing.push('la opción elegida');
+  if (!d.reason?.trim()) missing.push('la razón');
+  return missing;
+}
 export const VERDICTS = ['confirmada', 'refutada', 'no concluyente'];
 
 export function addDays(isoDate, days) {
@@ -29,6 +39,9 @@ export function decisionFromResearch(research, summaryText, now = new Date().toI
   return {
     id: crypto.randomUUID(), type: 'decision', status: 'decidida',
     title: (research.proposal?.title || research.title || '').slice(0, 200),
+    question: `¿Producimos «${(research.proposal?.title || research.title || '').slice(0, 200)}»?`.slice(0, 300),
+    options: [{ id: 'a', text: (research.proposal?.title || 'Producir la propuesta').slice(0, 300) }, { id: 'b', text: 'Seguir investigando antes de decidir' }, { id: 'c', text: 'Descartar el tema' }],
+    chosen: 'a', reason: '', uncertainties: '', owner: '', followUps: [], goalId: research.goalId || '',
     finding: summaryText.slice(0, 2000),
     hypothesis: (research.opportunity || '').slice(0, 2000),
     expected: '',

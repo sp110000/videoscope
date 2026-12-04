@@ -3,11 +3,14 @@ import { test, expect } from '@playwright/test';
 // Synthetic CSVs for tests only.
 const csv = (views, ctr) => `Content,Video title,Views,Impressions,Impressions click-through rate (%)\nTotal,,${views},10000,${ctr}\nv1,Uno,${views},10000,${ctr}\nv2,Dos,,,\n`;
 const file = (name, text) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+// Views: each workspace area is shown by its hash (see docs/js/views.js).
+const show = (page, view) => page.evaluate(v => { location.hash = v; }, view);
+
 
 test('importa CSV de Studio con vista previa, evita duplicados, compara periodos y borra', async ({ page }) => {
   let network = 0;
   page.on('request', req => { if (!req.url().startsWith('http://127.0.0.1')) network += 1; });
-  await page.goto('/');
+  await page.goto('/#analytics');
   await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
   await page.click('#oa-form button[type=submit]');
   await expect(page.locator('#oa-preview')).toContainText('sin comprobar con un archivo real');
@@ -44,22 +47,24 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
 });
 
 test('restaurar respaldo refresca la analítica importada sin recargar', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#analytics');
   await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
   page.on('dialog', d => d.accept());
+  await show(page, 'workspace');
   const backup = { format: 'videoscope-workspace', version: 1, exportedAt: '2026-12-04T00:00:00Z', records: [] };
   await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.check('#backup-replace-confirm');
   await page.click('#backup-import');
   await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
+  await show(page, 'analytics');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(0);
 });
 
 test('al cambiar de archivo no se guarda el periodo detectado del archivo anterior', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#analytics');
   await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
   await page.click('#oa-form button[type=submit]');
   await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
@@ -75,7 +80,7 @@ test('al cambiar de archivo no se guarda el periodo detectado del archivo anteri
 });
 
 test('serie diaria: mapeo manual de una columna no reconocida, gráfico y periodo deducido', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#analytics');
   const daily = 'Fecha;Vistas;Visualizaciones X\n01/03/2026;10;4\n02/03/2026;;5\n03/03/2026;0;6\n';
   await page.setInputFiles('#oa-file', file('Chart data.csv', daily));
   await page.click('#oa-form button[type=submit]');

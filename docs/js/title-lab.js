@@ -1,6 +1,7 @@
-import { listRecords, saveRecord, deleteRecord } from './db.js';
-import { titleChecks, thumbnailChecks, PREVIEW_SIZES } from './editorial-checks.js';
+import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
+import { titleChecks, thumbnailChecks, PREVIEW_SIZES, titleTemplates } from './editorial-checks.js';
 import { generateLocalText } from './local-ai.js';
+import { prepublicationChecklist, reviewScript } from './script-review.js';
 
 const TYPE = 'title-lab';
 const MAX_THUMB_CHARS = 1_600_000; // ~1.2 MB PNG as data URL
@@ -12,9 +13,13 @@ const status = (m, err = false) => { $('lab-status').textContent = m; $('lab-sta
 const active = async () => (await listRecords(TYPE)).find(r => r.id === $('lab-active').value) || null;
 
 async function patch(mutator) {
-  const r = await active();
-  if (!r) throw new Error('Crea o elige una ficha de publicación.');
-  mutator(r); await saveRecord(r); await render(); return r;
+  const r = await exclusive(async () => {
+    const current = await active();
+    if (!current) throw new Error('Crea o elige una ficha de publicación.');
+    mutator(current); await saveRecord(current); return current;
+  });
+  await render();
+  return r;
 }
 
 function checksList(checks) {
@@ -100,11 +105,16 @@ async function render() {
   $('lab-promise').value = r.promise || '';
   $('lab-keyterm').value = r.keyTerm || '';
   $('lab-fulfils').value = r.promiseConfirmed === true ? 'yes' : r.promiseConfirmed === false ? 'no' : '';
+  const decisions = await listRecords('decision');
+  $('lab-decision').replaceChildren(new Option('— Sin vincular —', ''), ...decisions.map(d => new Option(d.title || 'Decisión', d.id)));
+  $('lab-decision').value = decisions.some(d => d.id === r.decisionId) ? r.decisionId : '';
+  if (document.activeElement !== $('lab-script')) $('lab-script').value = r.script || '';
+  renderReview(r, decisions.find(d => d.id === r.decisionId) || null);
   const list = $('lab-variants');
   list.replaceChildren();
   for (const v of r.variants || []) {
     const card = el('div', undefined, 'module-card variant-card');
-    card.append(el('h5', `${v.chosen ? '★ ' : ''}${v.text}`), el('p', v.origin === 'ia' ? 'Origen: sugerencia de IA local (revisada por ti)' : 'Origen: escrita por ti', 'module-help'));
+    card.append(el('h5', `${v.chosen ? '★ ' : ''}${v.text}`), el('p', v.origin === 'ia' ? 'Origen: sugerencia de IA local (revisada por ti)' : v.origin === 'plantilla' ? 'Origen: plantilla por reglas a partir de tu investigación (revísala)' : 'Origen: escrita por ti', 'module-help'));
     card.append(checksList(titleChecks(v.text, { keyTerm: r.keyTerm || '', promiseConfirmed: r.promiseConfirmed ?? null })));
     const note = el('input'); note.maxLength = 300; note.value = v.note || ''; note.placeholder = 'Enfoque / por qué esta variante'; note.setAttribute('aria-label', 'Nota de la variante');
     note.addEventListener('change', () => patch(x => { x.variants.find(y => y.id === v.id).note = note.value; }));
@@ -142,6 +152,55 @@ async function render() {
   }
 }
 
+function renderReview(r, decision) {
+  const chosen = (r.variants || []).find(v => v.chosen);
+  const review = r.script?.trim() ? reviewScript(r.script, { title: chosen?.text || r.title, promise: r.promise, keyTerm: r.keyTerm, thumbnailText: $('thumb-text').value || r.thumbnails?.[0]?.name || '' }) : null;
+  const box = $('lab-script-review');
+  box.replaceChildren();
+  if (review) {
+    box.append(el('p', `${review.stats.words} palabras · ${review.stats.sentences} frases · ${review.stats.paragraphs} bloques`, 'module-help'));
+    for (const c of review.checks) {
+      const li = el('li', `${c.status === 'ok' ? '✓' : c.status === 'revisar' ? '⚠' : 'ℹ'} ${c.group} · ${c.criterion}: ${c.explanation}`, `check-${c.status}`);
+      if (c.items.length) { const ul = el('ul'); for (const i of c.items) ul.append(el('li', i)); li.append(ul); }
+      box.append(li);
+    }
+  } else box.append(el('p', 'Sin guion todavía.', 'notes-empty'));
+  const list = prepublicationChecklist(r, { decision, review });
+  const root = $('lab-checklist');
+  root.replaceChildren(el('p', list.ready ? 'Lista completa.' : `${list.pending} punto(s) pendiente(s). Es una ayuda editorial; no sustituye las políticas de YouTube.`, list.ready ? 'module-status' : 'module-help'));
+  const ul = el('ul', undefined, 'check-list');
+  for (const item of list.items) {
+    const li = el('li', undefined, `check-${item.done ? 'ok' : 'revisar'}`);
+    if (item.auto) li.textContent = `${item.done ? '✓' : '○'} ${item.label}${item.detail ? ` — ${item.detail}` : ''} (automático)`;
+    else {
+      const label = el('label'); const box2 = el('input'); box2.type = 'checkbox'; box2.checked = item.done;
+      box2.addEventListener('change', () => patch(x => { x.checklist = { ...(x.checklist || {}), [item.id]: box2.checked }; }).catch(e => status(e.message, true)));
+      label.append(box2, document.createTextNode(` ${item.label}`)); li.append(label);
+    }
+    ul.append(li);
+  }
+  root.append(ul);
+}
+
+/** Creates a content plan linked to a decision (and its research) and makes it the active one. */
+export async function createLabForDecision(decision) {
+  const id = crypto.randomUUID();
+  await saveRecord({ id, type: TYPE, title: (decision.title || 'Contenido').slice(0, 160), promise: (decision.hypothesis || '').slice(0, 1000), keyTerm: '', promiseConfirmed: null,
+    variants: [], hypotheses: [], thumbnails: [], script: '', checklist: {}, decisionId: decision.id, researchId: decision.researchId || '', createdAt: new Date().toISOString() });
+  if ($('lab-active')) { await render(); $('lab-active').value = id; await render(); }
+  return id;
+}
+
+async function proposeFromResearch() {
+  const r = await active();
+  if (!r) return status('Crea o elige una ficha.', true);
+  const research = r.researchId ? (await listRecords('research')).find(x => x.id === r.researchId) : null;
+  const drafts = titleTemplates({ keyTerm: r.keyTerm || '', promise: r.promise || '', proposalTitle: research?.proposal?.title || '', terms: research?.terms || [], existing: (r.variants || []).map(v => v.text) });
+  if (!drafts.length) return status('Escribe la promesa y el término principal (o vincula una investigación con propuesta) para generar plantillas.', true);
+  await patch(x => { x.variants = [...(x.variants || []), ...drafts.map(text => ({ id: crypto.randomUUID(), text: text.slice(0, 150), origin: 'plantilla', note: '', result: '', chosen: false }))].slice(0, 100); });
+  status(`${drafts.length} plantilla(s) añadidas. Son borradores por reglas, no predicciones: edítalas o quítalas.`);
+}
+
 async function suggestWithAi() {
   const r = await active();
   if (!r) return status('Crea o elige una ficha.', true);
@@ -168,11 +227,17 @@ export async function initTitleLab() {
   $('lab-form').addEventListener('submit', async e => {
     e.preventDefault();
     const id = crypto.randomUUID();
-    await saveRecord({ id, type: TYPE, title: $('lab-title').value.trim().slice(0, 160), promise: '', keyTerm: '', promiseConfirmed: null, variants: [], hypotheses: [], thumbnails: [], createdAt: new Date().toISOString() });
+    await saveRecord({ id, type: TYPE, title: $('lab-title').value.trim().slice(0, 160), promise: '', keyTerm: '', promiseConfirmed: null, variants: [], hypotheses: [], thumbnails: [], script: '', checklist: {}, decisionId: '', researchId: '', createdAt: new Date().toISOString() });
     e.target.reset(); await render(); $('lab-active').value = id; await render();
     status('Ficha creada.');
   });
   $('lab-active').addEventListener('change', () => render());
+  $('lab-decision').addEventListener('change', async () => {
+    const d = (await listRecords('decision')).find(x => x.id === $('lab-decision').value);
+    patch(x => { x.decisionId = d?.id || ''; x.researchId = d?.researchId || x.researchId || ''; }).catch(e => status(e.message, true));
+  });
+  $('lab-script').addEventListener('change', () => patch(x => { x.script = $('lab-script').value.slice(0, 50000); }).catch(e => status(e.message, true)));
+  $('lab-review').addEventListener('click', () => patch(x => { x.script = $('lab-script').value.slice(0, 50000); }).then(() => status('Guion revisado.')).catch(e => status(e.message, true)));
   $('lab-promise').addEventListener('change', () => patch(x => { x.promise = $('lab-promise').value.slice(0, 1000); }).catch(e => status(e.message, true)));
   $('lab-keyterm').addEventListener('change', () => patch(x => { x.keyTerm = $('lab-keyterm').value.slice(0, 80); }).catch(e => status(e.message, true)));
   $('lab-fulfils').addEventListener('change', () => patch(x => { x.promiseConfirmed = $('lab-fulfils').value === 'yes' ? true : $('lab-fulfils').value === 'no' ? false : null; }).catch(e => status(e.message, true)));
@@ -191,6 +256,7 @@ export async function initTitleLab() {
       .then(() => { $('lab-hypothesis').value = ''; }).catch(err => status(err.message, true));
   });
   $('lab-ai').addEventListener('click', () => suggestWithAi());
+  $('lab-templates').addEventListener('click', () => proposeFromResearch().catch(e => status(e.message, true)));
   $('thumb-file').addEventListener('change', async () => {
     const file = $('thumb-file').files[0];
     if (!file) return;
@@ -209,7 +275,7 @@ export async function initTitleLab() {
       .then(() => status('Miniatura guardada como alternativa.')).catch(err => status(err.message, true));
   });
   $('lab-delete').addEventListener('click', async () => { const r = await active(); if (r) { await deleteRecord(r.id); await render(); } });
-  window.addEventListener('videoscope:records-replaced', () => render().catch(console.error));
+  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed', 'videoscope:decision-saved']) window.addEventListener(event, () => render().catch(console.error));
   redraw();
   await render();
 }

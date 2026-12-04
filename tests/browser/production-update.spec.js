@@ -7,7 +7,7 @@ test('dominio sirve el shell de este commit y conserva IndexedDB tras actualizar
   const expectedCache = /const CACHE = '([^']+)'/.exec(sw)[1];
   await page.goto('/');
   await page.waitForFunction(() => navigator.serviceWorker?.controller);
-  for (const path of ['js/analytics.js', 'js/own-analytics.js', 'js/references.js', 'js/provenance.js', 'js/youtube-analytics.js', 'js/oauth-ui.js', 'js/research-ui.js', 'js/decisions.js', 'js/title-lab.js', 'js/charts.js']) {
+  for (const path of ['js/analytics.js', 'js/own-analytics.js', 'js/references.js', 'js/provenance.js', 'js/youtube-analytics.js', 'js/oauth-ui.js', 'js/research-ui.js', 'js/decisions.js', 'js/title-lab.js', 'js/charts.js', 'js/ontology.js', 'js/actions.js', 'js/growth.js', 'js/growth-ui.js', 'js/graph-ui.js', 'js/views.js', 'js/script-review.js', 'js/analyst.js', 'js/analyst-ui.js', 'js/ai-providers.js', 'js/action-runner.js']) {
     const response = await page.request.get(path);
     expect(response.ok(), path).toBeTruthy();
   }
@@ -28,6 +28,12 @@ test('dominio sirve el shell de este commit y conserva IndexedDB tras actualizar
     req.onsuccess = () => { const get = req.result.transaction('records').objectStore('records').get(id); get.onsuccess = () => resolve(Boolean(get.result)); };
   }), marker);
   expect(found).toBe(true);
+  const version = await page.evaluate(() => new Promise(resolve => { const req = indexedDB.open('videoscope-local'); req.onsuccess = () => { resolve(req.result.version); req.result.close(); }; }));
+  expect(version).toBe(2);
+  await page.goto('/#analytics');
   await expect(page.locator('#own-analytics')).toBeVisible();
+  await page.goto('/#channels');
   await expect(page.locator('#reference-channels')).toBeVisible();
+  await page.goto('/#growth');
+  await expect(page.locator('#advisor-list')).toBeVisible();
 });

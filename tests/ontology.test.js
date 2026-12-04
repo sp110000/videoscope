@@ -60,3 +60,13 @@ test('grafo: enlaces entrantes, salientes y vecindario para explicar una decisiÃ
   assert.ok(g.neighbourhood('l1', 3).includes('p1'), 'de la ficha al perfil en 3 saltos');
   assert.ok(!g.neighbourhood('l1', 1).includes('p1'));
 });
+
+test('exclusive(): las ediciones concurrentes se serializan y no se pierden', async () => {
+  const { exclusive } = await import('../docs/js/db.js');
+  let stored = { evidence: [] };
+  const read = async () => { await new Promise(r => setTimeout(r, 5)); return structuredClone(stored); };
+  const write = async v => { await new Promise(r => setTimeout(r, 5)); stored = v; };
+  const edit = text => exclusive(async () => { const r = await read(); r.evidence.push(text); await write(r); });
+  await Promise.all([edit('a'), edit('b'), exclusive(async () => { throw new Error('falla'); }).catch(() => {}), edit('c')]);
+  assert.deepEqual(stored.evidence, ['a', 'b', 'c']);
+});

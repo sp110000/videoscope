@@ -51,6 +51,17 @@ function transactionDone(tx) {
   });
 }
 
+let writeQueue = Promise.resolve();
+/**
+ * Runs read-modify-write sequences one after another, so two quick edits of the same object never
+ * overwrite each other (lost update). Never call exclusive() from inside an exclusive task.
+ */
+export function exclusive(task) {
+  const run = writeQueue.then(task, task);
+  writeQueue = run.catch(() => {});
+  return run;
+}
+
 export async function saveRecord(record) {
   const db = await openLocalDb();
   const tx = db.transaction('records', 'readwrite');

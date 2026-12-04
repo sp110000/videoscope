@@ -58,3 +58,11 @@ test('respaldo de investigación, decisiones y fichas de título con validación
   bad2.records[0].examples[0].extra = 'x';
   assert.throws(() => validateBackup(bad2), /examples/);
 });
+
+test('plantillas de título por reglas: desde la investigación, sin duplicados y sin promesas de rendimiento', async () => {
+  const { titleTemplates } = await import('../docs/js/editorial-checks.js');
+  const t = titleTemplates({ keyTerm: 'bogotazo', promise: 'Qué pasó en Bogotá el 9 de abril de 1948.', proposalTitle: 'El Bogotazo en 10 mapas', terms: [{ text: 'bogotazo 1948' }, { text: 'bogotá colonial' }], existing: ['el bogotazo en 10 mapas'] });
+  assert.deepEqual(t, ['Bogotazo: qué pasó en Bogotá el 9 de abril de 1948', '¿Qué pasó en Bogotá el 9 de abril de 1948?', 'Bogotazo, explicado paso a paso', 'Bogotazo y bogotá colonial']);
+  assert.deepEqual(titleTemplates({}), []);
+  assert.ok(t.every(x => x.length <= 100 && !/viral|garantiz|mejor CTR/i.test(x)));
+});

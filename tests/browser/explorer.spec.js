@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 
 // Synthetic API responses for tests only; never shipped in the product.
 const CH = 'UCylJe5QnD00InD88Alpy31A';
+// Views: each workspace area is shown by its hash (see docs/js/views.js).
+const show = (page, view) => page.evaluate(v => { location.hash = v; }, view);
+
 const video = id => ({ id, snippet: { title: `Video ${id}`, channelTitle: 'Canal', publishedAt: '2026-11-01T00:00:00Z', thumbnails: {} }, statistics: { viewCount: '100' }, contentDetails: { duration: 'PT5M' } });
 
 test('explorador: filtros a la API, procedencia, paginación fallida sin desajuste', async ({ page }) => {
@@ -16,7 +19,7 @@ test('explorador: filtros a la API, procedencia, paginación fallida sin desajus
     }
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [video('v1')] }) });
   });
-  await page.goto('/');
+  await page.goto('/#discover');
   await page.fill('#query', 'historia');
   await page.fill('#key', 'clave-de-prueba');
   await page.fill('#date-from', '2026-01-01');
@@ -46,7 +49,7 @@ test('canales de referencia guardan solo ID y notas y se actualizan bajo demanda
     channelCalls += 1;
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: CH, snippet: { title: 'Canal Referente' }, statistics: { subscriberCount: '1200', viewCount: '50000', videoCount: '40' } }] }) });
   });
-  await page.goto('/');
+  await page.goto('/#channels');
   await page.fill('#reference-input', CH);
   await page.fill('#reference-group', 'Historia');
   await page.fill('#reference-note', 'Observar formatos largos');
@@ -73,7 +76,7 @@ test('canales de referencia guardan solo ID y notas y se actualizan bajo demanda
 test('resolver un @handle sin consentimiento no hace ninguna solicitud de red', async ({ page }) => {
   let calls = 0;
   await page.route('https://www.googleapis.com/**', route => { calls += 1; return route.abort(); });
-  await page.goto('/');
+  await page.goto('/#channels');
   await page.fill('#key', 'clave-de-prueba');
   await page.fill('#reference-input', '@CanalPrueba');
   await page.click('#reference-form button[type=submit]');
@@ -92,7 +95,7 @@ test('página sin detalles mantiene la paginación y lo explica', async ({ page 
     if (url.pathname.endsWith('/search')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: { videoId: 'gone' } }], nextPageToken: 'P2' }) });
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [] }) });
   });
-  await page.goto('/');
+  await page.goto('/#discover');
   await page.fill('#query', 'q'); await page.fill('#key', 'k'); await page.check('#consent');
   await page.click('#search');
   await expect(page.locator('#results')).toContainText('no devolvió sus detalles');
@@ -104,7 +107,7 @@ test('página sin detalles mantiene la paginación y lo explica', async ({ page 
 });
 
 test('restaurar un respaldo actualiza canales de referencia y grupos sin recargar', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#channels');
   await page.fill('#reference-input', CH);
   await page.fill('#reference-group', 'Antiguo');
   await page.click('#reference-form button[type=submit]');
@@ -113,10 +116,12 @@ test('restaurar un respaldo actualiza canales de referencia y grupos sin recarga
   const backup = { format: 'videoscope-workspace', version: 1, exportedAt: '2026-12-04T00:00:00Z', records: [
     { id: 'r1', type: 'reference-channel', channelId: other, title: '', group: 'Restaurado', notes: 'nota', createdAt: '2026-12-04T00:00:00Z', updatedAt: '2026-12-04T00:00:00Z' }] };
   page.on('dialog', dialog => dialog.accept());
+  await show(page, 'workspace');
   await page.setInputFiles('#backup-file', { name: 'r.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.check('#backup-replace-confirm');
   await page.click('#backup-import');
   await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
+  await show(page, 'channels');
   await expect(page.locator('.reference-table tbody tr')).toHaveCount(1);
   await expect(page.locator('.reference-table')).toContainText('Restaurado');
   await expect(page.locator('.reference-table')).not.toContainText('Antiguo');

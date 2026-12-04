@@ -1,0 +1,42 @@
+// View router: one workspace per hash. Old anchors (#research, #title-lab, …) still work: they open the
+// view that contains them and scroll to the element.
+export const VIEWS = [
+  ['overview', 'Resumen', '◉'], ['discover', 'Descubrir', '⌕'], ['channels', 'Canales', '◎'], ['graph', 'Grafo de inteligencia', '⬡'],
+  ['research', 'Investigación', '◇'], ['growth', 'Crecimiento', '↗'], ['analytics', 'Analítica', '▤'], ['content', 'Laboratorio de contenido', '▣'],
+  ['decisions', 'Decisiones', '✓'], ['analyst', 'Analista IA', '✦'], ['workspace', 'Espacio de trabajo', '▦']
+];
+const IDS = new Set(VIEWS.map(([id]) => id));
+let initialized = false;
+
+export function viewForHash(hash, doc = document) {
+  const id = decodeURIComponent(String(hash || '').replace(/^#/, ''));
+  if (IDS.has(id)) return { view: id, target: null };
+  const target = id ? doc.getElementById(id) : null;
+  return { view: target?.closest('[data-view]')?.dataset.view.split(/\s+/)[0] || 'overview', target };
+}
+
+export function showView(hash = location.hash) {
+  const { view, target } = viewForHash(hash);
+  document.body.dataset.view = view;
+  for (const section of document.querySelectorAll('[data-view]')) if (section !== document.body) section.hidden = !section.dataset.view.split(/\s+/).includes(view);
+  for (const link of document.querySelectorAll('.sidebar nav a')) {
+    const active = link.getAttribute('href') === `#${view}`;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  const label = VIEWS.find(([id]) => id === view)?.[1] || 'Resumen';
+  const heading = document.getElementById('view-title');
+  if (heading) heading.textContent = label;
+  document.title = `${label} · VideoScope`;
+  if (target && !target.dataset.view) target.scrollIntoView({ block: 'start' });
+  else window.scrollTo(0, 0);
+  window.dispatchEvent(new CustomEvent('videoscope:view-changed', { detail: { view } }));
+  return view;
+}
+
+export function initViews() {
+  if (initialized) return;
+  initialized = true;
+  window.addEventListener('hashchange', () => showView());
+  showView();
+}

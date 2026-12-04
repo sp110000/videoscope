@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 // Synthetic API responses and files for tests only.
 const VID = 'abcdefghijk';
 const CH = 'UCylJe5QnD00InD88Alpy31A';
+// Views: each workspace area is shown by its hash (see docs/js/views.js).
+const show = (page, view) => page.evaluate(v => { location.hash = v; }, view);
 const video = (id, title) => ({ id, snippet: { title, channelTitle: 'Canal', channelId: CH, publishedAt: '2026-10-01T00:00:00Z', thumbnails: {} }, statistics: { viewCount: '100' }, contentDetails: { duration: 'PT8M' } });
 
 test('recorrido: tema → ejemplos y términos → evidencias → decisión → estudio → publicación → informe propio → revisión', async ({ page }) => {
@@ -12,16 +14,18 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
     if (url.pathname.endsWith('/search')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: { videoId: VID } }, { id: { videoId: 'bbbbbbbbbbb' } }] }) });
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [video(VID, 'Bogotá colonial explicada'), video('bbbbbbbbbbb', 'Bogotá colonial en mapas')] }) });
   });
-  await page.goto('/');
+  await page.goto('/#discover');
+  await page.fill('#key', 'k'); await page.check('#consent');
+  await show(page, 'research');
   await page.fill('#research-topic', 'historia de Bogotá');
   await page.click('#research-form button[type=submit]');
   await expect(page.locator('#research-detail')).toContainText('Aún no hay base suficiente');
-  await page.fill('#key', 'k'); await page.check('#consent');
   await page.click('#research-detail >> text=Buscar «historia de Bogotá» en el explorador');
   await expect(page.locator('#results .result-card')).toHaveCount(2);
   await expect(page.locator('#result-terms')).toContainText('no mide búsquedas');
   await page.locator('#result-terms .term-chip', { hasText: 'bogotá colonial' }).click();
   await page.locator('#results .result-card').first().getByRole('button', { name: 'Añadir a investigación' }).click();
+  await show(page, 'research');
   await expect(page.locator('#research-detail')).toContainText(VID);
   await expect(page.locator('#research-detail')).toContainText('frecuente en títulos de una muestra');
   await page.getByLabel('Texto de la evidencia').fill('Pocos videos explican el periodo colonial con mapas');
@@ -34,15 +38,19 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
   const card = page.locator('.decision-card').first();
   await expect(card).toContainText('Bogotá colonial en 10 mapas');
   await expect(card).toContainText('Evidencias referenciadas');
-  await card.getByRole('button', { name: 'Crear tarea de preparación en el estudio' }).click();
-  await expect(page.locator('#work-list')).toContainText('Bogotá colonial en 10 mapas');
+  await card.getByRole('button', { name: 'Convertir en proyecto con tareas' }).click();
+  await show(page, 'workspace');
+  await expect(page.locator('#work-list')).toContainText('Grabar: Bogotá colonial en 10 mapas');
+  await show(page, 'decisions');
   await page.locator('.decision-card').first().getByLabel('Video publicado').fill(VID);
   await page.locator('.decision-card').first().getByRole('button', { name: 'Marcar como publicada' }).click();
   await expect(page.locator('.decision-card').first()).toContainText('Estado: publicada');
   await expect(page.locator('.decision-card').first()).toContainText('aún no aparece en ningún informe');
+  await show(page, 'analytics');
   await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-11-30 X.csv', mimeType: 'text/csv', buffer: Buffer.from(`Content,Video title,Views\nTotal,,500\n${VID},Bogotá colonial,500\n`) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
+  await show(page, 'decisions');
   await expect(page.locator('.decision-card').first()).toContainText('Vistas: 500');
   await page.locator('.decision-card').first().getByLabel('Veredicto de la revisión').selectOption('confirmada');
   await page.locator('.decision-card').first().locator('textarea').last().fill('Superó lo esperado según el CSV de noviembre');
@@ -53,7 +61,7 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
 });
 
 test('títulos y miniaturas: variantes evaluadas, hipótesis, imagen propia, legibilidad, alternativa guardada', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#content');
   await page.fill('#lab-title', 'Episodio 1');
   await page.click('#lab-form button[type=submit]');
   await page.fill('#lab-keyterm', 'Bogotá'); await page.locator('#lab-keyterm').blur();

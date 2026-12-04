@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const rss = '<rss version="2.0"><channel><title>Fuente local</title><item><title>Noticia de prueba local</title><link>https://example.org/noticia/1</link><description>Resumen de laboratorio.</description><pubDate>Wed, 02 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>';
 
 test('importa RSS local, crea ficha editorial y conserva proyecto y ficha en IndexedDB', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#workspace');
   await expect(page.getByRole('heading', { name: 'Radar de noticias' })).toBeVisible();
   await expect(page.locator('#workspace-status')).toContainText('Almacenamiento local listo');
   await page.locator('#project-title').fill('Proyecto persistente E2E');
@@ -26,7 +26,7 @@ test('importa RSS local, crea ficha editorial y conserva proyecto y ficha en Ind
 });
 
 test('OPML importa referencias remotas pausadas y permite exportar', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#workspace');
   const opml = '<?xml version="1.0"?><opml version="2.0"><body><outline text="Fuente externa" xmlUrl="https://example.org/rss.xml" type="rss"/></body></opml>';
   await page.locator('#opml-file').setInputFiles({ name: 'sources.opml', mimeType: 'text/xml', buffer: Buffer.from(opml) });
   await expect(page.locator('#feed-status')).toContainText('guardadas localmente y pausadas');
@@ -39,7 +39,7 @@ test('OPML importa referencias remotas pausadas y permite exportar', async ({ pa
 });
 
 test('CSP mantiene solo el host piloto y deniega otros dominios antes de fetch', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#workspace');
   const violations = [];
   page.on('console', message => { if (message.type() === 'error') violations.push(message.text()); });
   await page.locator('#feed-url').fill('https://news.example/rss.xml');

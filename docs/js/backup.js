@@ -6,17 +6,21 @@ export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import', 'research', 'decision', 'title-lab']);
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import', 'research', 'decision', 'title-lab', 'channel-profile', 'growth-goal', 'recommendation', 'action-log']);
 const FIELDS = {
   project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
-  'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
+  'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'recommendationId', 'createdAt', 'updatedAt'],
   source: ['id', 'type', 'subtype', 'title', 'url', 'body', 'category', 'country', 'language', 'active', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
-  research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'createdAt', 'updatedAt'],
-  decision: ['id', 'type', 'title', 'status', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'createdAt', 'updatedAt'],
-  'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'createdAt', 'updatedAt'],
+  research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'goalId', 'createdAt', 'updatedAt'],
+  decision: ['id', 'type', 'title', 'status', 'question', 'options', 'chosen', 'reason', 'uncertainties', 'owner', 'followUps', 'goalId', 'recommendationId', 'projectRef', 'decidedAt', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'createdAt', 'updatedAt'],
+  'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'script', 'checklist', 'decisionId', 'researchId', 'createdAt', 'updatedAt'],
+  'channel-profile': ['id', 'type', 'title', 'channelId', 'stage', 'niche', 'audience', 'language', 'cadence', 'hoursPerWeek', 'formats', 'notes', 'createdAt', 'updatedAt'],
+  'growth-goal': ['id', 'type', 'title', 'profileId', 'metric', 'target', 'baseline', 'startDate', 'deadline', 'status', 'resultNote', 'closedAt', 'createdAt', 'updatedAt'],
+  recommendation: ['id', 'type', 'title', 'key', 'goalId', 'status', 'reason', 'evidence', 'inference', 'uncertainty', 'action', 'metric', 'reviewDate', 'taskId', 'decisionId', 'createdAt', 'updatedAt'],
+  'action-log': ['id', 'type', 'title', 'action', 'actor', 'approvedBy', 'proposalId', 'summary', 'targetId', 'at', 'createdAt', 'updatedAt'],
   'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
@@ -77,16 +81,32 @@ const obj = shape => v => v === undefined || v === null || (isObject(v) && Objec
 const bool = v => v === undefined || v === null || typeof v === 'boolean';
 const VIDEO = v => v === undefined || v === '' || (typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v));
 const DATE = v => v === undefined || v === '' || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v));
+const NUM = (min, max) => v => v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max);
+const ONE_OF = values => v => v === undefined || values.includes(v);
+const ISO = v => v === undefined || v === '' || (typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v)));
+const CHANNEL_ID = v => v === undefined || v === '' || (typeof v === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(v));
 const STRUCTURED = {
   research: { terms: list(200, { text: str(80), origin: str(20) }), examples: list(500, { videoId: VIDEO, stance: str(10), note: str(300) }),
     channels: list(200, { channelId: v => typeof v === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(v), note: str(300) }),
     evidence: list(500, { id: str(64), text: str(500), stance: str(10), ref: str(300) }), opportunity: str(3000), proposal: obj({ title: str(150), angle: str(2000), format: str(30) }), status: str(20) },
-  decision: { status: str(20), finding: str(2000), hypothesis: str(2000), expected: str(1000), researchId: str(64), evidenceRefs: list(100, { kind: str(20), label: str(300), ref: str(300) }),
+  decision: { status: ONE_OF(['propuesta', 'decidida', 'en preparación', 'publicada', 'revisada']), question: str(300), options: list(10, { id: str(64), text: str(300) }), chosen: str(64), reason: str(2000),
+    uncertainties: str(2000), owner: str(120), followUps: list(30, { id: str(64), text: str(300), done: bool }), goalId: str(64), recommendationId: str(64), projectRef: str(64), decidedAt: ISO, finding: str(2000), hypothesis: str(2000), expected: str(1000), researchId: str(64), evidenceRefs: list(100, { kind: str(20), label: str(300), ref: str(300) }),
     workItemId: str(64), publishedVideoId: VIDEO, publishedAt: DATE, reviewDate: DATE, outcome: obj({ verdict: str(20), text: str(2000), reviewedAt: str(64) }) },
-  'title-lab': { promise: str(1000), keyTerm: str(80), promiseConfirmed: bool, variants: list(100, { id: str(64), text: str(150), origin: str(10), note: str(300), result: str(300), chosen: bool }),
+  'title-lab': { script: str(50000), checklist: v => v === undefined || (isObject(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, x]) => k.length <= 40 && typeof x === 'boolean')), decisionId: str(64), researchId: str(64), promise: str(1000), keyTerm: str(80), promiseConfirmed: bool, variants: list(100, { id: str(64), text: str(150), origin: str(10), note: str(300), result: str(300), chosen: bool }),
     hypotheses: list(100, { id: str(64), text: str(500), outcome: str(300) }),
     thumbnails: list(6, { id: str(64), name: str(60), result: str(300), dataUrl: v => typeof v === 'string' && v.length <= 1600000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) }) }
 };
+Object.assign(STRUCTURED, {
+  research: { ...STRUCTURED.research, goalId: str(64) },
+  'channel-profile': { channelId: CHANNEL_ID, stage: ONE_OF(['sin-publicaciones', 'primeros-videos', 'en-crecimiento', 'consolidado']), niche: str(300), audience: str(500), language: str(40),
+    cadence: NUM(0, 60), hoursPerWeek: NUM(0, 100), formats: str(20), notes: str(2000) },
+  'growth-goal': { profileId: str(64), metric: ONE_OF(['publicaciones', 'investigaciones', 'revisiones', 'views', 'subscribersGained', 'watchHours']), target: NUM(0, 1e12), baseline: NUM(0, 1e12),
+    startDate: DATE, deadline: DATE, status: ONE_OF(['activa', 'cumplida', 'no cumplida', 'abandonada']), resultNote: str(2000), closedAt: ISO },
+  recommendation: { key: str(200), goalId: str(64), status: ONE_OF(['aceptada', 'en decisión', 'descartada']), reason: str(500), evidence: list(20, { text: str(500), provenance: str(20), ref: str(300) }),
+    inference: str(1000), uncertainty: str(1000), action: str(500), metric: str(500), reviewDate: DATE, taskId: str(64), decisionId: str(64) },
+  'action-log': { action: str(60), actor: ONE_OF(['usuario', 'asistente-ia']), approvedBy: str(20), proposalId: str(20), summary: str(300), targetId: str(128), at: ISO },
+  'work-item': { recommendationId: str(64) }
+});
 function validateStructured(record, shape) {
   for (const [key, check] of Object.entries(shape)) if (!check(record[key])) throw new Error(`Un registro «${record.type}» tiene el campo «${key}» con un formato no válido; se canceló la restauración.`);
 }

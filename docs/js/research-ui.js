@@ -1,4 +1,4 @@
-import { listRecords, saveRecord, deleteRecord } from './db.js';
+import { listRecords, saveRecord, deleteRecord, exclusive } from './db.js';
 import { researchSummary } from './research.js';
 
 const TYPE = 'research';
@@ -15,10 +15,13 @@ export const activeResearchId = () => $('research-active')?.value || '';
 
 async function load(id = activeResearchId()) { return (await listRecords(TYPE)).find(r => r.id === id) || null; }
 async function update(mutator) {
-  const r = await load();
-  if (!r) throw new Error('Elige o crea una investigación activa.');
-  mutator(r);
-  await saveRecord(r);
+  const r = await exclusive(async () => {
+    const current = await load();
+    if (!current) throw new Error('Elige o crea una investigación activa.');
+    mutator(current);
+    await saveRecord(current);
+    return current;
+  });
   await render();
   return r;
 }
@@ -128,11 +131,16 @@ async function render() {
   for (const st of ['abierta', 'propuesta', 'descartada']) statusSel.append(new Option(st, st));
   statusSel.value = r.status || 'abierta';
   statusSel.addEventListener('change', () => update(x => { x.status = statusSel.value; }));
+  const goalSel = el('select'); goalSel.setAttribute('aria-label', 'Objetivo al que sirve');
+  goalSel.append(new Option('— Sin objetivo —', ''));
+  for (const g of (await listRecords('growth-goal')).filter(g => g.status === 'activa' || g.id === r.goalId)) goalSel.append(new Option(g.title, g.id));
+  goalSel.value = r.goalId || '';
+  goalSel.addEventListener('change', () => update(x => { x.goalId = goalSel.value; }));
   const decide = el('button', 'Registrar decisión con esta evidencia', 'button primary'); decide.type = 'button';
   decide.addEventListener('click', () => hooks.createDecision(r).then(() => status('Decisión creada en «Decisiones y seguimiento».')).catch(e => status(e.message, true)));
   const del = el('button', 'Borrar investigación', 'button tertiary'); del.type = 'button';
   del.addEventListener('click', async () => { await deleteRecord(r.id); select.value = ''; await render(); status('Investigación borrada.'); });
-  root.append(pTitle, pAngle, pFormat, el('h4', 'Estado'), statusSel, el('div', undefined, 'card-actions'));
+  root.append(pTitle, pAngle, pFormat, el('h4', 'Estado y objetivo'), statusSel, goalSel, el('div', undefined, 'card-actions'));
   root.lastChild.append(decide, del);
 }
 
@@ -152,6 +160,6 @@ export async function initResearch(config) {
     status('Investigación creada y activa. Usa el explorador para añadir ejemplos y canales.');
   });
   $('research-active').addEventListener('change', () => render());
-  window.addEventListener('videoscope:records-replaced', () => render().catch(console.error));
+  for (const event of ['videoscope:records-replaced', 'videoscope:objects-changed']) window.addEventListener(event, () => render().catch(console.error));
   await render();
 }
