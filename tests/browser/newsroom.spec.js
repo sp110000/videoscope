@@ -6,6 +6,7 @@ test('radar guarda fuente y ficha editorial local y exporta escaleta', async ({ 
   await page.getByLabel('Nombre de la fuente').fill('Fuente de prueba');
   await page.getByLabel('URL RSS / Atom').fill('https://news.example/feed.xml');
   await page.getByRole('button', { name: 'Guardar en directorio' }).click();
+  await expect(page.locator('#feed-status')).toContainText('Fuente guardada localmente.');
   await expect(page.locator('#source-directory')).toContainText('Fuente de prueba');
 
   await page.route('https://news.example/feed.xml', route => route.fulfill({
