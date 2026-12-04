@@ -13,6 +13,7 @@ test('radar guarda fuente y ficha editorial local y exporta escaleta', async ({ 
   await page.route('https://news.example/feed.xml', route => route.fulfill({
     status: 200,
     contentType: 'application/rss+xml',
+    headers: { 'access-control-allow-origin': '*' },
     body: '<rss version="2.0"><channel><title>Fuente de prueba</title><item><title>Noticia de prueba</title><link>https://news.example/noticia/1</link><description>Resumen simulado para pruebas.</description><pubDate>Wed, 02 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>'
   }));
   await page.getByRole('button', { name: 'Leer fuente' }).click();
