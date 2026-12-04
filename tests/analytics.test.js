@@ -308,12 +308,12 @@ import { join } from 'node:path';
 test('script local de comprobación: estructura y coincidencias sin títulos ni IDs; código 1 ante discrepancias', () => {
   const root = mkdtempSync(join(tmpdir(), 'vs-studio-'));
   try {
-    const dir = join(root, 'Contenido 2025-03-17_2025-03-19 Canal');
+    const dir = join(root, 'Contenido 2025-03-17_2025-03-20 Canal');
     mkdirSync(dir);
     writeFileSync(join(dir, 'Table data.csv'), TABLE); writeFileSync(join(dir, 'Chart data.csv'), CHART); writeFileSync(join(dir, 'Totals.csv'), TOTALS);
     const out = execFileSync(process.execPath, ['scripts/check-studio-export.mjs', dir], { encoding: 'utf8' });
     assert.equal(out.match(/^coincide · /gm).length, 3);
-    assert.match(out, /Periodo en el nombre: 2025-03-17 a 2025-03-19/);
+    assert.match(out, /Periodo según el nombre \(último día con datos = día anterior a la segunda fecha\): 2025-03-17 a 2025-03-19/);
     assert.match(out, /Periodo según las series: 2025-03-17 a 2025-03-19/);
     assert.match(out, /Content → content \| Video title → title/);
     assert.doesNotMatch(out, /Clip sintético|AAAAAAAAAA|BBBBBBBBBBB/, 'ni títulos ni IDs en la salida');
@@ -321,4 +321,18 @@ test('script local de comprobación: estructura y coincidencias sin títulos ni 
     assert.throws(() => execFileSync(process.execPath, ['scripts/check-studio-export.mjs', dir], { encoding: 'utf8' }),
       error => error.status === 1 && /DISCREPANCIA/.test(error.stdout));
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('Studio es (exportación original del propietario, 2026-12-04): cabeceras de miniatura, archivos vacíos y periodo del nombre', async () => {
+  const { analyzeStudioCsv: analyze, isHeaderOnly, studioNamePeriod } = await import('../docs/js/analytics.js');
+  // Same headers as the owner's export; values are synthetic test data.
+  const table = 'Contenido,Título del vídeo,Hora de publicación del vídeo,Duración,Visualizaciones,Tiempo de visualización (horas),Suscriptores,Impresiones de la miniatura,Porcentaje de clics de las miniaturas (%)\nTotal,,,,0,0,0,0,\n';
+  const a = analyze(table);
+  assert.equal(a.mapping[7], 'impressions');
+  assert.equal(a.mapping[8], 'ctr');
+  assert.deepEqual(a.unknown, []);
+  assert.equal(isHeaderOnly('Fecha,Contenido,Visualizaciones\n'), true);
+  assert.equal(isHeaderOnly(table), false);
+  assert.deepEqual(studioNamePeriod('Contenido 2026-11-06_2026-12-04 Canal'), { start: '2026-11-06', end: '2026-12-03' });
+  assert.equal(studioNamePeriod('Datos de la tabla.csv'), null);
 });

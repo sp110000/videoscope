@@ -21,8 +21,8 @@ export const COLUMNS = {
   subscribers: { kind: 'count', label: 'Suscriptores (neto)', aliases: ['subscribers', 'suscriptores'] },
   subscribersGained: { kind: 'count', label: 'Suscriptores ganados', aliases: ['subscribers gained', 'suscriptores obtenidos', 'suscriptores ganados'] },
   subscribersLost: { kind: 'count', label: 'Suscriptores perdidos', aliases: ['subscribers lost', 'suscriptores perdidos'] },
-  impressions: { kind: 'count', label: 'Impresiones', aliases: ['impressions', 'impresiones'] },
-  ctr: { kind: 'percent', label: 'CTR de impresiones (%)', denominator: 'impressions', aliases: ['impressions click-through rate (%)', 'porcentaje de clics de las impresiones (%)', 'tasa de clics de las impresiones (%)'] },
+  impressions: { kind: 'count', label: 'Impresiones', aliases: ['impressions', 'impresiones', 'impresiones de la miniatura'] },
+  ctr: { kind: 'percent', label: 'CTR de impresiones (%)', denominator: 'impressions', aliases: ['impressions click-through rate (%)', 'porcentaje de clics de las impresiones (%)', 'tasa de clics de las impresiones (%)', 'porcentaje de clics de las miniaturas (%)'] },
   // Engaged views: denominator of average view duration (support.google.com/youtube/answer/12220281).
   // No header aliases until the exact Studio label is verified with a real export.
   engagedViews: { kind: 'count', label: 'Visualizaciones interesadas', aliases: [] },
@@ -93,6 +93,25 @@ export function parseDuration(raw, decimalComma = false) {
 export function detectPeriodFromFileName(name) {
   const match = /(\d{4}-\d{2}-\d{2})[ _]+(\d{4}-\d{2}-\d{2})/.exec(String(name || ''));
   return match ? { start: match[1], end: match[2] } : null;
+}
+
+/** True when a CSV has a header line and no data rows: Studio exports files like that when the period has no data. */
+export function isHeaderOnly(text) {
+  const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  return lines.length === 1;
+}
+
+/**
+ * Period of a Studio export from its name. Observed in an original export of the owner (2026-12-04, es): the folder
+ * «… 2026-11-06_2026-12-04 …» held daily series from 2026-11-06 to 2026-12-03, so the second date is the day after
+ * the last day of data. Prefer the dates inside the files whenever they exist.
+ */
+export function studioNamePeriod(name) {
+  const p = detectPeriodFromFileName(name);
+  if (!p) return null;
+  const end = new Date(`${p.end}T00:00:00Z`); end.setUTCDate(end.getUTCDate() - 1);
+  const last = end.toISOString().slice(0, 10);
+  return last >= p.start ? { start: p.start, end: last } : null;
 }
 
 export async function fingerprint(text) {

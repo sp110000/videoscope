@@ -13,7 +13,7 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
   let network = 0;
   page.on('request', req => { if (!req.url().startsWith('http://127.0.0.1')) network += 1; });
   await page.goto('/#analytics');
-  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-02-01 Canal.csv', csv(100, 4)));
   await page.click('#oa-form button[type=submit]');
   await expect(page.locator('#oa-preview')).toContainText('sin comprobar con una exportación original');
   await expect(page.locator('#oa-preview')).toContainText('fila «Total» detectada');
@@ -21,7 +21,7 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
 
-  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 Canal.csv', csv(100, 4)));
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-02-01 Canal.csv', csv(100, 4)));
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-status')).toContainText('No se duplicó');
@@ -57,7 +57,7 @@ test('importa CSV de Studio con vista previa, evita duplicados, compara periodos
 
 test('restaurar respaldo refresca la analítica importada sin recargar', async ({ page }) => {
   await page.goto('/#analytics');
-  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-02-01 A.csv', csv(1, 1)));
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
@@ -74,10 +74,10 @@ test('restaurar respaldo refresca la analítica importada sin recargar', async (
 
 test('al cambiar de archivo no se guarda el periodo detectado del archivo anterior', async ({ page }) => {
   await page.goto('/#analytics');
-  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-01-31 A.csv', csv(1, 1)));
+  await page.setInputFiles('#oa-file', file('Content 2026-01-01_2026-02-01 A.csv', csv(1, 1)));
   await page.click('#oa-form button[type=submit]');
   await expect(page.locator('#oa-start')).toHaveValue('2026-01-01');
-  await page.setInputFiles('#oa-file', file('Content 2026-02-01_2026-02-28 B.csv', csv(2, 2)));
+  await page.setInputFiles('#oa-file', file('Content 2026-02-01_2026-03-01 B.csv', csv(2, 2)));
   await expect(page.locator('#oa-save')).toBeHidden();
   await page.click('#oa-form button[type=submit]');
   await expect(page.locator('#oa-start')).toHaveValue('2026-02-01');

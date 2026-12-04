@@ -144,11 +144,11 @@ test('aceptación: de un canal sin publicaciones a la revisión de la decisión 
 
   // 13–14. Estadísticas reales (aquí: CSV sintético) y comparación válida de periodos.
   await show(page, 'analytics');
-  await page.setInputFiles('#oa-file', { name: 'Content 2026-10-01_2026-10-31 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([['prev0000001', 100], ['prev0000002', 300]])) });
+  await page.setInputFiles('#oa-file', { name: 'Content 2026-10-01_2026-11-01 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([['prev0000001', 100], ['prev0000002', 300]])) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
-  await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-11-30 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([[OWN, 900], ['prev0000001', 120], ['prev0000002', 200], ['other000003', 260]])) });
+  await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-12-01 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([[OWN, 900], ['prev0000001', 120], ['prev0000002', 200], ['other000003', 260]])) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(2);

@@ -2,6 +2,14 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.11.1] — 2026-12-04 — Publicada en `main` (caché v26)
+
+**Tarea 9, primer contraste con una exportación original del propietario** (Studio en español, canal sin videos todavía: 0 visualizaciones). Sólo se contrastó la **estructura**; los valores eran todos cero.
+- Cabeceras nuevas reconocidas: «Impresiones de la miniatura» → impresiones y «Porcentaje de clics de las miniaturas (%)» → CTR.
+- Studio exporta archivos con sólo encabezados cuando no hay datos («Datos del gráfico.csv»). Ahora se omiten con aviso si se eligen junto a otros, y el script los informa sin marcarlos como error.
+- **Periodo:** la carpeta «… 2026-11-06_2026-12-04 …» contenía series del 2026-11-06 al 2026-12-03. La segunda fecha del nombre es el día siguiente al último con datos. Antes se guardaba un día de más; ahora mandan las fechas de los archivos y, si no las hay, el nombre menos un día (`studioNamePeriod`).
+- Pendiente: el informe «Ubicación geográfica» no se reconoce (su tabla no tiene columna de fecha ni de contenido). Falta su línea de encabezados.
+
 ## [0.11.0] — 2026-12-04 — Publicada en `main` (caché v25)
 
 **Relieve autoalojado (decisión del propietario: sin terceros, coste 0, dominio público o código abierto).**

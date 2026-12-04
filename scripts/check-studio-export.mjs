@@ -6,7 +6,7 @@
 // masked, so the output can be shared to report a format difference. Do not commit an export to the repository.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { analyzeStudioCsv, crossCheckExport, detectPeriodFromFileName, rowsVersusTotal } from '../docs/js/analytics.js';
+import { analyzeStudioCsv, crossCheckExport, isHeaderOnly, rowsVersusTotal, studioNamePeriod } from '../docs/js/analytics.js';
 
 const args = process.argv.slice(2);
 if (!args.length) {
@@ -24,6 +24,7 @@ for (const path of files) {
   const text = raw.toString('utf8');
   console.log(`\n${basename(path)}`);
   console.log(`  bytes ${raw.length} · BOM ${text.startsWith('﻿') ? 'sí' : 'no'} · saltos de línea ${/\r\n/.test(text) ? 'CRLF' : 'LF'}`);
+  if (isHeaderOnly(text)) { console.log(`  sin filas: sólo encabezados (${text.split(/\r?\n/)[0].split(',').length} columnas). Studio lo exporta así cuando el periodo no tiene datos; no es un error.`); continue; }
   try {
     const a = analyzeStudioCsv(text);
     parts.push({ fileName: basename(path), analysis: a });
@@ -43,8 +44,8 @@ for (const path of files) {
     console.log(`  no importable: ${mask(error.message)}`);
   }
 }
-const folderPeriod = args.map(arg => detectPeriodFromFileName(basename(arg))).find(Boolean);
-if (folderPeriod) console.log(`\nPeriodo en el nombre: ${folderPeriod.start} a ${folderPeriod.end}`);
+const folderPeriod = args.map(arg => studioNamePeriod(basename(arg))).find(Boolean);
+if (folderPeriod) console.log(`\nPeriodo según el nombre (último día con datos = día anterior a la segunda fecha): ${folderPeriod.start} a ${folderPeriod.end}`);
 if (parts.length > 1) {
   const cross = crossCheckExport(parts);
   console.log(`\nPeriodo según las series: ${cross.period ? `${cross.period.start} a ${cross.period.end}` : 'no deducible'}`);

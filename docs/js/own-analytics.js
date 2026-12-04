@@ -1,7 +1,7 @@
 // Every change goes through the action layer (validated with the backup rules, audited); this module only reads directly.
 import { listRecords } from './db.js';
 import { confirmAndDelete, perform } from './action-runner.js';
-import { analyzeStudioCsv, COLUMNS, comparePeriods, coverage, crossCheckExport, detectPeriodFromFileName, fingerprint, FORMAT_STATUS, METRIC_KEYS, periodValue, rowsVersusTotal } from './analytics.js';
+import { analyzeStudioCsv, COLUMNS, comparePeriods, coverage, crossCheckExport, fingerprint, FORMAT_STATUS, isHeaderOnly, studioNamePeriod, METRIC_KEYS, periodValue, rowsVersusTotal } from './analytics.js';
 import { formatDateTime } from './provenance.js';
 import { lineChart } from './charts.js';
 
@@ -43,7 +43,7 @@ function table(headers, rows, className = 'reference-table') {
 
 export function decidePeriod(current, source, detected) {
   if (detected) {
-    const origin = { data: 'de las fechas del archivo', export: 'de las fechas de las series de la exportación' }[detected.origin] || 'del nombre del archivo';
+    const origin = { data: 'de las fechas del archivo', export: 'de las fechas de las series de la exportación' }[detected.origin] || 'del nombre del archivo (Studio pone el día siguiente al último con datos; se resta un día)';
     if (source === 'manual' && current.start && current.end && (current.start !== detected.start || current.end !== detected.end)) {
       return { start: current.start, end: current.end, source: 'manual', conflict: true,
         message: `El periodo ${origin} es ${detected.start} a ${detected.end}, pero se mantiene el escrito a mano (${current.start} a ${current.end}). Revísalo antes de guardar.` };
@@ -170,22 +170,26 @@ async function onAnalyze(event) {
     if (files.length > 3) throw new Error('Elige un archivo o los archivos de una misma exportación (hasta 3).');
     const big = files.find(f => f.size > MAX_FILE);
     if (big) throw new Error(files.length > 1 ? `«${big.name}» supera 5 MB.` : 'El archivo supera 5 MB.');
-    const parts = [];
+    const parts = [], empty = [];
     for (const file of files) {
       const text = await file.text();
+      // Studio writes header-only files when there is no data; with other files chosen they are skipped, not an error.
+      if (files.length > 1 && isHeaderOnly(text)) { empty.push(file.name); continue; }
       let analysis;
       try { analysis = analyzeStudioCsv(text, baseOptions()); }
       catch (error) { throw new Error(files.length > 1 ? `«${file.name}»: ${error.message}` : error.message); }
       parts.push({ text, analysis, fileName: file.name.slice(0, 200), fingerprint: await fingerprint(text) });
     }
+    if (!parts.length) throw new Error('Los archivos elegidos sólo tienen encabezados: la exportación no contiene datos de ese periodo.');
     const cross = parts.length > 1 ? crossCheckExport(parts) : null;
-    const fromName = files.map(f => detectPeriodFromFileName(f.name)).find(Boolean);
+    const fromName = files.map(f => studioNamePeriod(f.name)).find(Boolean);
     const fromData = cross ? (cross.period ? { ...cross.period, origin: 'export' } : null) : parts[0].analysis.dataPeriod ? { ...parts[0].analysis.dataPeriod, origin: 'data' } : null;
-    const detected = fromName ? { ...fromName, origin: 'name' } : fromData;
+    // The dates inside the files win over the name (see studioNamePeriod).
+    const detected = fromData || (fromName ? { ...fromName, origin: 'name' } : null);
     const decision = decidePeriod({ start: $('oa-start').value, end: $('oa-end').value }, periodSource, detected);
     $('oa-start').value = decision.start; $('oa-end').value = decision.end; periodSource = decision.source;
     pending = { parts, cross };
-    status(`Vista previa lista${parts.length > 1 ? ` (${parts.length} archivos)` : ''}. ${decision.message}`);
+    status(`Vista previa lista${parts.length > 1 ? ` (${parts.length} archivos)` : ''}. ${empty.length ? `Sin datos, omitido(s): ${empty.join(', ')}. ` : ''}${decision.message}`);
   } catch (error) { status(error.message, true); }
   renderPreview();
 }

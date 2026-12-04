@@ -58,7 +58,7 @@ test('recorrido: tema → ejemplos y términos → evidencias → decisión → 
   await expect(page.locator('.decision-card').first()).toContainText('Estado: publicada');
   await expect(page.locator('.decision-card').first()).toContainText('aún no aparece en ningún informe');
   await show(page, 'analytics');
-  await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-11-30 X.csv', mimeType: 'text/csv', buffer: Buffer.from(`Content,Video title,Views\nTotal,,500\n${VID},Bogotá colonial,500\n`) });
+  await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-12-01 X.csv', mimeType: 'text/csv', buffer: Buffer.from(`Content,Video title,Views\nTotal,,500\n${VID},Bogotá colonial,500\n`) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await show(page, 'decisions');
