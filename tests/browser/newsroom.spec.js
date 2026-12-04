@@ -11,9 +11,11 @@ test('importa RSS local, crea ficha editorial y conserva proyecto y ficha en Ind
   await expect(page.locator('#projects-list')).toContainText('Proyecto persistente E2E');
   await page.locator('#feed-file').setInputFiles({ name: 'pilot.rss', mimeType: 'application/rss+xml', buffer: Buffer.from(rss) });
   await page.locator('#feed-file-form button[type=submit]').click();
-  await expect(page.locator('#feed-status')).toContainText('Archivo leído localmente');
-  await expect(page.getByRole('link', { name: 'Noticia de prueba local' })).toBeVisible();
-  await page.getByRole('button', { name: 'Crear ficha editorial' }).click();
+  await expect(page.locator('#feed-status')).toContainText('Archivo leído localmente: 1 noticias');
+  const feedItem = page.locator('#feed-results .feed-item');
+  await expect(feedItem).toHaveCount(1);
+  await expect(feedItem.locator('a')).toHaveAttribute('href', 'https://example.org/noticia/1');
+  await feedItem.getByRole('button', { name: 'Crear ficha editorial' }).click();
   await expect(page.locator('#editorial-items')).toContainText('Noticia de prueba local');
   await page.locator('#editorial-items').getByLabel('Incluir en emisión').check();
   await page.locator('#export-rundown').click();
@@ -46,5 +48,5 @@ test('CSP mantiene solo el host piloto y deniega otros dominios antes de fetch',
   await expect(page.locator('#feed-status')).toContainText('importación local');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy).toContain('https://feeds.elpais.com');
-  expect(policy).not.toContain('connect-src \'self\' https:');
+  expect(policy).not.toMatch(/connect-src[^;]*\shttps:(?:\s|;|$)/);
 });
