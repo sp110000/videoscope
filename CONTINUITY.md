@@ -178,3 +178,64 @@ Tras la fusión:
   - Corregido en 0.6.1 (rama `security-hardening`).
   - Se reprodujo y verificó con HTTPS local.
   - Necesita un PR nuevo y su fusión: los commits posteriores a la fusión no están en el PR #1.
+- **0.6.1 desplegada:** PR #2 fusionado por petición del propietario (02333e9).
+  - CI de `main` (Tests y Deploy, incluido `production-update.spec.js` con la comprobación de la primera visita): verde.
+  - En el dominio, 4 primeras visitas (3 de escritorio y 1 de Pixel 5 emulado) muestran la versión 0.6.1 y la caché v16, una sola carga de página, la selección conservada tras el control del Service Worker y ningún error.
+
+## Fase 6 (2026-12-04): clave recordada y Descubrir (0.7.0)
+**Directiva:** «VideoScope — continuidad del desarrollo y gestión de clave API». Punto de partida: `main` = 02333e9 (0.6.1, desplegada); `security-hardening` = 2ce1bcb.
+
+### Qué se hizo
+- **Recordar la clave (18ed525):**
+  - casilla opcional y desactivada por defecto;
+  - «Borrar clave»;
+  - campo bloqueado y enmascarado mientras está recordada;
+  - mensajes para almacenamiento lleno, bloqueado o inexistente;
+  - sincronización entre pestañas.
+
+  `key-store.js` es el único módulo que toca la clave persistida; las pruebas lo comprueban.
+- **Descubrir (44acdb9, 8f71f5e, 2c7870e y el commit siguiente):**
+  - tarjetas con marco de miniatura y duración;
+  - una línea de metadatos;
+  - acciones visibles (investigar, comparar en el canal, guardar el canal);
+  - resultados ya incluidos en la investigación marcados como tales;
+  - barra de investigación activa que lleva a la decisión;
+  - procedencia y filtros plegados;
+  - móvil.
+- **Corregido al paso:**
+  - el selector de tema se bloqueaba con el almacenamiento bloqueado;
+  - el pie de la búsqueda decía que la clave «no se guarda»;
+  - las tarjetas de canal sin imagen se estrechaban en la columna del avatar.
+
+### Decisiones técnicas
+- **Dónde se guarda:** `localStorage` y no IndexedDB. Es síncrono, de modo que el campo queda listo antes de la primera interacción. Además, la clave nunca entra en los registros de IndexedDB que viajan en los respaldos. La prueba de respaldo lo comprueba.
+- **Sin cifrado:** cifrar con una clave guardada en el mismo origen no protege frente a quien puede leer ese origen. Sólo daría una falsa sensación de seguridad. Las salvaguardas reales son otras:
+  - la opción es voluntaria y se activa en cada dispositivo;
+  - el borrado es inmediato;
+  - Google Cloud restringe la clave por sitio y por API.
+- **Escritura verificada:** el guardado se lee de vuelta. Si el navegador acepta la escritura y la descarta, no se afirma haberla guardado.
+- **Consentimiento:** se sigue pidiendo en cada sesión aunque la clave esté recordada.
+- **Comparar en el canal:** usa la página más reciente de subidas (50 videos). Si el video no está en ella, se dice cómo seguir («Siguiente →») y cuánta cuota consumió la página; el video se sigue resaltando en las páginas anteriores del canal. No se pagina automáticamente para no gastar cuota sin avisar.
+- **Investigación desde Descubrir:** se crea con el tema de la búsqueda (o con el título del resultado en los otros modos). Registrar la decisión desde la barra usa el mismo `createDecisionFromResearch` que la vista Investigación. El hallazgo incluye «Aún no hay base suficiente» cuando falta evidencia.
+
+### Pruebas
+- `npm run test:web`: 131/131.
+- Playwright local: 34/34:
+  - `api-key.spec.js`: 5 pruebas con los 12 escenarios;
+  - `discover.spec.js`: 5 pruebas, una en Pixel 5 emulado.
+- Comprobación de secretos limpia. Las claves de las pruebas son ficticias («FAKE-…»).
+- CI de 18ed525 y 44acdb9: verde (tests, security, web, browser).
+
+### Estado de publicación
+- Todo está en `security-hardening`. No hay PR abierto ni fusión.
+- Producción sigue en 0.6.1 (02333e9, SW v16).
+
+### Bloqueos reales (requieren al propietario)
+1. **Publicar 0.7.0:** autorizar un PR desde `security-hardening` y su fusión.
+2. **Clave restringida del propietario:** comprobar en el dominio, con la clave real, que se recuerda, se bloquea, se usa tras recargar y se borra. También comprobar una búsqueda y «Comparar en su canal» con datos reales.
+3. Siguen vigentes los bloqueos de las fases 4 y 5.
+
+### Siguiente acción exacta
+1. Si el propietario lo autoriza: abrir el PR de 0.7.0, fusionarlo con un commit de fusión y verificar el dominio (`production-update.spec.js` y una visita manual con SW v17).
+2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
+

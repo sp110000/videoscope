@@ -1,4 +1,4 @@
-# Arquitectura de VideoScope (0.6.0, revisada 2026-12-04)
+# Arquitectura de VideoScope (0.7.0, revisada 2026-12-04)
 
 ## Decisión principal: PWA local-first sin backend
 VideoScope es una PWA estática servida desde `docs/` por GitHub Pages. Está escrita con HTML, CSS y módulos JavaScript nativos, sin framework ni dependencias de runtime. Los datos del usuario viven en IndexedDB de su dispositivo.
@@ -64,11 +64,13 @@ Eventos entre módulos (`CustomEvent` en `window`):
 - `videoscope:view-changed`
 - `videoscope:selection-changed` (lugar u objeto seleccionado, con su vista de origen)
 - `videoscope:geo-observations` (datos de YouTube en memoria para el globo)
+- `videoscope:active-research-changed` (Descubrir marca los resultados que ya están en la investigación activa; `research-ui.js` es quien la conoce)
 
 Cada `init*` se protege contra doble registro.
 
 ## Datos de YouTube y políticas
-- La clave se envía en `X-Goog-Api-Key`, se guarda sólo en memoria y no aparece en URL, almacenamiento ni caché.
+- La clave se envía en `X-Goog-Api-Key` y no aparece en URL, IndexedDB, respaldos ni caché. Por defecto vive sólo en memoria.
+- Persistencia opcional: con «Recordar esta clave en este dispositivo» se guarda en localStorage (`key-store.js`, el único módulo que accede a ella; UI en `key-ui.js`). El campo queda bloqueado (`readOnly`) y enmascarado. Desmarcar o «Borrar clave» la elimina. Si el almacenamiento está bloqueado, lleno o no existe, se informa y la clave funciona sólo en la sesión. No se cifra porque una clave que JavaScript recupera sola no quedaría protegida; ver [SECURITY.md](SECURITY.md).
 - Las respuestas de Data API viven en memoria. Se persisten sólo IDs y notas propias.
 - Los informes de Analytics API se guardan sólo si el usuario lo pide, con purga a 30 días y borrado más revocación al desconectar.
 - Los cálculos propios se etiquetan como tales (política de métricas derivadas).
@@ -97,7 +99,9 @@ Cada `init*` se protege contra doble registro.
   - recorrido geográfico de 8 pasos, señales de YouTube, carga bajo demanda y móvil;
   - analista con modelo simulado;
   - migración de IndexedDB;
-  - explorador, analítica, OAuth y radar.
+  - explorador, analítica, OAuth y radar;
+  - clave recordada (12 escenarios, almacenamiento lleno, bloqueado o inexistente, otra pestaña);
+  - Descubrir: búsqueda → investigación → comparación en el canal → decisión, y móvil.
 - CI (`tests.yml`): pytest legacy, web más `node --check` de cada módulo, navegador y seguridad (secretos, pins, licencias, auditorías).
 - `pages.yml` despliega al integrar en `main` y ejecuta las pruebas contra el dominio.
 

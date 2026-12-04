@@ -2,8 +2,7 @@
 
 Sistema operativo de inteligencia y crecimiento para creadores de video, de SP Technologies. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
 
-- Versión publicada (0.6.0): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
-- Versión 0.6.1: corrección en la rama `security-hardening`, pendiente de fusión.
+- Versión publicada (0.6.1): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
 
 ## Funciones (0.6.0)
 - **Centro de mando:** selección actual y su contexto, decisiones abiertas, tareas próximas, acciones recientes, estado del canal, objetivos y recomendaciones prioritarias.
@@ -63,7 +62,7 @@ En CI también se ejecutan auditorías de dependencias, revisión de patrones de
 
 La aplicación Python/Streamlit en `app.py` se conserva como legacy. La PWA es el producto activo.
 
-La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL ni almacenamiento persistente. Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
+La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL; sólo se guarda en el navegador si el usuario marca «Recordar esta clave en este dispositivo» (desactivado por defecto). Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
 
 El prototipo de respaldo cifrado Web Crypto todavía no está conectado a la interfaz.
 

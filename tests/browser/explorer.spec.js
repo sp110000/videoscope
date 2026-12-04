@@ -22,6 +22,9 @@ test('explorador: filtros a la API, procedencia, paginación fallida sin desajus
   await page.goto('/#discover');
   await page.fill('#query', 'historia');
   await page.fill('#key', 'clave-de-prueba');
+  // YouTube-side filters start folded; opening them is one click.
+  await expect(page.locator('#date-from')).toBeHidden();
+  await page.click('#api-filters-box > summary');
   await page.fill('#date-from', '2026-01-01');
   await page.selectOption('#duration', 'medium');
   await page.selectOption('#api-order', 'date');

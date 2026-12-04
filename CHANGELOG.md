@@ -2,7 +2,45 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.6.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.7.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Recordar la clave de YouTube (opcional)**
+- Casilla «Recordar esta clave en este dispositivo», desactivada por defecto, junto a un botón «Borrar clave».
+  - Al marcarla, la clave se guarda en localStorage (`key-store.js`). El campo queda bloqueado (`readOnly`) y enmascarado y se indica «Clave guardada en este dispositivo».
+  - Al desmarcarla, la copia guardada se elimina al instante y la clave sigue en la sesión hasta recargar.
+  - «Borrar clave» elimina la copia guardada y la de la sesión, y vacía y desbloquea el campo.
+  - «Limpiar» en Descubrir ya no borra una clave recordada.
+- No se guarda nunca una clave vacía o con formato imposible. Un valor dañado se descarta.
+- Con el almacenamiento bloqueado, lleno o inexistente, se explica el problema y la clave funciona sólo en la sesión.
+- Otra pestaña que borra la clave desbloquea el campo en esta.
+- El consentimiento se sigue pidiendo en cada sesión. La clave nunca va en la URL, los respaldos, los registros ni los mensajes de error.
+- Aviso de riesgo en la interfaz, la privacidad, la ayuda y SECURITY.md: una clave recordada no está cifrada ni protegida frente a quien use este navegador.
+- Corrección: con el almacenamiento bloqueado, el selector de tema dejaba de responder.
+- Pruebas:
+  - `tests/key-store.test.js`: 9 pruebas, incluidas la de almacenamiento lleno o bloqueado y la de que sólo `key-store.js` accede a la clave;
+  - `tests/browser/api-key.spec.js`: 5 pruebas que cubren los 12 escenarios de aceptación.
+- Service Worker `videoscope-shell-v17`.
+
+**Descubrir**
+- Tarjetas de video:
+  - marco fijo 16:9 con la duración, también sin miniatura;
+  - una línea con canal, fecha y duración;
+  - cifras oficiales y descripción en 2 líneas;
+  - procedencia de la tarjeta plegada en «Procedencia».
+- Acciones siempre visibles en cada tarjeta:
+  - «Añadir a investigación», o «Nueva investigación con este video/canal» si no hay ninguna activa, que la crea con el tema de la búsqueda;
+  - «Comparar en su canal»: abre las subidas del canal con la comparación propia frente a su mediana y resalta el video. Si no está en esa página, indica que «Siguiente →» lo busca en subidas anteriores y cuánta cuota consumió la página; el video se sigue resaltando al paginar;
+  - «Guardar canal como referencia»: sólo guarda el ID.
+- Un resultado que ya está en la investigación activa lo indica («Ya en la investigación») en lugar de ofrecer añadirlo otra vez.
+- Barra «Investigación activa»: elegir o crear la investigación, recuentos y primer hueco según `researchSummary`, «Abrir investigación» y «Registrar decisión».
+- Procedencia de la página plegada en una línea (`summarizeResultMeta`); fuente, alcance, cuota y límites a un clic.
+- Filtros de YouTube plegados, con el número de filtros activos, y ocultos en los modos donde no se aplican.
+- El pie de la búsqueda ya no dice que la clave «no se guarda»: ahora indica que la consulta va del navegador a Google con la clave en una cabecera, nunca en la URL.
+- Móvil: miniatura junto al título y acciones en dos columnas de 40 px de alto.
+- Corrección: una tarjeta de canal sin imagen metía su contenido en la columna de 70 px del avatar; ahora conserva el marco con la inicial.
+- Pruebas: `tests/browser/discover.spec.js` (5 pruebas, incluida una en Pixel 5) y una prueba unitaria del resumen de procedencia.
+
+## [0.6.1] — 2026-12-04 — Publicada en `main` (02333e9, PR #2)
 
 **Corrección**
 - En la primera visita, la página se recargaba sola unos segundos después de abrirse, cuando el Service Worker tomaba el control. Se perdía lo que vive sólo en memoria: la clave de API, los resultados y la selección. Ahora sólo se recarga cuando se sustituye un Service Worker activo, es decir, al aceptar una actualización. El fallo existía desde d6725d8.
