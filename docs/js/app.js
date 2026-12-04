@@ -3,7 +3,7 @@ import { observeChannels, observeVideos } from './geo-observations.js';
 import { initReferenceChannels, addReferenceChannel } from './references.js';
 import { initOwnAnalytics } from './own-analytics.js';
 import { initOAuth } from './oauth-ui.js';
-import { initResearch, addExample, addChannel, addTerms, activeResearchId, createResearch } from './research-ui.js';
+import { initResearch, addExample, addChannel, addTerms, activeResearchId, createResearch, inActiveResearch } from './research-ui.js';
 import { channelComparison, frequentTerms, OUTLIER_METHOD } from './research.js';
 import { initDecisions, createDecisionFromResearch } from './decisions.js';
 import { initTitleLab } from './title-lab.js';
@@ -107,6 +107,20 @@ function researchButtons(item, isChannel) {
   create.title = 'Crea una investigación con el tema de esta búsqueda y añade este resultado';
   return [add, create];
 }
+
+// A result already in the active research says so instead of offering to add it again.
+function syncResearchButtons() {
+  for (const card of $('results').querySelectorAll('.result-card[data-id]')) {
+    const isChannel = card.classList.contains('channel-card');
+    const done = inActiveResearch(card.dataset.id, isChannel);
+    const add = card.querySelector('.research-add');
+    if (!add) continue;
+    add.disabled = done;
+    add.textContent = done ? (isChannel ? 'Canal ya en la investigación' : 'Ya en la investigación') : (isChannel ? 'Añadir canal a investigación' : 'Añadir a investigación');
+    card.classList.toggle('in-research', done);
+  }
+}
+window.addEventListener('videoscope:active-research-changed', syncResearchButtons);
 
 function provenanceDetails(item, cmp) {
   const details = document.createElement('details');
@@ -272,6 +286,7 @@ function renderResults() {
     root.append(empty);
   } else {
     for (const item of visible) root.append(cardFor(item, state.kind));
+    syncResearchButtons();
   }
   $('analysis-filters').hidden = state.kind !== 'video' || !state.items.length;
   $('filter').disabled = !state.items.length;

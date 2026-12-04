@@ -21,6 +21,25 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - `tests/browser/api-key.spec.js`: 5 pruebas que cubren los 12 escenarios de aceptación.
 - Service Worker `videoscope-shell-v17`.
 
+**Descubrir**
+- Tarjetas de video:
+  - marco fijo 16:9 con la duración, también sin miniatura;
+  - una línea con canal, fecha y duración;
+  - cifras oficiales y descripción en 2 líneas;
+  - procedencia de la tarjeta plegada en «Procedencia».
+- Acciones siempre visibles en cada tarjeta:
+  - «Añadir a investigación», o «Nueva investigación con este video/canal» si no hay ninguna activa, que la crea con el tema de la búsqueda;
+  - «Comparar en su canal»: abre las subidas del canal con la comparación propia frente a su mediana y resalta el video, o avisa si no está en esa página;
+  - «Guardar canal como referencia»: sólo guarda el ID.
+- Un resultado que ya está en la investigación activa lo indica («Ya en la investigación») en lugar de ofrecer añadirlo otra vez.
+- Barra «Investigación activa»: elegir o crear la investigación, recuentos y primer hueco según `researchSummary`, «Abrir investigación» y «Registrar decisión».
+- Procedencia de la página plegada en una línea (`summarizeResultMeta`); fuente, alcance, cuota y límites a un clic.
+- Filtros de YouTube plegados, con el número de filtros activos, y ocultos en los modos donde no se aplican.
+- El pie de la búsqueda ya no dice que la clave «no se guarda»: ahora indica que la consulta va del navegador a Google con la clave en una cabecera, nunca en la URL.
+- Móvil: miniatura junto al título y acciones en dos columnas de 40 px de alto.
+- Corrección: una tarjeta de canal sin imagen metía su contenido en la columna de 70 px del avatar; ahora conserva el marco con la inicial.
+- Pruebas: `tests/browser/discover.spec.js` (5 pruebas, incluida una en Pixel 5) y una prueba unitaria del resumen de procedencia.
+
 ## [0.6.1] — 2026-12-04 — Publicada en `main` (02333e9, PR #2)
 
 **Corrección**

@@ -98,6 +98,7 @@ body:not([data-active-research="yes"]) .research-add, body[data-active-research=
 .card-provenance p{max-width:900px;margin:4px 0 0;line-height:1.5}
 .channel-card h3{margin-bottom:8px}
 .channel-card>.channel-avatar{display:grid;place-items:center;width:68px;aspect-ratio:1;border:1px solid var(--line);border-radius:50%;background:var(--surface-2);color:var(--muted);font-size:24px;font-weight:700}
+.result-actions .button:disabled{cursor:default;opacity:.75}
 .result-card.is-focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
 .result-meta details>summary{cursor:pointer;font-weight:600}
 .result-meta details[open]>summary{margin-bottom:.35rem}

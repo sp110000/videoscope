@@ -1,4 +1,4 @@
-# VideoScope — producto (revisado 2026-12-04, versión 0.6.0)
+# VideoScope — producto (revisado 2026-12-04, versión 0.7.0)
 
 > **VideoScope es un sistema operativo de inteligencia y crecimiento para creadores de video.** Une la investigación de YouTube, los datos propios del canal, la preparación del contenido y las decisiones editoriales en un modelo de objetos enlazados. Cada recomendación muestra su evidencia, su incertidumbre y cuándo debe revisarse.
 
@@ -19,13 +19,14 @@
 
   Ver [AI_PROVIDERS.md](AI_PROVIDERS.md).
 - **Local-first:** datos en el dispositivo, respaldo portable, sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Clave de YouTube:** por defecto sólo vive en la sesión. Recordarla en el dispositivo es opcional y se activa por casilla; se guarda en `localStorage` sin cifrado, porque cifrarla con una clave guardada al lado no protegería nada. Nunca va en la URL, en los respaldos ni en los registros, y sólo se envía a la API de YouTube. Ver [SECURITY.md](SECURITY.md).
 
 Estos principios se inspiran en ideas de ingeniería de plataformas de ontología y decisiones. No se copia la marca, la interfaz ni el código de ningún tercero.
 
 ## Los siete motores
 | Motor | Qué hace | Vista | Estado en `security-hardening` |
 | --- | --- | --- | --- |
-| 1. Descubrimiento | Búsqueda por tema con filtros enviados a la API, paginación atómica, procedencia y cuota observada; investigación de temas (términos de muestra, ejemplos, evidencias a favor y en contra, oportunidad, propuesta) | Descubrir, Investigación | Implementado; probado con API simulada |
+| 1. Descubrimiento | Búsqueda por tema con filtros enviados a la API, paginación atómica, procedencia (plegada, a un clic) y cuota observada; tarjetas con acciones visibles para investigar, comparar en el canal y guardar el canal; barra de investigación activa que lleva a la decisión; investigación de temas (términos de muestra, ejemplos, evidencias a favor y en contra, oportunidad, propuesta) | Descubrir, Investigación | Implementado; probado con API simulada |
 | 2. Competencia | Canales de referencia por grupo con notas, subidas, comparación dentro del canal (mediana del mismo formato) | Canales | Implementado; probado con API simulada |
 | 3. Analítica del canal | CSV de Studio (tabla y series, mapeo manual) y OAuth con YouTube Analytics API; totales con método, comparación de periodos válida, gráfico | Analítica | Implementado; probado con fixtures y GIS simulado. **Sin contrastar con datos reales** |
 | 4. Laboratorio de contenido | Títulos (manuales, plantillas por reglas, IA local opcional) con criterios explicados; compositor de miniaturas; revisión de guion; lista previa a la publicación | Laboratorio | Implementado y probado |
@@ -59,6 +60,8 @@ Además:
 16. Revisión de la decisión.
 
 El recorrido no exige contenido ficticio en el producto. Sin publicaciones, el asesor y el centro de mando indican qué falta.
+
+`tests/browser/discover.spec.js` ejecuta el paso de búsqueda a investigación y a decisión desde Descubrir: crear la investigación desde una tarjeta, añadir ejemplos, guardar el canal, comparar en el canal y registrar la decisión. Usa respuestas simuladas de la API.
 
 `tests/browser/geo.spec.js` ejecuta el recorrido geográfico: globo → país → expediente y fuentes → investigación → evidencias y relaciones → hipótesis → decisión → proyecto. Usa datos sintéticos «[PRUEBA]», geometría real de Natural Earth y la fuente piloto real EL PAÍS Colombia. No se ha comprobado con datos reales de YouTube.
 

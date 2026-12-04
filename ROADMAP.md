@@ -53,6 +53,15 @@
 - El modo geográfico se carga bajo demanda y su fallo no afecta al resto.
 - **Pendiente:** comprobar las señales con datos reales de YouTube (clave del propietario) y medir en un móvil real de gama baja.
 
+### H. Acceso y flujo de Descubrir
+**Alcance:** recordar la clave de YouTube de forma opcional; tarjetas de Descubrir con acciones de investigar, comparar y guardar; barra de investigación activa; procedencia y filtros plegados; móvil.
+**Estado:** **Hecho en la rama** (0.7.0), sin desplegar. Probado con claves ficticias y API simulada.
+**Criterios de aceptación:**
+- `tests/key-store.test.js` y `tests/browser/api-key.spec.js` cubren los 12 escenarios de la clave, incluidos el almacenamiento lleno, bloqueado o inexistente.
+- `tests/browser/discover.spec.js` recorre búsqueda → investigación → comparación → decisión, también en Pixel 5 emulado.
+- La clave no aparece en URL, respaldos, registros ni mensajes de error.
+- **Pendiente:** comprobarlo en el dominio con la clave restringida del propietario, tras autorizar el PR y la fusión.
+
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
 **Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5 y 02333e9) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
@@ -63,7 +72,7 @@
 - Tareas 1–8 de [COMPETITIVE.md](COMPETITIVE.md) registradas.
 
 **Dependencias:**
-- F depende de que el propietario fusione el PR #1.
+- La publicación de 0.7.0 depende de que el propietario autorice un PR desde `security-hardening` y su fusión.
 - La tarea 5 de COMPETITIVE.md depende de la exportación real o del cliente OAuth.
 - Vierordt depende de que su servidor admita el origen de la PWA o de un puente local (ver [AI_PROVIDERS.md](AI_PROVIDERS.md)).
 
@@ -76,6 +85,7 @@
 | 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |
 | 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
 | 0.6.1 | **Publicada en `main` (02333e9, SW v16)**; `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
+| 0.7.0 | En la rama `security-hardening` (SW v17), sin PR ni despliegue | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
@@ -86,6 +96,8 @@
 5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
 6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
+8. Descubrir: «Comparar en su canal» sólo mira la página más reciente de subidas (50 videos). Permitir avanzar páginas hasta encontrar el video, mostrando antes la cuota que costará.
+9. Acceso: plegar el panel «Acceso a YouTube» cuando la clave está recordada y el consentimiento aceptado, sin ocultar el aviso de riesgo ni «Borrar clave».
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.

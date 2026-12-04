@@ -12,6 +12,9 @@ const STANCES = { favor: 'A favor', contra: 'En contra', neutral: 'Contexto' };
 
 const status = (m, err = false) => { $('research-status').textContent = m; $('research-status').classList.toggle('error', err); };
 export const activeResearchId = () => $('research-active')?.value || '';
+let members = { videos: new Set(), channels: new Set() };
+/** Whether a video or channel is already in the active research (Discover marks its cards with it). */
+export const inActiveResearch = (id, isChannel = false) => (isChannel ? members.channels : members.videos).has(id);
 
 async function load(id = activeResearchId()) { return (await listRecords(TYPE)).find(r => r.id === id) || null; }
 async function update(mutator) {
@@ -117,7 +120,10 @@ async function render() {
   select.replaceChildren(new Option('— Ninguna —', ''), ...records.map(r => new Option(`${r.title} (${r.status || 'abierta'})`, r.id)));
   select.value = records.some(r => r.id === current) ? current : '';
   document.body.dataset.activeResearch = select.value ? 'yes' : '';
-  renderBar(records, records.find(x => x.id === select.value) || null);
+  const active = records.find(x => x.id === select.value) || null;
+  members = { videos: new Set((active?.examples || []).map(e => e.videoId)), channels: new Set((active?.channels || []).map(c => c.channelId)) };
+  window.dispatchEvent(new CustomEvent('videoscope:active-research-changed'));
+  renderBar(records, active);
   const root = $('research-detail');
   root.replaceChildren();
   const r = records.find(x => x.id === select.value);

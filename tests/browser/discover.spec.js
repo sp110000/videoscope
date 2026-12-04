@@ -64,6 +64,10 @@ test('descubrir: tarjetas legibles, procedencia plegada y de la búsqueda a la i
   await expect(second.getByRole('button', { name: 'Nueva investigación con este video' })).toBeHidden();
   await second.getByRole('button', { name: 'Añadir a investigación' }).click();
   await expect(page.locator('#discover-research')).toContainText('2 ejemplo(s)');
+  // Results already in the research say so instead of offering a duplicate.
+  for (const card of [first, second]) await expect(card.locator('.research-add')).toHaveText('Ya en la investigación');
+  await expect(second.locator('.research-add')).toBeDisabled();
+  await expect(page.locator('#results .result-card').nth(2).locator('.research-add')).toBeEnabled();
 
   // Save the channel of a video as a reference (only its ID is stored).
   await page.locator('#results .result-card').nth(2).getByRole('button', { name: 'Guardar canal como referencia' }).click();

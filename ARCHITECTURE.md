@@ -1,4 +1,4 @@
-# Arquitectura de VideoScope (0.6.0, revisada 2026-12-04)
+# Arquitectura de VideoScope (0.7.0, revisada 2026-12-04)
 
 ## Decisión principal: PWA local-first sin backend
 VideoScope es una PWA estática servida desde `docs/` por GitHub Pages. Está escrita con HTML, CSS y módulos JavaScript nativos, sin framework ni dependencias de runtime. Los datos del usuario viven en IndexedDB de su dispositivo.
@@ -64,6 +64,7 @@ Eventos entre módulos (`CustomEvent` en `window`):
 - `videoscope:view-changed`
 - `videoscope:selection-changed` (lugar u objeto seleccionado, con su vista de origen)
 - `videoscope:geo-observations` (datos de YouTube en memoria para el globo)
+- `videoscope:active-research-changed` (Descubrir marca los resultados que ya están en la investigación activa; `research-ui.js` es quien la conoce)
 
 Cada `init*` se protege contra doble registro.
 
@@ -98,7 +99,9 @@ Cada `init*` se protege contra doble registro.
   - recorrido geográfico de 8 pasos, señales de YouTube, carga bajo demanda y móvil;
   - analista con modelo simulado;
   - migración de IndexedDB;
-  - explorador, analítica, OAuth y radar.
+  - explorador, analítica, OAuth y radar;
+  - clave recordada (12 escenarios, almacenamiento lleno, bloqueado o inexistente, otra pestaña);
+  - Descubrir: búsqueda → investigación → comparación en el canal → decisión, y móvil.
 - CI (`tests.yml`): pytest legacy, web más `node --check` de cada módulo, navegador y seguridad (secretos, pins, licencias, auditorías).
 - `pages.yml` despliega al integrar en `main` y ejecuta las pruebas contra el dominio.
 
