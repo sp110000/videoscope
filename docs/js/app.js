@@ -171,7 +171,11 @@ function cardFor(item, kind) {
     thumb.className = 'card-thumb';
     const image = safeThumbnail(item, `Miniatura del video ${title}`);
     if (image) thumb.append(image);
-    else thumb.append(Object.assign(document.createElement('span'), { className: 'thumb-placeholder', textContent: '▶' }));
+    else {
+      const placeholder = Object.assign(document.createElement('span'), { className: 'thumb-placeholder', textContent: '▶' });
+      placeholder.setAttribute('aria-hidden', 'true');
+      thumb.append(placeholder);
+    }
     if (duration !== 'No disponible') {
       const badge = document.createElement('span');
       badge.className = 'duration-badge'; badge.textContent = duration; badge.setAttribute('aria-hidden', 'true');

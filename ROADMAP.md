@@ -96,7 +96,7 @@
 5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
 6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
-8. Acceso: plegar el panel «Acceso a YouTube» cuando la clave está recordada y el consentimiento aceptado, sin ocultar el aviso de riesgo ni «Borrar clave».
+8. Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada. Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
 
 ## Bloqueos externos conocidos
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.

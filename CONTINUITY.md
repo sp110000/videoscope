@@ -237,5 +237,5 @@ Tras la fusión:
 
 ### Siguiente acción exacta
 1. Si el propietario lo autoriza: abrir el PR de 0.7.0, fusionarlo con un commit de fusión y verificar el dominio (`production-update.spec.js` y una visita manual con SW v17).
-2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (plegar el panel de acceso) y la auditoría de accesibilidad (tarea 3).
+2. Siguiente trabajo de producto: tarea 8 de «Siguientes tareas técnicas» en [ROADMAP.md](ROADMAP.md) (acortar los textos del panel de acceso sin ocultar los controles de la clave) y la auditoría de accesibilidad (tarea 3).
 
