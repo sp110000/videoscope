@@ -6,7 +6,7 @@ import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENAB
 import { loadFeedFile, loadFeedFromUrl, parseFeed } from '../docs/js/rss.js';
 import { AUTHORIZED_FEEDS, authorizedFeed } from '../docs/js/feed-sources.js';
 import { createOpml, parseOpml } from '../docs/js/opml.js';
-import { BACKUP_FORMAT, BACKUP_VERSION, createBackup, decryptBackup, encryptBackup, parseBackupFile, validateBackup } from '../docs/js/backup.js';
+import { BACKUP_FORMAT, BACKUP_VERSION, createBackup, decryptBackup, encryptBackup, MAX_BACKUP_FILE_BYTES, parseBackupFile, passphraseProblem, PBKDF2_ITERATIONS, readBackupFile, validateBackup } from '../docs/js/backup.js';
 import { csvCell, deduplicateNews } from '../docs/js/workspace.js';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -125,6 +125,53 @@ test('respaldo cifrado Web Crypto roundtrip y frase incorrecta no reemplaza regi
   const records = await decryptBackup(JSON.parse(encrypted), 'correct horse battery staple');
   assert.equal(records[0].title, 'Proyecto privado');
   await assert.rejects(decryptBackup(JSON.parse(encrypted), 'incorrect horse battery staple'), /descifrar/);
+});
+
+test('respaldo cifrado: lectura desde archivo, frase pedida, archivo alterado y contenido validado igual que sin cifrar', async () => {
+  const pass = 'FAKE frase de prueba larga';
+  const json = await createBackup([{ id: 'project-1', type: 'project', title: 'Proyecto privado' }], '2026-12-03T00:00:00Z');
+  const encrypted = await encryptBackup(json, pass);
+  const envelope = JSON.parse(encrypted);
+  assert.equal(envelope.iterations, PBKDF2_ITERATIONS);
+  assert.equal(PBKDF2_ITERATIONS, 600_000);
+  assert.doesNotMatch(encrypted, /Proyecto privado/);
+  const file = new Blob([encrypted], { type: 'application/json' });
+  await assert.rejects(readBackupFile(file), error => error.code === 'passphrase-required' && /cifrado/.test(error.message));
+  await assert.rejects(parseBackupFile(file), /cifrado/);
+  await assert.rejects(readBackupFile(file, 'FAKE otra frase distinta'), /frase no es correcta/);
+  const { records, encrypted: wasEncrypted } = await readBackupFile(file, pass);
+  assert.equal(wasEncrypted, true);
+  assert.equal(records[0].title, 'Proyecto privado');
+  assert.equal((await readBackupFile(new Blob([json]), pass)).encrypted, false, 'un respaldo sin cifrar se lee aunque se escriba una frase');
+
+  // One changed byte of ciphertext fails the GCM tag, exactly like a wrong passphrase.
+  const bytes = Buffer.from(envelope.ciphertext, 'base64');
+  bytes[0] ^= 1;
+  await assert.rejects(decryptBackup({ ...envelope, ciphertext: bytes.toString('base64') }, pass), /se modificó o está incompleto/);
+  // Other parameters than the ones this version writes are refused before any decryption.
+  await assert.rejects(decryptBackup({ ...envelope, iterations: 310_000 }, pass), /formato admitido/);
+  await assert.rejects(decryptBackup({ ...envelope, extra: 1 }, pass), /formato admitido/);
+  // Decrypted content goes through the same validation as an unencrypted backup, with its own message.
+  const invalid = await encryptBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 2, exportedAt: '2026-12-03T00:00:00Z', records: [] }), pass);
+  await assert.rejects(decryptBackup(JSON.parse(invalid), pass), /versión/);
+  await assert.rejects(decryptBackup(JSON.parse(await encryptBackup('no es JSON', pass)), pass), /no contiene JSON válido/);
+  await assert.rejects(encryptBackup(json, 'corta'), /12 caracteres/);
+});
+
+test('respaldo cifrado: puede superar 32 MB por la codificación; uno sin cifrar no', async () => {
+  const pass = 'FAKE frase de prueba larga';
+  const encrypted = await encryptBackup(await createBackup([{ id: 'p', type: 'project', title: 'P' }], '2026-12-03T00:00:00Z'), pass);
+  // A File-like object that reports the size of a large file without allocating it.
+  const sized = (text, size) => ({ size, text: async () => text, slice: (a, b) => new Blob([text.slice(a, b)]) });
+  assert.equal((await readBackupFile(sized(encrypted, MAX_BACKUP_FILE_BYTES + 4096), pass)).records.length, 1);
+  await assert.rejects(readBackupFile(sized(JSON.stringify({ format: BACKUP_FORMAT }), MAX_BACKUP_FILE_BYTES + 4096)), /32 MB/);
+  await assert.rejects(readBackupFile(sized(encrypted, MAX_BACKUP_FILE_BYTES * 2)), /32 MB/);
+});
+
+test('frase de un respaldo cifrado: longitud mínima y repetición exacta', () => {
+  assert.match(passphraseProblem('corta', 'corta'), /al menos 12/);
+  assert.match(passphraseProblem('FAKE frase larga 1', 'FAKE frase larga 2'), /no coinciden/);
+  assert.equal(passphraseProblem('FAKE frase larga 1', 'FAKE frase larga 1'), null);
 });
 
 test('respaldo rechaza tipo, campos, referencias y versiones no permitidos', () => {

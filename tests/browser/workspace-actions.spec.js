@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 // Studio, newsroom, notes and backup restore through the action layer. Synthetic local data only.
 const rss = '<rss version="2.0"><channel><title>Fuente local</title><item><title>Noticia de prueba local</title><link>https://example.org/noticia/1</link><description>Resumen.</description></item></channel></rss>';
@@ -237,4 +238,65 @@ test('laboratorio: variantes y notas auditadas sin perder lo que se escribe; bor
   const log = await auditLog(page);
   expect(log.map(e => e.action)).toEqual(['lab.create', 'lab.add-variants', 'lab.choose-variant', 'lab.annotate', 'lab.annotate', 'lab.set-check', 'object.delete']);
   expect(log[5].summary).toBe('«Episodio de puentes»: hecho: Subtítulos revisados');
+});
+
+test('respaldo cifrado: frase repetida, archivo ilegible sin ella, frase incorrecta sin cambios y restauración anotada', async ({ page }) => {
+  const dialogs = [];
+  page.on('dialog', dialog => dialogs.push(dialog.message()));
+  await page.goto('/#workspace');
+  await page.fill('#project-title', 'Proyecto cifrado');
+  await page.click('#project-form button[type=submit]');
+  await expect(page.locator('#projects-list')).toContainText('Proyecto cifrado');
+
+  await expect(page.locator('#backup-encrypt-fields')).toBeHidden();
+  await page.check('#backup-encrypt');
+  await expect(page.locator('#backup-encrypt-fields')).toBeVisible();
+  await expect(page.locator('#backup-export')).toHaveText('Descargar respaldo cifrado');
+  await page.fill('#backup-pass', 'corta');
+  await page.fill('#backup-pass-confirm', 'corta');
+  await page.click('#backup-export');
+  await expect(page.locator('#backup-status')).toContainText('al menos 12 caracteres');
+  await expect(page.locator('#backup-pass')).toBeFocused();
+  const pass = 'FAKE frase de prueba para el navegador';
+  await page.fill('#backup-pass', pass);
+  await page.fill('#backup-pass-confirm', `${pass}!`);
+  await page.click('#backup-export');
+  await expect(page.locator('#backup-status')).toHaveText('Las dos frases no coinciden.');
+
+  await page.fill('#backup-pass', pass);
+  await page.fill('#backup-pass-confirm', pass);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#backup-export')]);
+  expect(download.suggestedFilename()).toMatch(/^videoscope-respaldo-\d{4}-\d{2}-\d{2}-cifrado\.json$/);
+  const file = readFileSync(await download.path());
+  const envelope = JSON.parse(file.toString('utf8'));
+  expect(envelope).toMatchObject({ format: 'videoscope-workspace-encrypted', kdf: 'PBKDF2-SHA-256', iterations: 600000, cipher: 'AES-256-GCM' });
+  expect(file.toString('utf8')).not.toContain('Proyecto cifrado');
+  await expect(page.locator('#backup-status')).toContainText('Respaldo cifrado descargado');
+  await expect(page.locator('#backup-pass')).toHaveValue('');
+  await expect(page.locator('#backup-pass-confirm')).toHaveValue('');
+
+  await page.fill('#project-title', 'Proyecto posterior');
+  await page.click('#project-form button[type=submit]');
+  await expect(page.locator('#projects-list')).toContainText('Proyecto posterior');
+  await page.setInputFiles('#backup-file', { name: 'cifrado.json', mimeType: 'application/json', buffer: file });
+  await page.check('#backup-replace-confirm');
+  await page.click('#backup-import');
+  await expect(page.locator('#backup-status')).toContainText('Este respaldo está cifrado');
+  await expect(page.locator('#backup-status')).toContainText('Tus registros actuales siguen intactos.');
+  await expect(page.locator('#backup-import-pass')).toBeFocused();
+  await page.fill('#backup-import-pass', 'FAKE frase equivocada larga');
+  await page.click('#backup-import');
+  await expect(page.locator('#backup-status')).toContainText('la frase no es correcta', { timeout: 15000 });
+  await expect(page.locator('#backup-import-pass')).toHaveValue('');
+  expect(dialogs).toEqual([]);
+  await expect(page.locator('#projects-list')).toContainText('Proyecto posterior');
+
+  await page.fill('#backup-import-pass', pass);
+  const message = await answerDialog(page, () => page.click('#backup-import'), true);
+  expect(message).toContain('registros del archivo');
+  await expect(page.locator('#backup-status')).toContainText('Respaldo cifrado restaurado', { timeout: 15000 });
+  await expect(page.locator('#projects-list')).toContainText('Proyecto cifrado');
+  await expect(page.locator('#projects-list')).not.toContainText('Proyecto posterior');
+  await expect(page.locator('#backup-import-pass')).toHaveValue('');
+  expect((await auditLog(page)).at(-1).action).toBe('backup.restore');
 });

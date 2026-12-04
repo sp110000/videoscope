@@ -3,6 +3,20 @@ export const BACKUP_VERSION = 1;
 export const ENCRYPTED_BACKUP_FORMAT = 'videoscope-workspace-encrypted';
 export const ENCRYPTED_BACKUP_VERSION = 1;
 export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
+// PBKDF2-HMAC-SHA256 work factor recommended by the OWASP Password Storage Cheat Sheet (consulted 2026-12-04).
+// Web Crypto offers no Argon2id. Version 1 of the encrypted envelope was never exposed with another value.
+export const PBKDF2_ITERATIONS = 600_000;
+export const MIN_PASSPHRASE_LENGTH = 12;
+// An encrypted backup is the Base64 of up to 32 MB plus the GCM tag, wrapped in a small JSON envelope.
+export const MAX_ENCRYPTED_FILE_BYTES = Math.ceil((MAX_BACKUP_FILE_BYTES + 16) / 3) * 4 + 1024;
+const ENCRYPTED_HEAD = /^\s*\{\s*"format"\s*:\s*"videoscope-workspace-encrypted"/;
+
+/** Problem with a new passphrase typed twice for an encrypted backup, or null. VideoScope never stores it. */
+export function passphraseProblem(pass, again) {
+  if (typeof pass !== 'string' || pass.length < MIN_PASSPHRASE_LENGTH) return `La frase de contraseña necesita al menos ${MIN_PASSPHRASE_LENGTH} caracteres. Una frase de varias palabras es más fácil de recordar.`;
+  if (pass !== again) return 'Las dos frases no coinciden.';
+  return null;
+}
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
@@ -248,24 +262,24 @@ export function validateBackup(bundle) {
 
 export async function encryptBackup(plaintext, passphrase, cryptoApi = globalThis.crypto) {
   if (typeof plaintext !== 'string' || new TextEncoder().encode(plaintext).byteLength > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo supera 32 MB o no contiene texto válido.');
-  if (typeof passphrase !== 'string' || passphrase.length < 12) throw new Error('Usa una frase de contraseña de al menos 12 caracteres.');
+  if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE_LENGTH) throw new Error(`Usa una frase de contraseña de al menos ${MIN_PASSPHRASE_LENGTH} caracteres.`);
   if (!cryptoApi?.subtle) throw new Error('Este navegador no ofrece Web Crypto seguro; usa el respaldo JSON normal.');
   const salt = cryptoApi.getRandomValues(new Uint8Array(16));
   const iv = cryptoApi.getRandomValues(new Uint8Array(12));
   const material = await cryptoApi.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
-  const key = await cryptoApi.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310_000, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const key = await cryptoApi.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
   const ciphertext = await cryptoApi.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
   const toBase64 = bytes => {
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
     return btoa(binary);
   };
-  return JSON.stringify({ format: ENCRYPTED_BACKUP_FORMAT, version: ENCRYPTED_BACKUP_VERSION, kdf: 'PBKDF2-SHA-256', iterations: 310_000, cipher: 'AES-256-GCM', salt: toBase64(salt), iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) });
+  return JSON.stringify({ format: ENCRYPTED_BACKUP_FORMAT, version: ENCRYPTED_BACKUP_VERSION, kdf: 'PBKDF2-SHA-256', iterations: PBKDF2_ITERATIONS, cipher: 'AES-256-GCM', salt: toBase64(salt), iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) });
 }
 
 export async function decryptBackup(envelope, passphrase, cryptoApi = globalThis.crypto) {
-  if (!isObject(envelope) || envelope.format !== ENCRYPTED_BACKUP_FORMAT || envelope.version !== ENCRYPTED_BACKUP_VERSION || envelope.kdf !== 'PBKDF2-SHA-256' || envelope.iterations !== 310_000 || envelope.cipher !== 'AES-256-GCM' || Object.keys(envelope).some(key => !['format', 'version', 'kdf', 'iterations', 'cipher', 'salt', 'iv', 'ciphertext'].includes(key))) throw new Error('El archivo cifrado no tiene un formato admitido.');
-  if (typeof passphrase !== 'string' || passphrase.length < 12) throw new Error('La frase de contraseña debe tener al menos 12 caracteres.');
+  if (!isObject(envelope) || envelope.format !== ENCRYPTED_BACKUP_FORMAT || envelope.version !== ENCRYPTED_BACKUP_VERSION || envelope.kdf !== 'PBKDF2-SHA-256' || envelope.iterations !== PBKDF2_ITERATIONS || envelope.cipher !== 'AES-256-GCM' || Object.keys(envelope).some(key => !['format', 'version', 'kdf', 'iterations', 'cipher', 'salt', 'iv', 'ciphertext'].includes(key))) throw new Error('El archivo cifrado no tiene un formato admitido.');
+  if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE_LENGTH) throw new Error(`La frase de contraseña tiene al menos ${MIN_PASSPHRASE_LENGTH} caracteres.`);
   if (!cryptoApi?.subtle) throw new Error('Este navegador no ofrece Web Crypto seguro.');
   const decode = (value, exact) => {
     if (typeof value !== 'string' || value.length > Math.ceil((MAX_BACKUP_FILE_BYTES + 64) * 4 / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new Error('El archivo cifrado contiene datos inválidos.');
@@ -273,30 +287,45 @@ export async function decryptBackup(envelope, passphrase, cryptoApi = globalThis
     if (exact && binary.length !== exact) throw new Error('El archivo cifrado contiene parámetros inválidos.');
     return Uint8Array.from(binary, char => char.charCodeAt(0));
   };
+  const salt = decode(envelope.salt, 16); const iv = decode(envelope.iv, 12); const ciphertext = decode(envelope.ciphertext);
+  if (ciphertext.length < 16 || ciphertext.length > MAX_BACKUP_FILE_BYTES + 16) throw new Error('El respaldo cifrado supera el límite permitido.');
+  let plaintext;
   try {
-    const salt = decode(envelope.salt, 16); const iv = decode(envelope.iv, 12); const ciphertext = decode(envelope.ciphertext);
-    if (ciphertext.length < 16 || ciphertext.length > MAX_BACKUP_FILE_BYTES + 16) throw new Error('El respaldo cifrado supera el límite permitido.');
     const material = await cryptoApi.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
     const key = await cryptoApi.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: envelope.iterations, hash: 'SHA-256' }, material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-    const clear = await cryptoApi.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
-    const plaintext = new TextDecoder('utf-8', { fatal: true }).decode(clear);
-    if (new TextEncoder().encode(plaintext).byteLength > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo descifrado supera 32 MB.');
-    return validateBackup(JSON.parse(plaintext));
-  } catch { throw new Error('No se pudo descifrar o validar el respaldo. Comprueba la frase y que el archivo esté completo.'); }
+    plaintext = new TextDecoder('utf-8', { fatal: true }).decode(await cryptoApi.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext));
+  } catch {
+    // AES-GCM cannot tell a wrong passphrase from a modified file: both fail the authentication tag.
+    throw new Error('No se pudo descifrar el respaldo: la frase no es correcta o el archivo se modificó o está incompleto.');
+  }
+  if (new TextEncoder().encode(plaintext).byteLength > MAX_BACKUP_FILE_BYTES) throw new Error('El respaldo descifrado supera 32 MB.');
+  let bundle;
+  try { bundle = JSON.parse(plaintext); } catch { throw new Error('El respaldo descifrado no contiene JSON válido.'); }
+  // Once decrypted, the backup goes through exactly the same validation as an unencrypted one.
+  return validateBackup(bundle);
+}
+
+/**
+ * Reads a backup file, encrypted or not, and returns its validated records. An encrypted file needs its
+ * passphrase; without one this throws an error whose `code` is 'passphrase-required'.
+ */
+export async function readBackupFile(file, passphrase = '') {
+  if (!file) throw new Error('Selecciona un archivo JSON de respaldo.');
+  const tooBig = () => new Error('El archivo supera el límite de 32 MB.');
+  if (file.size > MAX_ENCRYPTED_FILE_BYTES) throw tooBig();
+  // Only an encrypted envelope (which encryptBackup writes with the format first) may exceed 32 MB.
+  if (file.size > MAX_BACKUP_FILE_BYTES && !ENCRYPTED_HEAD.test(await file.slice(0, 120).text())) throw tooBig();
+  let bundle;
+  try { bundle = JSON.parse(await file.text()); }
+  catch { throw new Error('El archivo no contiene JSON válido.'); }
+  if (isObject(bundle) && bundle.format === ENCRYPTED_BACKUP_FORMAT) {
+    if (!passphrase) throw Object.assign(new Error('Este respaldo está cifrado: escribe su frase de contraseña y vuelve a intentarlo.'), { code: 'passphrase-required' });
+    return { records: await decryptBackup(bundle, passphrase), encrypted: true };
+  }
+  if (file.size > MAX_BACKUP_FILE_BYTES) throw tooBig();
+  return { records: validateBackup(bundle), encrypted: false };
 }
 
 export async function parseBackupFile(file) {
-  if (!file) throw new Error('Selecciona un archivo JSON de respaldo.');
-  if (file.size > MAX_BACKUP_FILE_BYTES) throw new Error('El archivo supera el límite de 32 MB.');
-  let bundle;
-  try {
-    const raw = await file.text();
-    if (new Blob([raw]).size > MAX_BACKUP_FILE_BYTES) throw new Error('El archivo supera el límite de 32 MB.');
-    bundle = JSON.parse(raw);
-  }
-  catch (error) {
-    if (error.message === 'El archivo supera el límite de 32 MB.') throw error;
-    throw new Error('El archivo no contiene JSON válido.');
-  }
-  return validateBackup(bundle);
+  return (await readBackupFile(file)).records;
 }

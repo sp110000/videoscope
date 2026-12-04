@@ -6,7 +6,7 @@ import { loadFeedFile, loadFeedFromUrl } from './rss.js';
 import { AUTHORIZED_FEEDS } from './feed-sources.js';
 import { createOpml, parseOpmlFile } from './opml.js';
 import { generateLocalText } from './local-ai.js';
-import { createBackup, parseBackupFile } from './backup.js';
+import { createBackup, encryptBackup, passphraseProblem, readBackupFile } from './backup.js';
 
 const $ = id => document.getElementById(id);
 const dateLabel = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : '';
@@ -504,22 +504,49 @@ function initNotes() {
   });
 }
 
+function download(text, fileName) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function initBackup() {
-  $('backup-export').addEventListener('click', async () => {
+  const setEncrypt = () => {
+    const on = $('backup-encrypt').checked;
+    $('backup-encrypt-fields').hidden = !on;
+    $('backup-export').textContent = on ? 'Descargar respaldo cifrado' : 'Descargar respaldo JSON';
+    if (!on) { $('backup-pass').value = ''; $('backup-pass-confirm').value = ''; }
+  };
+  $('backup-encrypt').addEventListener('change', setEncrypt);
+  $('backup-export-form').addEventListener('submit', async event => {
+    event.preventDefault();
     const button = $('backup-export');
+    const encrypt = $('backup-encrypt').checked;
+    const pass = $('backup-pass').value;
+    if (encrypt) {
+      const problem = passphraseProblem(pass, $('backup-pass-confirm').value);
+      if (problem) { $('backup-status').textContent = problem; $('backup-pass').focus(); return; }
+    }
     button.disabled = true;
-    $('backup-status').textContent = 'Preparando respaldo local…';
+    $('backup-status').textContent = encrypt ? 'Preparando y cifrando el respaldo…' : 'Preparando respaldo local…';
     try {
       const json = await createBackup(await listAllRecords());
-      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `videoscope-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      $('backup-status').textContent = 'Respaldo descargado. Incluye tus registros locales: estudio, notas, canales de referencia (ID y notas propias) e importaciones de YouTube Studio que guardaste. Excluye claves API y respuestas de consultas a la API de YouTube.';
+      const day = new Date().toISOString().slice(0, 10);
+      if (encrypt) download(await encryptBackup(json, pass), `videoscope-respaldo-${day}-cifrado.json`);
+      else download(json, `videoscope-respaldo-${day}.json`);
+      const contents = 'Incluye tus registros locales: estudio, notas, canales de referencia (ID y notas propias) e importaciones de YouTube Studio que guardaste. Excluye claves API y respuestas de consultas a la API de YouTube.';
+      $('backup-status').textContent = encrypt
+        ? `Respaldo cifrado descargado (AES-256-GCM, clave derivada de tu frase). Sin la frase no se puede abrir. ${contents}`
+        : `Respaldo descargado. ${contents}`;
     } catch (error) { $('backup-status').textContent = error.message; }
-    finally { button.disabled = false; }
+    finally {
+      // The passphrase lives only in these fields while the backup is prepared.
+      $('backup-pass').value = ''; $('backup-pass-confirm').value = '';
+      button.disabled = false;
+    }
   });
   $('backup-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -528,22 +555,31 @@ function initBackup() {
       return;
     }
     const button = $('backup-import');
+    const pass = $('backup-import-pass').value;
     button.disabled = true;
-    $('backup-status').textContent = 'Validando respaldo completo…';
+    $('backup-status').textContent = pass ? 'Descifrando y validando el respaldo completo…' : 'Validando respaldo completo…';
+    let restored = false;
     try {
-      const records = await parseBackupFile($('backup-file').files[0]);
+      const { records, encrypted } = await readBackupFile($('backup-file').files[0], pass);
+      $('backup-import-pass').value = '';
       if (!window.confirm(`Se reemplazarán todos los registros locales de VideoScope con ${records.length} registros del archivo. ¿Continuar?`)) {
         $('backup-status').textContent = 'Restauración cancelada; tus registros actuales siguen intactos.';
         return;
       }
       // The person confirmed twice (checkbox and dialog): that is the confirmation the sensitive action requires.
       await perform('backup.restore', { records }, { confirmed: true });
+      restored = true;
       await Promise.all([reloadWorkspace(), reloadNotes(), reloadSources()]);
       // Other modules (reference channels, own analytics) refresh their views and drop in-memory caches.
       window.dispatchEvent(new CustomEvent('videoscope:records-replaced'));
       $('backup-form').reset();
-      $('backup-status').textContent = `Respaldo restaurado: ${records.length} registros. Puede incluir tus importaciones de YouTube Studio; no contiene claves ni respuestas de la API.`;
-    } catch (error) { $('backup-status').textContent = error.message; }
+      $('backup-status').textContent = `Respaldo ${encrypted ? 'cifrado ' : ''}restaurado: ${records.length} registros. Puede incluir tus importaciones de YouTube Studio; no contiene claves ni respuestas de la API.`;
+    } catch (error) {
+      // The restore is one transaction: until it commits, nothing local has changed.
+      $('backup-status').textContent = restored ? `Respaldo restaurado, pero no se pudo actualizar la vista: ${error.message} Recarga la página.` : `${error.message} Tus registros actuales siguen intactos.`;
+      $('backup-import-pass').value = '';
+      if (error.code === 'passphrase-required' || /descifrar/.test(error.message)) $('backup-import-pass').focus();
+    }
     finally { button.disabled = false; }
   });
 }
