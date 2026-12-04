@@ -1,46 +1,110 @@
-# Arquitectura de VideoScope
+# Arquitectura de VideoScope (0.6.0, revisada 2026-12-04)
 
-## Producto y módulos
+## Decisión principal: PWA local-first sin backend
+VideoScope es una PWA estática servida desde `docs/` por GitHub Pages. Está escrita con HTML, CSS y módulos JavaScript nativos, sin framework ni dependencias de runtime. Los datos del usuario viven en IndexedDB de su dispositivo.
 
-VideoScope es una PWA estática servida desde `docs/` por GitHub Pages. El cliente está escrito en HTML, CSS y módulos JavaScript nativos. No necesita un servidor propio. El shell incluye módulos para YouTube, IndexedDB, RSS/Atom y adaptadores opcionales para IA local. La interfaz y los registros creados por el usuario siguen disponibles sin conexión después de cargar los recursos.
+No hay backend obligatorio. Ninguna capacidad actual lo necesita:
+- YouTube Data API se usa con la clave del usuario.
+- La analítica propia llega por CSV o por OAuth en el navegador (modelo de token de Google Identity Services).
+- La IA es local.
 
-La aplicación tiene dos niveles:
+Un backend sólo estaría justificado por:
+1. ocultar secretos de cliente, cosa que el modelo de token no necesita;
+2. tareas desatendidas, porque una PWA cerrada no vigila YouTube;
+3. sincronización entre dispositivos.
 
-- **Estándar:** lecturas ordinarias de YouTube Data API, con cifras originales presentadas por recurso, sin sumas, promedios, puntuaciones, sentimiento ni históricos.
-- **Avanzado:** interfaz/capacidad reservada con `ADVANCED_YOUTUBE_ANALYTICS_ENABLED = false`. Requiere aceptación de la enmienda aplicable, autorización/auditoría escrita para los usos correspondientes, controles de retención y aprobación de SP Technologies. Una clave válida no abre este gate.
+Las tres son decisiones del propietario, con coste y tratamiento de datos.
 
-YouTube Analytics API para canales propios es una integración aparte y futura: requiere OAuth, scopes mínimos, consentimiento, revocación y aislamiento de datos autorizados por dueño.
+| Capacidad | Local (hoy) | Requiere infraestructura |
+| --- | --- | --- |
+| Explorar YouTube, referencias, investigación, decisiones, laboratorio, asesor, grafo, analista sin IA | ✓ | — |
+| Globo 3D y mapa 2D (fronteras Natural Earth incluidas en la app) | ✓ | Teselas o mapas detallados: servidor de teselas o estilo autoalojado ([GEO.md](GEO.md)) |
+| Analítica propia por CSV u OAuth | ✓ | Cliente OAuth en Google Cloud (propietario); verificación de Google para uso público |
+| IA | ✓ Ollama / LM Studio en el dispositivo | IA en la nube: claves fuera del frontend, coste, privacidad |
+| Alertas o vigilancia con la app cerrada | ✗ | Servidor programado y retención conforme a políticas |
+| Sincronización | ✗ (respaldo JSON manual) | Servidor con cuentas |
 
-## Flujo de datos de YouTube
+## Capas
+1. **Fuentes:**
+   - `youtube.js` (Data API, cuota observada, zona America/Bogota)
+   - `youtube-analytics.js` y `oauth-ui.js` (Analytics API, token en memoria)
+   - `analytics.js` (importador de CSV de Studio)
+2. **Ontología:** `ontology.js` define tipos de objeto, enlaces, procedencia y grafo. Ver [ONTOLOGY.md](ONTOLOGY.md).
+3. **Almacenamiento:** `db.js`.
+   - IndexedDB `videoscope-local` v2: store `records`, índices `type`, `updatedAt` y `refs` multiEntry.
+   - `exclusive()` serializa las secuencias leer-modificar-escribir.
+   - Migración v1→v2 probada.
+4. **Acciones:** `actions.js` (criterios, sensibles, auditoría, aprobación humana para la IA) y `action-runner.js`. Ver [ACTIONS.md](ACTIONS.md).
+5. **Motores (núcleos puros, probados en Node):**
 
-El usuario proporciona su propia clave de YouTube Data API v3 y acepta los términos/política. El navegador envía requests directamente a `googleapis.com/youtube/v3/`. La clave se mantiene en memoria del campo durante la sesión y no se persiste en IndexedDB/localStorage, URL de navegación ni caché del Service Worker. La URL de cada request API incluye el parámetro de clave que exige Google; el Service Worker no intercepta ese origen ni sus respuestas. Las métricas mostradas son campos originales por video o canal y se identifican como tales.
+   | Motor | Módulo |
+   | --- | --- |
+   | Descubrimiento y competencia | `research.js` |
+   | Analítica | `analytics.js` |
+   | Crecimiento (asesor v1) | `growth.js` |
+   | Revisión de guion | `script-review.js` |
+   | Criterios y plantillas | `editorial-checks.js` |
+   | Decisiones | `decisions-core.js` |
+   | Analista | `analyst.js` + `ai-providers.js`; ver [AI_PROVIDERS.md](AI_PROVIDERS.md) |
+   | Geográfico (relaciones con evidencia, proyecciones, búsqueda de lugares) | `geo.js` + `geo-model.js`; observaciones de la API en memoria en `geo-observations.js`; ver [GEO.md](GEO.md) |
 
-Títulos, descripciones, estadísticas y miniaturas API solo viven en memoria para presentar la página actual. No se usan en notas persistentes ni prompts IA. Los datos no autorizados no deben almacenarse más de 30 días; la aplicación evita persistirlos. El nivel avanzado requerirá refresco y borrado según el alcance escrito aprobado.
+6. **Interfaz:** `views.js` es el router por hash.
+   - Trece vistas: Centro de mando, Globo 3D, Mapa 2D, Grafo de inteligencia, Descubrir, Canales, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista y Espacio de trabajo.
+   - Cuatro vistas comparten la selección (`selection.js`): globo, mapa, grafo y centro de mando (`command-ui.js`).
+   - El globo y el mapa (`geo-ui.js`) se cargan con `import()` sólo al abrirlos. Si fallan, el resto sigue funcionando.
+   - Las anclas antiguas abren la vista que contiene el elemento.
+   - Módulos de UI: `*-ui.js`, `decisions.js`, `title-lab.js`, `references.js`, `own-analytics.js`, `workspace.js`.
 
-## Datos de usuario y almacenamiento
+Eventos entre módulos (`CustomEvent` en `window`):
+- `videoscope:records-replaced` (restauración)
+- `videoscope:objects-changed` (acciones)
+- `videoscope:analytics-changed`
+- `videoscope:decision-saved`
+- `videoscope:workspace-changed`
+- `videoscope:view-changed`
+- `videoscope:selection-changed` (lugar u objeto seleccionado, con su vista de origen)
+- `videoscope:geo-observations` (datos de YouTube en memoria para el globo)
 
-`docs/js/db.js` ofrece IndexedDB versionado (`videoscope-local`, store `records`) para proyectos, ideas, guiones, tareas, fechas editoriales, referencias, documentos importados y observaciones del usuario. Estos son registros propios y funcionan offline; el usuario puede borrar cada elemento y el almacenamiento del sitio. Se establece un límite de 15 MB para cada documento. No se sincronizan ni salen del dispositivo por defecto.
+Cada `init*` se protege contra doble registro.
 
-RSS/Atom se puede leer desde URLs HTTPS que permitan CORS o desde XML local. El parser limita lecturas a 2 MB y 100 entradas, construye texto con APIs DOM seguras y no cachea ni persiste resultados del feed.
-
-## Inteligencia artificial local opcional
-
-El adaptador experimental admite formatos de Ollama y LM Studio apuntados a loopback. Solo envía el prompt escrito por el usuario tras confirmación explícita; nunca adjunta API Data. PWA HTTPS a HTTP local puede fallar por CORS, mixed content o Private Network Access. No hay proxy, puente ni promesa de compatibilidad universal. No se permite seleccionar hosts remotos mediante este adaptador.
+## Datos de YouTube y políticas
+- La clave se envía en `X-Goog-Api-Key`, se guarda sólo en memoria y no aparece en URL, almacenamiento ni caché.
+- Las respuestas de Data API viven en memoria. Se persisten sólo IDs y notas propias.
+- Los informes de Analytics API se guardan sólo si el usuario lo pide, con purga a 30 días y borrado más revocación al desconectar.
+- Los cálculos propios se etiquetan como tales (política de métricas derivadas).
+- Los datos de Analytics API nunca se envían a modelos de IA.
+- El Service Worker no intercepta orígenes externos.
+- Detalle y fuentes en [PRODUCT.md](PRODUCT.md).
 
 ## Service Worker y PWA
+- Lista cerrada de recursos del shell; una prueba exige que todos los módulos de `docs/js` estén precacheados.
+- Caché versionada (`videoscope-shell-v15`), con actualización controlada por el usuario. Incluye `data/countries-110m.json`, así que el globo funciona sin conexión.
+- La migración de IndexedDB conserva los datos al actualizar. La prueba de producción comprueba la versión 2 y la persistencia tras actualizar el SW.
+- La CSP se entrega por `<meta>`:
+  - `connect-src` limitado a Google APIs, el piloto RSS y los puertos locales de Ollama y LM Studio;
+  - scripts propios más Google Identity Services.
+  - El modo geográfico no añade ningún host: los datos son del mismo origen y no hay teselas.
 
-El Service Worker usa una lista cerrada de recursos estáticos same-origin, elimina cachés de versiones anteriores y ofrece una actualización controlada. Ignora requests con query string, requests no GET, `sw.js`, otros orígenes y, especialmente, YouTube API. Solo se cachea el shell de la aplicación y páginas/documentación locales.
+## Respaldo
+- JSON v1 con lista de campos permitidos y validadores de forma por tipo, incluidos los nuevos objetos (perfil, objetivos, recomendaciones, auditoría, marco de decisión, guion).
+- `refs` no se exporta: se recalcula al restaurar.
+- Se excluyen claves y respuestas de API.
 
-La CSP se entrega mediante `<meta>` porque GitHub Pages no permite configurar headers HTTP arbitrarios en este workflow. La directiva `frame-ancestors` no funciona en una CSP meta; si el hosting pasa a admitir headers, se debe añadir allí junto con `X-Content-Type-Options` y una política de referrer. La aplicación no incrusta contenido en frames.
-
-## Cumplimiento y gates
-
-La guía [YOUTUBE_AUDIT.md](YOUTUBE_AUDIT.md) recoge la ruta de aceptación de la enmienda, auditoría, solicitud de cuota y evidencia necesaria. La política adicional permite categorías de métricas derivadas bajo sus condiciones y, si el caso es aceptado, ciertos datos estadísticos/derivados hasta 36 meses; títulos, nombres, descripciones y comentario mantienen el período general de 30 días. El gate avanzado no se activa por configuración de usuario.
+## Pruebas
+- `npm run test:web`: núcleos y contratos estáticos con `node --test`.
+- Playwright (`playwright.config.js`) con rutas simuladas, sólo en pruebas:
+  - recorrido de aceptación de 16 pasos;
+  - recorrido geográfico de 8 pasos, señales de YouTube, carga bajo demanda y móvil;
+  - analista con modelo simulado;
+  - migración de IndexedDB;
+  - explorador, analítica, OAuth y radar.
+- CI (`tests.yml`): pytest legacy, web más `node --check` de cada módulo, navegador y seguridad (secretos, pins, licencias, auditorías).
+- `pages.yml` despliega al integrar en `main` y ejecuta las pruebas contra el dominio.
 
 ## Python legacy
 
 `app.py` y `videoscope.py` conservan la versión Streamlit anterior por compatibilidad histórica. La PWA es el único producto activo; los archivos Python se mantienen en CI hasta que el propietario decida retirar la versión legacy.
 
-`docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros propios mediante listas de campos permitidos; excluye por diseño respuestas, estadísticas y credenciales de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. RSS y resultados de búsqueda no se conservan en respaldos.
+`docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros locales mediante listas de campos permitidos: estudio, notas, canales de referencia (ID y notas propias) e importaciones de CSV de YouTube Studio guardadas por el usuario (`analytics-import`). Excluye por diseño las claves API y las respuestas de consultas a la API de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. Existe un helper experimental para un sobre AES-GCM derivado con PBKDF2; aún no está conectado a la interfaz ni altera importación/exportación JSON, por lo que no se presenta como recuperación lista para usuarios. RSS y resultados de búsqueda no se conservan en respaldos.
 
 El radar reutiliza DOMParser, Fetch y URL nativos. Se evaluó `rss-parser` (MIT, ver repositorio upstream) pero no se incorpora porque duplicaría el lector RSS/Atom del navegador y no elimina los bloqueos CORS. Playwright Test (Apache-2.0 según el proyecto upstream) se instala únicamente en CI para navegador E2E, fuera del producto estático. La salida de escaleta CSV y fichas JSON es el adaptador desacoplado para futura interoperabilidad con Vierordt; no se presupone un protocolo remoto.

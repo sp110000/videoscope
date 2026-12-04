@@ -1,18 +1,37 @@
 # VideoScope
 
-Plataforma local-first de SP Technologies para investigación audiovisual y producción de contenidos. La PWA pública está en [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
+Sistema operativo de inteligencia y crecimiento para creadores de video, de SP Technologies. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
 
-## Funciones
+- Versión publicada (vista previa 0.4.0): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
+- Versiones 0.5.0 y 0.6.0: están en la rama `security-hardening` y se despliegan cuando el propietario integra el PR #1.
 
-- Búsqueda de videos, canales y publicaciones de canales con YouTube Data API v3.
-- Presentación de estadísticas oficiales por recurso, filtros y paginación. El nivel estándar no calcula métricas derivadas.
-- Investigación RSS/Atom mediante feeds que permitan CORS o archivos XML elegidos desde el dispositivo.
-- Radar local para TeleTreinta Noticias: directorio de fuentes clasificables, búsqueda/filtros, deduplicación exacta de titulares, lectura, fichas editoriales, selección para emisiones y exportación de escaletas CSV/fichas JSON.
-- Estudio offline para proyectos, fuentes, documentos, ideas, guiones, calendario y tareas; los registros propios se guardan en IndexedDB.
-- Respaldo JSON local con validación antes de restaurar. Incluye registros propios y metadatos editoriales; no incluye respuestas de YouTube ni el texto completo de feeds externos.
-- Adaptador de exportación editorial desacoplado que prepara el flujo para una integración futura con Vierordt; no existe conexión externa todavía.
-- Adaptador experimental opcional a Ollama/LM Studio. Requiere aceptación en cada envío; solo transmite el prompt escrito por el usuario a una dirección local configurada. El navegador puede bloquear el acceso de una PWA HTTPS a localhost.
-- Nivel avanzado de YouTube y YouTube Analytics API para canales propios permanecen desactivados hasta obtener las autorizaciones necesarias.
+## Funciones (0.6.0)
+- **Centro de mando:** selección actual y su contexto, decisiones abiertas, tareas próximas, acciones recientes, estado del canal, objetivos y recomendaciones prioritarias.
+- **Globo 3D y mapa 2D:**
+  - operan VideoScope por lugares, con expedientes, señales con fuente, fecha y certeza, y conexiones;
+  - permiten crear hipótesis, decisiones y proyectos desde un país;
+  - incluyen navegación sin mapa;
+  - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md)).
+- **Descubrir y Canales:**
+  - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;
+  - canales de referencia con notas;
+  - comparación dentro del canal con su método visible.
+- **Investigación:** tema → términos de muestra → ejemplos → evidencias a favor y en contra → oportunidad → propuesta. Cada investigación puede enlazarse a un objetivo.
+- **Crecimiento:**
+  - perfil del canal y objetivos medibles;
+  - asesor por reglas con evidencia, inferencia, incertidumbre, acción, métrica y fecha de revisión;
+  - funciona sin publicaciones.
+- **Analítica:** CSV de YouTube Studio con mapeo manual, o OAuth con YouTube Analytics API (sólo lectura). Ofrece totales con método y comparación de periodos válida.
+- **Laboratorio:** títulos (manuales, plantillas e IA local opcional) con criterios explicados, compositor de miniaturas con imágenes propias, revisión de guion y lista previa a la publicación.
+- **Decisiones:**
+  - marco de pregunta, opciones, razón, incertidumbres, responsable y seguimiento;
+  - conversión en proyecto con tareas;
+  - revisión con datos propios.
+- **Grafo:** cada objeto con sus enlaces y su procedencia, incluidos los lugares.
+- **Analista:** preguntas respondidas con herramientas autorizadas y citas verificadas. Las propuestas requieren aprobación. Funciona con Ollama, con LM Studio o sin IA.
+- **Espacio de trabajo:** estudio, notas, radar RSS y respaldo JSON validado. Siguen operativos y sin nuevas ampliaciones.
+
+Documentación: [producto](PRODUCT.md), [arquitectura](ARCHITECTURE.md), [ontología](ONTOLOGY.md), [acciones](ACTIONS.md), [inteligencia geográfica](GEO.md), [proveedores de IA](AI_PROVIDERS.md), [comparación con vidIQ](COMPETITIVE.md), [roadmap](ROADMAP.md) y [continuidad](CONTINUITY.md).
 
 ## Ejecutar localmente
 
@@ -20,17 +39,37 @@ Sirve `docs/` desde un origen HTTPS o `localhost`; un servidor estático de desa
 
 ## Desarrollo y pruebas
 
-```sh
-node --test tests/web.test.js
- npx playwright test
-node --check docs/js/app.js
-python -m pip install -r requirements.txt
-python -m pytest -q
+Pruebas de núcleos y contratos estáticos, con Node 22:
+
+```bash
+npm run test:web
 ```
+
+Pruebas de navegador (Playwright y Chromium; recorrido de aceptación, migración, explorador, analítica, OAuth y analista con rutas simuladas):
+
+```bash
+npm ci && npx playwright install chromium && npx playwright test
+```
+
+Pruebas de la versión legacy en Python:
+
+```bash
+python -m pip install --require-hashes -r requirements.lock && python -m pytest -q
+```
+
+Los datos sintéticos existen sólo en `tests/`. El producto no incluye datos de ejemplo.
+
+En CI también se ejecutan auditorías de dependencias, revisión de patrones de secretos en el árbol e historial accesible y verificación de SHA de Actions. Consulta [SECURITY.md](SECURITY.md) para alcance, limitaciones y cómo reportar vulnerabilidades.
 
 La aplicación Python/Streamlit en `app.py` se conserva como legacy. La PWA es el producto activo.
 
-La suite de navegador usa Playwright/Chromium solo en CI; se instala como herramienta de prueba y no forma parte de la aplicación publicada. No se incorporaron bibliotecas de runtime: el lector RSS usa APIs nativas del navegador. El directorio y el radar requieren que cada feed permita CORS o que se abra un archivo local; no se emplean proxies. Los duplicados se detectan por igualdad de titulares normalizados, sin inferir equivalencias semánticas.
+La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL ni almacenamiento persistente. Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
+
+El prototipo de respaldo cifrado Web Crypto todavía no está conectado a la interfaz.
+
+Los modelos de IA son locales (Ollama o LM Studio) y opcionales. Los datos de YouTube Analytics API nunca se envían a un modelo. Vierordt no está integrado: ver [AI_PROVIDERS.md](AI_PROVIDERS.md). El respaldo JSON existente permanece disponible y compatible.
+
+La suite de navegador usa Playwright/Chromium sólo en pruebas; se instala como herramienta de prueba y no forma parte de la aplicación publicada. No se incorporaron bibliotecas de runtime: el lector RSS usa APIs nativas del navegador. El directorio y el radar requieren que cada feed permita CORS o que se abra un archivo local; no se emplean proxies. Los duplicados se detectan por igualdad de titulares normalizados, sin inferir equivalencias semánticas.
 
 ## Políticas y auditoría
 

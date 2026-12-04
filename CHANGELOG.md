@@ -2,6 +2,112 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.6.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Inteligencia geográfica** (ver [GEO.md](GEO.md))
+- Globo 3D y mapa 2D (`geo-ui.js`):
+  - Canvas 2D propio, sin dependencias ni teselas;
+  - se carga bajo demanda y funciona sin conexión;
+  - capas, búsqueda de lugares con alias, regiones y filtros por tema, fecha, tipo de fuente y cobertura;
+  - panel de contexto con expediente, señales, evidencias y acciones;
+  - conexiones entre lugares y puntos de ubicación declarada.
+- Centro de mando (`command-ui.js`) como pantalla inicial: selección actual, decisiones abiertas, tareas próximas y acciones recientes.
+- Selección compartida (`selection.js`) entre globo, mapa, grafo y centro de mando. El grafo muestra los lugares como nodos.
+- Recorrido globo → país → expediente y fuentes → investigación → evidencias → hipótesis → decisión → proyecto.
+- Datos Natural Earth 1:110m (dominio público, fronteras de facto) con procedencia y SHA-256 (`scripts/build-geo.mjs`).
+
+**Ontología y acciones**
+- Ontología v2: tipo Hypothesis, `places[]` con justificación obligatoria y enlaces `concerns` y `tests`.
+- Acciones `place.link`, `place.unlink`, `hypothesis.create` y `hypothesis.to-decision`.
+- Respaldo: hipótesis, lugares e informes de audiencia por país validados.
+
+**Datos con evidencia**
+- Ocho tipos de relación de lugar, cada uno con fuente, fecha y certeza. Las relaciones sin evidencia se descartan y se cuentan.
+- Las señales de YouTube se guardan sólo en memoria:
+  - `recordingDetails` en `videos.list`, sin coste adicional de cuota;
+  - `snippet.country`;
+  - `regionRestriction`;
+  - búsqueda con `regionCode`.
+- YouTube Analytics: informe opcional de audiencia por país (`views`, `estimatedMinutesWatched`). Si falla, no bloquea los demás informes.
+- Nunca se pide la ubicación del usuario.
+
+**Accesibilidad y rendimiento**
+- Modo «Ver sin mapa» con lista accesible.
+- Teclado en el lienzo: flechas, + y −, Inicio, Intro y Escape.
+- Respeta `prefers-reduced-motion`.
+- Resolución adaptativa en movimiento.
+
+**Correcciones**
+- Desbordamiento horizontal de 248 px en todas las vistas.
+- Con el lienzo oculto, una animación a medias del globo anulaba el teclado y el zoom.
+
+**Pruebas**
+- Unitarias: `tests/geo.test.js`.
+- Navegador: `tests/browser/geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda y fallo aislado, móvil).
+- Service Worker `videoscope-shell-v15`.
+
+## [0.5.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Fundamentos**
+- Ontología v1 (`ontology.js`): tipos de objeto, enlaces, claves externas de YouTube, diez clases de procedencia y grafo.
+- IndexedDB v2 con índice `refs` multiEntry. La migración desde v1 está probada.
+- `exclusive()` evita las actualizaciones perdidas.
+- Capa de acciones (`actions.js`, `action-runner.js`):
+  - criterios de envío;
+  - confirmación de las acciones sensibles;
+  - aprobación humana de las propuestas de IA;
+  - registro de auditoría de hasta 500 entradas.
+
+**Motores**
+- Crecimiento: perfil del canal, objetivos con progreso (los informes solapados nunca se suman) y asesor por reglas v1 con evidencia, inferencia, incertidumbre, acción, métrica y revisión. Funciona con 0 publicaciones.
+- Decisiones:
+  - marco con pregunta, opciones, opción elegida, razón, incertidumbres, responsable y seguimiento;
+  - estado «propuesta»;
+  - conversión en proyecto con 4 tareas.
+- Laboratorio:
+  - revisión de guion (apertura, estructura, redundancia, afirmaciones sin fuente, coherencia);
+  - lista previa a la publicación;
+  - plantillas de título por reglas.
+- Analista:
+  - herramientas de lectura y de propuesta, con protocolo JSON;
+  - resultados de herramientas marcados como no confiables y detección de inyección;
+  - citas validadas y límites de pasos, tiempo y cancelación;
+  - modo sin IA.
+  - Proveedores: Ollama y LM Studio. Vierordt no está disponible porque su servidor rechaza otros orígenes.
+
+**Interfaz**
+- Interfaz con once vistas y router por hash compatible con los enlaces antiguos.
+- Vistas Resumen, Crecimiento y Grafo.
+- Sección compartida «Acceso a YouTube».
+- Service Worker v14.
+
+**Pruebas y documentación**
+- Pruebas: `npm run test:web` 109/109 y Playwright 20/20, incluido el recorrido de aceptación de 16 pasos y la migración.
+- CI en verde en 1aac9ab (tests, web, browser, security).
+- Documentos nuevos: ONTOLOGY, ACTIONS, AI_PROVIDERS y COMPETITIVE.
+- Documentos actualizados: PRODUCT, ARCHITECTURE, ROADMAP, CONTINUITY, README, privacidad y ayuda.
+
+**Límites**
+- Nada se ha validado con datos reales del canal: el CSV real y el cliente OAuth están pendientes.
+- No se declara superioridad frente a vidIQ.
+
+## [Seguridad] — 2026-12-04 — Verificada en rama de endurecimiento
+
+- Se agregan locks pip/npm con versiones y hashes; las dependencias vulnerables reportadas durante la auditoría se actualizaron a versiones fijas.
+- CI instala desde lockfiles, ejecuta `pip-audit`, `npm audit`, informe de licencias Python y allowlist de licencias npm.
+- Se reducen permisos por job y se fijan Actions a SHA completos verificados contra sus releases oficiales.
+- Se actualizaron Actions compatibles con Node 24 y se eliminaron avisos deprecación detectados en la primera ejecución de CI.
+- Se agrega escáner local de patrones comunes de secretos sin imprimir valores y sobre el historial accesible; no sustituye una herramienta DLP exhaustiva.
+- Se endurecen URLs y límites de importación, se rechazan redirecciones RSS, se requiere HTTPS para fuentes y referencias, y se comprueba XML/OPML contra DTD/ENTITY.
+- Las solicitudes RSS usan `redirect: error`, además de validar la URL final cuando el navegador entrega una respuesta.
+- Se elimina `innerHTML` de los puntos revisados; se conserva CSP explícita y caché del Service Worker limitada al shell estático.
+- Se añade prototipo Web Crypto de respaldo cifrado sin reemplazar el formato JSON ni cambiar el flujo de restauración existente.
+- E2E separa RSS local, una fixture local con CSP denegando un origen y otra fixture probando fallo CORS. El smoke externo del feed autorizado de EL PAÍS es una verificación separada.
+- Se corrigió en E2E que los enlaces absolutos de entradas RSS importadas desde un archivo local fueran descartados al no tener URL base.
+- GitHub Actions `47272464754` aprobó jobs Python, web, browser y security para `efce30a`; los cinco E2E de Chromium pasaron. `pip-audit` y `npm audit` informaron cero vulnerabilidades conocidas.
+- Preflight OPTIONS real de YouTube permitió `X-Goog-Api-Key` para el dominio publicado; falta una búsqueda completa con clave restringida del propietario.
+- La rama `security-hardening` no se ha integrado en `main`; no se desplegó este cambio. No se declara v1.0.0.
+
 ## [0.3.0] — 2026-12-03 — Vista previa publicada
 
 - Se inició la consolidación de la PWA en módulos HTML/CSS/JavaScript.

@@ -1,0 +1,49 @@
+# Seguridad de VideoScope
+
+## Alcance y postura
+
+VideoScope es una PWA estática, local-first y de código abierto. No tiene autenticación de cuentas ni servidor propio. Esta política describe controles observados en el repositorio y no constituye certificación, garantía de seguridad ni revisión legal.
+
+## Modelo de amenazas
+
+Activos: clave de YouTube que el usuario aporta, proyectos/notas/documentos en IndexedDB, archivos de respaldo y recursos de la aplicación.
+
+Adversarios y fallos considerados: contenido malicioso en feeds o archivos importados, página remota comprometida, extensión o script con acceso al mismo origen, dispositivo/perfil de navegador compartido, clave API filtrada desde herramientas de red, dependencia o Action comprometida, respuesta externa de gran tamaño/redirección/CORS, y corrupción o incompatibilidad de respaldo.
+
+Fuera del modelo: protección frente a malware o administrador del dispositivo, cifrado del navegador/IndexedDB, confidencialidad de datos frente a una persona que controla el perfil, disponibilidad continua de terceros, y aislamiento de secretos que una PWA sin backend envía al proveedor.
+
+## Controles
+
+- La clave API vive en el campo de la pestaña y no se escribe a IndexedDB, localStorage, URL de navegación ni caché del Service Worker. Se envía directamente al endpoint oficial de Google en `X-Goog-Api-Key`; quien inspeccione la red del navegador puede verla. El uso del encabezado evita que aparezca en URL/logs ordinarios, pero no la oculta del usuario. El 2026-12-04 una solicitud OPTIONS sin clave al endpoint YouTube desde el origen publicado devolvió `Access-Control-Allow-Origin` coincidente y permitió `x-goog-api-key`; falta probar una búsqueda completa con la clave restringida del propietario.
+- Los workflows solicitan `contents: read` en pruebas y en smoke externo; el job de despliegue Pages requiere `pages: write` e `id-token: write`. Las Actions se fijan a commits completos cuyas páginas oficiales de release muestran firma verificada; revisa el SHA al actualizar cada versión.
+- Restringe cada clave de Google Cloud a **YouTube Data API v3** como restricción de API. Configura restricciones de aplicación de tipo **sitios web / HTTP referrers**, limitadas a los orígenes exactos usados (por ejemplo `https://videoscope.historiasclinicas.net/*` y, solo si se usa, el host de Pages). No uses `*`, evita referrers amplios, no reutilices claves con permisos sensibles, revisa cuota/uso y rota una clave si sospechas exposición. Las restricciones reducen abuso; no convierten una clave en secreto.
+- Google documenta `X-Goog-Api-Key` como encabezado genérico de clave para APIs REST. VideoScope lo usa para no incluir la credencial en query strings. No es una medida para ocultar una clave usada desde el navegador; el request directo aún la expone a herramientas de red y extensiones autorizadas.
+- CSP del documento principal mantiene una lista explícita de conexiones. El feed piloto queda restringido al origen `https://feeds.elpais.com`; CSP no concede CORS. Las URLs remotas deben estar permitidas también por allowlist en código y usar HTTPS. No hay proxy.
+- El parser RSS/OPML limita tamaño y elementos, rechaza DTD/entidades, deshabilita redirecciones fetch, valida URL/origen final, construye contenido como texto y no inserta HTML recibido.
+- Respaldos JSON validan estructura, tipos, referencias, URLs y límites antes de restaurar. La restauración reemplaza todos los registros locales y exige confirmación de UI. Conserva una copia previa antes de restaurar.
+- El Service Worker solo cachea recursos GET del shell enumerados en `CORE`; no cachea URLs con query, tráfico cross-origin, API YouTube, RSS, modelos locales ni `sw.js`.
+- IA opcional limita destinos a loopback, rechaza credenciales/query/fragmento y requiere consentimiento para cada envío. El navegador puede bloquear PWA HTTPS a localhost por contenido mixto, CORS o acceso a red privada.
+
+## Datos locales y cifrado
+
+IndexedDB y localStorage no son llaveros seguros y no están cifrados por VideoScope. Los datos son accesibles a scripts ejecutados en el mismo origen y a usuarios con acceso al perfil del navegador. Protege el dispositivo y los archivos exportados. La recuperación depende de la copia de respaldo que conserva el usuario.
+
+El formato actual JSON permanece sin cifrar para no romper importación ni recuperación de respaldos existentes. El módulo contiene un prototipo aislado Web Crypto AES-GCM/PBKDF2 con versionado y prueba de descifrado, pero no está conectado a la interfaz ni acepta archivos cifrados desde ella. No reemplaza el formato anterior ni se considera una función lista para usuarios.
+
+## GitHub Actions y cadena de suministro
+
+Los workflows deben usar permisos mínimos por job, dependencias bloqueadas y auditadas y Actions fijadas a SHA completos cuya procedencia se haya verificado contra upstream. Un SHA por sí solo no demuestra que una acción sea confiable. Revisar cambios de workflows, lockfiles y acciones antes de integrar. No incluir claves ni archivos de credenciales en commits, issues o logs. CI usa `pip-audit`, `npm audit`, genera un informe de licencias Python y valida una lista explícita de licencias npm; las herramientas Python y npm se fijan mediante lockfiles. El escáner del repositorio detecta patrones conocidos y no garantiza descubrir todos los secretos.
+
+GitHub Pages sirve archivos estáticos y no ofrece backend propio para ocultar claves, autorizar usuarios, añadir cabeceras arbitrarias del servidor en todos los planes o cifrar IndexedDB. Una CSP meta es una defensa adicional y no sustituye cabeceras HTTP de seguridad; algunas directivas solo son efectivas en cabeceras. HTTPS protege transporte, no datos guardados en el dispositivo. Ningún usuario debe tratar la PWA como una bóveda segura.
+
+## Notificación responsable
+
+Notifica vulnerabilidades de forma privada al propietario del repositorio mediante la función **Report a vulnerability** de GitHub Security Advisories si está habilitada. Si no aparece, solicita al propietario un canal privado mediante la información de contacto publicada en `historiasclinicas.net/contacto`. No publiques secretos, exploits funcionales ni datos de usuarios en issues públicos. Incluye versión/commit afectado, impacto, pasos mínimos reproducibles y mitigación sugerida. No adjuntes claves API ni datos privados. El equipo acusará recibo y coordinará una corrección y divulgación responsable; no se promete un SLA hasta que SP Technologies lo establezca formalmente.
+
+## Verificación y limitaciones
+
+Las pruebas automatizadas reducen regresiones, pero no prueban ausencia de vulnerabilidades. Las comprobaciones remotas dependen de disponibilidad, CORS y políticas de proveedores. Las auditorías de dependencias deben ejecutarse en CI con red y dependencias bloqueadas. Las evaluaciones locales no confirman configuración de Google Cloud, permisos efectivos del repositorio, cabeceras live ni seguridad del dispositivo.
+
+## Historial Git y respuesta a secretos
+
+La revisión de secretos debe escanear tanto el árbol actual como todos los refs/historial accesibles sin imprimir valores ni enviarlos a terceros. Un secreto detectado se considera comprometido: revócalo/rotalo primero en el proveedor. No borres ni reescribas historial compartido sin autorización explícita; coordina la limpieza tras rotación y preserva las pruebas necesarias.

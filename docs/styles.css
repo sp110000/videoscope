@@ -6,3 +6,74 @@
 .backup-card,.rundown-card{margin-top:14px}.backup-actions{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.backup-actions form{display:grid;gap:8px}.news-actions,.rundown-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.editorial-card{display:grid;gap:7px}.editorial-card>a{font-size:11px}.editorial-card select,.editorial-card textarea{max-width:100%}.editorial-card .form-label{margin:0}.section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-heading h3{margin:0}@media(max-width:760px){.backup-actions{grid-template-columns:1fr}.section-heading{align-items:flex-start;flex-direction:column}}
 
 .home-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.home-overview article{display:grid;gap:5px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.home-overview span,.home-overview small{color:var(--muted);font-size:10px}.home-overview strong{font-size:24px;line-height:1.1}.home-overview small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:760px){.home-overview{grid-template-columns:1fr}}
+
+/* Explorer: API-side filters, provenance and reference channels */
+.api-filters { display: flex; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--line, #d6dbe3); border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; }
+.api-filters legend { font-size: .85rem; font-weight: 600; padding: 0 .35rem; }
+.api-filters.is-disabled { opacity: .55; }
+.toolbar-note { font-size: .85rem; font-weight: 600; align-self: center; }
+.result-meta { font-size: .85rem; border-left: 3px solid var(--accent, #2f6fde); padding: .5rem .9rem; margin: .75rem 0; background: var(--surface-2, rgba(47,111,222,.06)); border-radius: 0 8px 8px 0; }
+.result-meta p { margin: .2rem 0; }
+.card-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.reference-list { overflow-x: auto; }
+.reference-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.reference-table th, .reference-table td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line, #d6dbe3); vertical-align: top; }
+.reference-table td:nth-child(3), .reference-table td:nth-child(4), .reference-table td:nth-child(5) { font-variant-numeric: tabular-nums; }
+.reference-table td button { margin: 0 .25rem .25rem 0; }
+.line-chart { width: 100%; max-width: 720px; height: auto; display: block; margin: .5rem 0 1rem; }
+.chart-grid { stroke: var(--line, #d6dbe3); stroke-width: 1; }
+.chart-axis { font-size: 11px; fill: currentColor; opacity: .75; }
+.chart-line { stroke: var(--accent, #2f6fde); stroke-width: 2; }
+.chart-dot { fill: var(--accent, #2f6fde); }
+.mapping-table select { max-width: 14rem; }
+.verdict-error { color: #b3261e; font-weight: 600; }
+.verdict-warning { color: #8a5a00; }
+.state-pill { display: inline-block; font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; border: 1px solid currentColor; margin-left: .35rem; }
+.term-chip { margin: .2rem; }
+.derived-chip { border-style: dashed; }
+body:not([data-active-research="yes"]) .research-actions { display: none; }
+.check-list { list-style: none; padding: 0; margin: .4rem 0; font-size: .9rem; }
+.check-revisar { color: #8a5a00; }
+.variant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .75rem; }
+.thumb-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 800px) { .thumb-layout { grid-template-columns: 1fr; } }
+.thumb-canvas { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line, #d6dbe3); }
+.thumb-previews { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; margin: .75rem 0; }
+.thumb-preview { margin: 0; font-size: .8rem; display: grid; gap: .3rem; }
+.thumb-preview img { border-radius: 6px; object-fit: cover; }
+.decision-list { display: grid; gap: .75rem; }
+/* Views, growth, graph, decision frame, script review */
+[data-view][hidden]{display:none!important}
+.advisor-list{display:grid;gap:12px}.advisor-card h4{margin:2px 0 8px}.advisor-facts{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:4px 12px;margin:0 0 10px;font-size:12px}.advisor-facts dt{font-weight:700;color:var(--muted)}.advisor-facts dd{margin:0}.advisor-facts ul{margin:0;padding-left:18px}
+.graph-layout{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:14px;align-items:start}.graph-list{display:grid;gap:4px;max-height:60vh;overflow:auto}.graph-item{text-align:left}.graph-item[aria-current=true]{font-weight:700;text-decoration:underline}.graph-links{padding-left:18px;font-size:12px;display:grid;gap:4px}
+.link-button{background:none;border:0;padding:2px 0;color:var(--accent);cursor:pointer;font:inherit;font-size:12px}.link-button:hover,.link-button:focus-visible{text-decoration:underline}
+.decision-frame{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;gap:6px}.decision-frame legend{font-weight:700;font-size:12px;padding:0 4px}.decision-options{margin:0;padding-left:20px;font-size:12px}
+.script-review{display:grid;gap:4px;font-size:12px;list-style:none;padding:0}.script-review ul{margin:4px 0 0;padding-left:18px;color:var(--muted)}
+.analyst-log{display:grid;gap:8px}.analyst-msg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}.analyst-msg.user{background:var(--accent-soft)}.analyst-msg .source-note{margin-top:6px}
+@media (max-width: 800px){.graph-layout{grid-template-columns:1fr}.advisor-facts{grid-template-columns:1fr}}
+/* Geographic intelligence (globe / map) and Command Center */
+.command-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.geo-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-bottom:10px}.geo-toolbar .form-label{margin:0;min-width:180px}
+.geo-modes{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}.geo-modes a{padding:7px 10px;border-radius:7px;color:var(--muted);font-size:11px;font-weight:700;text-decoration:none}.geo-modes a[aria-current=true]{background:var(--accent-soft);color:var(--accent)}
+.check{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;font-weight:600}.check input{accent-color:var(--accent)}
+.geo-filters{margin-bottom:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.geo-filters summary{cursor:pointer;font-size:11px;font-weight:700}
+.geo-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}.geo-filter-grid fieldset{display:grid;align-content:start;gap:4px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.geo-filter-grid legend{padding:0 4px;font-size:10px;font-weight:800;color:var(--muted)}
+.geo-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:14px;align-items:start}
+.geo-stage{position:relative;overflow:hidden;border-radius:14px;background:#050b14;box-shadow:var(--shadow)}.geo-stage canvas{display:block;width:100%;touch-action:none;cursor:grab}.geo-stage canvas:active{cursor:grabbing}.geo-stage canvas:focus-visible{outline:3px solid #78a9f5;outline-offset:-3px}
+.geo-zoom{position:absolute;top:10px;right:10px;display:grid;gap:4px}.geo-zoom button{width:34px;height:34px;border:1px solid rgba(150,190,230,.35);border-radius:8px;background:rgba(10,22,38,.85);color:#e8f1ff;font-size:16px}
+.geo-hover{position:absolute;z-index:2;max-width:220px;margin:0;padding:6px 8px;border-radius:6px;background:rgba(10,22,38,.92);color:#e8f1ff;font-size:11px;pointer-events:none}
+.geo-attribution{margin:0;padding:5px 12px 6px;border-top:1px solid rgba(255,255,255,.08);color:rgba(214,228,247,.8);font-size:11px}
+.geo-panel{max-height:78vh;overflow:auto;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}.geo-panel h3{margin:0 0 4px;font-size:18px}.geo-panel h4{margin:16px 0 6px;font-size:12px}.geo-panel h5{margin:10px 0 4px;font-size:11px}
+.geo-dossier{display:grid;gap:8px;margin:0;padding:0;list-style:none}.geo-dossier-item{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}.geo-dossier-item>strong{font-size:12px}
+.geo-examine{margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--surface)}
+.geo-relation{margin-bottom:8px}.geo-evidence{margin:3px 0 0;font-size:11px}.geo-signal-group{margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px}.geo-signal-group summary{cursor:pointer;font-size:11px;font-weight:700}
+.geo-form{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}.geo-form h4,.geo-form h5{margin-top:0}
+.geo-legend{margin-top:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.geo-legend summary{cursor:pointer;font-size:11px;font-weight:700}
+.geo-swatch{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:11px}.geo-swatch span{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid rgba(0,0,0,.2)}
+.geo-defs dt{margin-top:6px;font-size:11px;font-weight:700}.geo-defs dd{margin:2px 0 0 12px;color:var(--muted);font-size:10px}
+.geo-table{width:100%;border-collapse:collapse;font-size:11px}.geo-table caption{text-align:left;color:var(--muted);font-size:10px;padding-bottom:6px}.geo-table th,.geo-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}.geo-table thead th{color:var(--muted);font-size:10px}
+.geo-table button[aria-pressed=true]{font-weight:800;text-decoration:underline}
+@media(max-width:1100px){.geo-layout{grid-template-columns:1fr}.geo-panel{max-height:none}.command-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.geo-filter-grid{grid-template-columns:1fr}.geo-toolbar .form-label{min-width:0;flex:1 1 140px}.geo-zoom button{width:40px;height:40px}}
+/* Layout fix: the main column no longer overflows the viewport by the sidebar width (width:100% + margin). */
+.main{width:auto;max-width:1440px}

@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelReference, searchYouTube } from '../docs/js/youtube.js';
 import { generateLocalText, localAiProvider } from '../docs/js/local-ai.js';
-import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED } from '../docs/js/advanced.js';
-import { loadFeedFromUrl } from '../docs/js/rss.js';
-import { BACKUP_FORMAT, BACKUP_VERSION, createBackup, parseBackupFile, validateBackup } from '../docs/js/backup.js';
+import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, ownChannelAnalyticsStatus } from '../docs/js/advanced.js';
+import { loadFeedFile, loadFeedFromUrl, parseFeed } from '../docs/js/rss.js';
+import { AUTHORIZED_FEEDS, authorizedFeed } from '../docs/js/feed-sources.js';
+import { createOpml, parseOpml } from '../docs/js/opml.js';
+import { BACKUP_FORMAT, BACKUP_VERSION, createBackup, decryptBackup, encryptBackup, parseBackupFile, validateBackup } from '../docs/js/backup.js';
 import { csvCell, deduplicateNews } from '../docs/js/workspace.js';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,15 +29,16 @@ test('rechaza URL que no pertenece a YouTube', () => {
 test('canal exacto evita búsqueda aproximada', async () => {
   const originalFetch = globalThis.fetch;
   let called;
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url, options) => {
     called = new URL(url);
+    assert.equal(options.headers['X-Goog-Api-Key'], 'test-secret');
     return { ok: true, json: async () => ({ items: [{ id: 'channel-id' }] }) };
   };
   try {
     const result = await searchYouTube({ mode: 'channel', query: '@TeleTreinta', key: 'test-secret', signal: new AbortController().signal });
     assert.equal(called.pathname, '/youtube/v3/channels');
     assert.equal(called.searchParams.get('forHandle'), '@TeleTreinta');
-    assert.equal(called.searchParams.get('key'), 'test-secret');
+    assert.equal(called.searchParams.has('key'), false);
     assert.deepEqual(result.items, [{ id: 'channel-id' }]);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -76,6 +79,9 @@ test('pasa el token de paginación a YouTube y conserva solo el token siguiente'
 test('el adaptador de IA solo admite loopback y el texto enviado es explícito', async () => {
   assert.equal(localAiProvider('ollama').defaultUrl, 'http://localhost:11434/api/generate');
   await assert.rejects(generateLocalText({ provider: 'ollama', endpoint: 'https://remote.example/api', model: 'model', prompt: 'idea' }), /solo permite un modelo en este dispositivo/);
+  await assert.rejects(generateLocalText({ provider: 'ollama', endpoint: 'http://localhost:11434/api/generate?token=secret', model: 'model', prompt: 'idea' }), /solo permite un modelo en este dispositivo/);
+  await assert.rejects(generateLocalText({ provider: 'ollama', endpoint: 'http://localhost:11434/admin', model: 'model', prompt: 'idea' }), /solo permite un modelo en este dispositivo/);
+  await assert.rejects(generateLocalText({ provider: 'ollama', endpoint: 'http://localhost:9999/api/generate', model: 'model', prompt: 'idea' }), /solo permite un modelo en este dispositivo/);
   const originalFetch = globalThis.fetch;
   let sent;
   globalThis.fetch = async (_url, options) => {
@@ -92,7 +98,8 @@ test('el adaptador de IA solo admite loopback y el texto enviado es explícito',
 
 test('el nivel avanzado de YouTube está desactivado por defecto', () => {
   assert.equal(ADVANCED_YOUTUBE_ANALYTICS_ENABLED, false);
-  assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, false);
+  assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, true);
+  assert.match(ownChannelAnalyticsStatus().reason, /verificación de la app/);
 });
 
 test('respaldo JSON conserva datos propios y documentos sin incluir campos ajenos', async () => {
@@ -111,6 +118,14 @@ test('respaldo JSON conserva datos propios y documentos sin incluir campos ajeno
   assert.equal((await parseBackupFile(file)).length, 3);
 });
 
+test('respaldo cifrado Web Crypto roundtrip y frase incorrecta no reemplaza registros', async () => {
+  const json = await createBackup([{ id: 'project-1', type: 'project', title: 'Proyecto privado' }], '2026-12-03T00:00:00Z');
+  const encrypted = await encryptBackup(json, 'correct horse battery staple');
+  const records = await decryptBackup(JSON.parse(encrypted), 'correct horse battery staple');
+  assert.equal(records[0].title, 'Proyecto privado');
+  await assert.rejects(decryptBackup(JSON.parse(encrypted), 'incorrect horse battery staple'), /descifrar/);
+});
+
 test('respaldo rechaza tipo, campos, referencias y versiones no permitidos', () => {
   const exportedAt = '2026-12-03T12:00:00.000Z';
   const bundle = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt, records: [{ id: 'p1', type: 'project', title: 'Proyecto' }] };
@@ -118,6 +133,16 @@ test('respaldo rechaza tipo, campos, referencias y versiones no permitidos', () 
   assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'api', type: 'youtube', title: 'dato' }] }), /tipo de registro/);
   assert.throws(() => validateBackup({ ...bundle, records: [{ ...bundle.records[0], statistics: { views: 3 } }] }), /campos no admitidos/);
   assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'item', type: 'source', title: 'Fuente', projectId: 'missing' }] }), /referencia un proyecto/);
+  assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'source', type: 'source', title: 'Referencia', url: 'http://example.org/article' }] }), /HTTPS/);
+  assert.equal(validateBackup({ ...bundle, records: [{ id: 'source', type: 'source', title: 'Referencia', url: 'https://example.org/article?edition=co' }] }).length, 1);
+  assert.throws(() => validateBackup({ ...bundle, records: [{ id: 'source', type: 'source', subtype: 'news', title: 'Feed', url: 'https://example.org/feed?api=secret' }] }), /fuentes RSS/i);
+  assert.equal(validateBackup({ ...bundle, records: [{ id: 'card', type: 'editorial-item', title: 'Artículo', canonicalUrl: 'https://example.org/story?id=42#section', readState: 'unread' }] }).length, 1);
+});
+
+test('valida el tamaño del archivo JSON antes de reemplazar registros', async () => {
+  const oversized = new Blob([' '.repeat(32 * 1024 * 1024 + 1)], { type: 'application/json' });
+  Object.defineProperty(oversized, 'name', { value: 'oversized.json' });
+  await assert.rejects(parseBackupFile(oversized), /32 MB/);
 });
 
 test('deduplica titulares por acentos y neutraliza fórmulas CSV', () => {
@@ -135,8 +160,40 @@ test('la lectura RSS explica bloqueos CORS sin usar proxy', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
   try {
-    await assert.rejects(loadFeedFromUrl('https://feeds.example.org/rss.xml'), /CORS.*archivo local/);
+    await assert.rejects(loadFeedFromUrl(AUTHORIZED_FEEDS[0].url), /CORS.*localmente/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('el registro remoto admite solo la URL piloto completa HTTPS', () => {
+  assert.equal(authorizedFeed(AUTHORIZED_FEEDS[0].url).id, 'elpais-colombia');
+  assert.equal(authorizedFeed('http://feeds.elpais.com/feed'), null);
+  assert.equal(authorizedFeed('https://feeds.elpais.com.evil.test/feed'), null);
+  assert.equal(authorizedFeed(`${AUTHORIZED_FEEDS[0].url}?key=secret`), null);
+});
+
+test('bloquea redirecciones RSS incluso dentro del origen autorizado', async () => {
+  const originalFetch = globalThis.fetch;
+  const feedUrl = AUTHORIZED_FEEDS[0].url;
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(options.redirect, 'error');
+    return { ok: true, status: 200, redirected: true, url: feedUrl, headers: new Headers({ 'content-type': 'application/rss+xml' }), body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('<rss/>')); controller.close(); } }) };
+  };
+  try { await assert.rejects(loadFeedFromUrl(feedUrl), /mediante redirección/); }
+  finally { globalThis.fetch = originalFetch; }
+});
+
+test('el XML local RSS se parsea sin ejecutar contenido y aplica límites/DTD', async () => {
+  assert.throws(() => parseFeed('<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss/>'), /DTD|entidades/);
+  assert.throws(() => parseFeed('x'.repeat(2 * 1024 * 1024 + 1)), /límite/);
+  await assert.rejects(loadFeedFile(new Blob(['<rss/>'])), /navegador compatible/);
+});
+
+test('OPML valida importación, desactiva fuentes no revisadas y exporta XML escapado', () => {
+  assert.throws(() => parseOpml('<!DOCTYPE opml [<!ENTITY x "y">]><opml><body/></opml>'), /declaraciones/);
+  assert.throws(() => parseOpml('x'.repeat(1024 * 1024 + 1)), /límite/);
+  const opml = createOpml([{ title: 'Radio & TV', url: 'https://radio.example/rss.xml', category: 'Actualidad' }], '2026-12-03T00:00:00Z');
+  assert.match(opml, /Radio &amp; TV/);
+  assert.match(opml, /version="2.0"/);
 });
 
 test('la hoja de estilos mantiene el diseño completo y las secciones de producto', async () => {
@@ -151,12 +208,44 @@ test('la hoja de estilos mantiene el diseño completo y las secciones de product
 test('IndexedDB almacena registros propios en esquema versionado y los módulos están desacoplados', async () => {
   const db = await readFile(path.join(root, 'docs/js/db.js'), 'utf8');
   const workspace = await readFile(path.join(root, 'docs/js/workspace.js'), 'utf8');
-  assert.match(db, /DB_VERSION\s*=\s*1/);
+  assert.match(db, /DB_VERSION\s*=\s*2/);
   assert.match(db, /createObjectStore\('records'/);
+  assert.match(db, /createIndex\('refs', 'refs', \{ unique: false, multiEntry: true \}\)/);
+  assert.match(db, /oldVersion > 0 && oldVersion < 2/, 'la migración v1→v2 rellena el índice de enlaces');
   assert.match(workspace, /type: 'project'/);
   assert.match(workspace, /type: 'work-item'/);
   assert.match(workspace, /type: 'source'/);
   assert.match(workspace, /type: 'document'/);
+});
+
+test('Service Worker limita caché al shell same-origin y excluye APIs, feeds y credenciales', async () => {
+  const worker = await readFile(path.join(root, 'docs/sw.js'), 'utf8');
+  assert.match(worker, /url\.origin !== self\.location\.origin/);
+  assert.match(worker, /url\.search/);
+  assert.match(worker, /request\.method !== 'GET'/);
+  const core = worker.match(/const CORE = \[([\s\S]*?)\];/)[1];
+  assert.doesNotMatch(core, /googleapis|https?:\/\//i);
+});
+
+test('CSP solo permite el origen RSS piloto y mantiene el resto restrictivo', async () => {
+  const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
+  const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /connect-src 'self' https:\/\/www\.googleapis\.com https:\/\/feeds\.elpais\.com/);
+  assert.match(csp, /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client;/);
+  assert.doesNotMatch(csp, /connect-src[^;]*https:\s*(?:;|$)/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+});
+
+test('los workflows limitan permisos y contienen un gate para SHA de Actions', async () => {
+  const testsWorkflow = await readFile(path.join(root, '.github/workflows/tests.yml'), 'utf8');
+  const pagesWorkflow = await readFile(path.join(root, '.github/workflows/pages.yml'), 'utf8');
+  assert.match(testsWorkflow, /permissions:\s*contents: read/);
+  assert.match(pagesWorkflow, /build:[\s\S]*?pages: write[\s\S]*?id-token: write/);
+  assert.match(pagesWorkflow, /external-rss-smoke:[\s\S]*?permissions:\s*contents: read/);
+  const pinChecker = await readFile(path.join(root, 'scripts/check-actions-pins.py'), 'utf8');
+  assert.match(pinChecker, /0-9a-f/);
+  assert.match(pinChecker, /40/);
 });
 
 test('manifest y recursos de shell existen y no incluyen llamadas API', async () => {
@@ -167,6 +256,12 @@ test('manifest y recursos de shell existen y no incluyen llamadas API', async ()
   const core = worker.match(/const CORE = \[([\s\S]*?)\];/)[1];
   assert.doesNotMatch(core, /googleapis|youtube\.com/i);
   for (const [, asset] of core.matchAll(/'\.\/([^']+)'/g)) assert.ok((await readFile(path.join(root, 'docs', asset))).length > 0, asset);
+});
+
+test('el Service Worker precachea todos los módulos JS (la app funciona sin conexión tras actualizar)', async () => {
+  const worker = await readFile(path.join(root, 'docs/sw.js'), 'utf8');
+  const core = worker.match(/const CORE = \[([\s\S]*?)\];/)[1];
+  for (const file of (await readdir(path.join(root, 'docs/js'))).filter(f => f.endsWith('.js'))) assert.match(core, new RegExp(`'\\./js/${file.replace('.', '\\.')}'`), file);
 });
 
 test('páginas enlazan a políticas y páginas locales existentes', async () => {

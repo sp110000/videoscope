@@ -1,0 +1,341 @@
+// Own-channel analytics from CSV files exported by the channel owner from YouTube Studio
+// (Analytics → Advanced mode → Export → "Table data.csv"). Everything is processed locally.
+//
+// COMPATIBILITY: header aliases below follow YouTube Studio's documented export labels in English and
+// Spanish. They have NOT yet been verified against a real exported file; the UI says so until one is.
+
+export const FORMAT_STATUS = 'sin comprobar con un archivo real';
+
+// kind: count (additive), hours (additive), seconds-avg (average, needs views), percent (ratio, needs denominator),
+// date, id, text, duration (seconds of the video).
+export const COLUMNS = {
+  day: { kind: 'day', label: 'Fecha (serie diaria)', aliases: ['date', 'fecha', 'día', 'dia', 'day'] },
+  content: { kind: 'id', label: 'Contenido (ID de video)', aliases: ['content', 'contenido', 'video', 'video id', 'id del video'] },
+  title: { kind: 'text', label: 'Título', aliases: ['video title', 'título del video', 'titulo del video', 'título del vídeo', 'title', 'título'] },
+  publishedAt: { kind: 'date', label: 'Publicación', aliases: ['video publish time', 'hora de publicación del video', 'hora de publicación del vídeo', 'fecha de publicación', 'publish time'] },
+  duration: { kind: 'duration', label: 'Duración (s)', aliases: ['duration', 'duración'] },
+  views: { kind: 'count', label: 'Vistas', aliases: ['views', 'vistas', 'visualizaciones'] },
+  watchHours: { kind: 'hours', label: 'Tiempo de reproducción (h)', aliases: ['watch time (hours)', 'tiempo de reproducción (horas)', 'tiempo de visualización (horas)'] },
+  subscribers: { kind: 'count', label: 'Suscriptores (neto)', aliases: ['subscribers', 'suscriptores'] },
+  subscribersGained: { kind: 'count', label: 'Suscriptores ganados', aliases: ['subscribers gained', 'suscriptores obtenidos', 'suscriptores ganados'] },
+  subscribersLost: { kind: 'count', label: 'Suscriptores perdidos', aliases: ['subscribers lost', 'suscriptores perdidos'] },
+  impressions: { kind: 'count', label: 'Impresiones', aliases: ['impressions', 'impresiones'] },
+  ctr: { kind: 'percent', label: 'CTR de impresiones (%)', denominator: 'impressions', aliases: ['impressions click-through rate (%)', 'porcentaje de clics de las impresiones (%)', 'tasa de clics de las impresiones (%)'] },
+  // Engaged views: denominator of average view duration (support.google.com/youtube/answer/12220281).
+  // No header aliases until the exact Studio label is verified with a real export.
+  engagedViews: { kind: 'count', label: 'Visualizaciones interesadas', aliases: [] },
+  avgViewDuration: { kind: 'seconds-avg', label: 'Duración media de visualización', denominator: 'engagedViews', aliases: ['average view duration', 'duración media de visualización', 'duración promedio de visualización'] },
+  avgPercentViewed: { kind: 'percent', label: 'Porcentaje medio visto (%)', denominator: null, aliases: ['average percentage viewed (%)', 'porcentaje medio visto (%)', 'porcentaje promedio visto (%)'] },
+  likes: { kind: 'count', label: 'Me gusta', aliases: ['likes', 'me gusta'] },
+  comments: { kind: 'count', label: 'Comentarios', aliases: ['comments added', 'comments', 'comentarios añadidos', 'comentarios agregados', 'comentarios'] },
+  shares: { kind: 'count', label: 'Veces compartido', aliases: ['shares', 'veces compartido', 'compartidos'] },
+  uniqueViewers: { kind: 'count', label: 'Usuarios únicos', aliases: ['unique viewers', 'usuarios únicos', 'espectadores únicos'], nonAdditive: true }
+};
+
+const normalize = text => String(text || '').replace(/^\uFEFF/, '').trim().toLocaleLowerCase('es').replace(/\s+/g, ' ');
+
+/** RFC 4180 CSV parser; detects ',' or ';' from the header line. */
+export function detectDelimiter(text) {
+  const firstLine = String(text).replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] || '';
+  const counts = [',', ';', '\t'].map(d => [d, firstLine.split(d).length - 1]).sort((a, b) => b[1] - a[1]);
+  return counts[0][1] ? counts[0][0] : ',';
+}
+
+export function parseCsv(text, forcedDelimiter) {
+  const source = String(text).replace(/^\uFEFF/, '');
+  const delimiter = [',', ';', '\t'].includes(forcedDelimiter) ? forcedDelimiter : detectDelimiter(source);
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { field += '"'; i += 1; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field === '') quoted = true;
+    else if (ch === delimiter) { row.push(field); field = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && source[i + 1] === '\n') i += 1;
+      row.push(field); field = '';
+      if (row.some(cell => cell !== '')) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  if (quoted) throw new Error('El CSV tiene comillas sin cerrar.');
+  row.push(field);
+  if (row.some(cell => cell !== '')) rows.push(row);
+  return { delimiter, rows };
+}
+
+/**
+ * Parses a number written by Studio. Empty or placeholder → null (missing), never 0.
+ * With ';' as delimiter the decimal separator is ',' (European/Latin locale export); otherwise '.'.
+ */
+export function parseNumber(raw, decimalComma = false) {
+  const value = String(raw ?? '').trim().replace(/%$/, '').trim();
+  if (value === '' || value === '—' || value === '-' || value === '–') return null;
+  let text = value.replace(/[\s\u00a0]/g, '');
+  text = decimalComma ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  return Number(text);
+}
+
+/** "H:MM:SS" / "M:SS" / plain seconds → seconds; empty → null. */
+export function parseDuration(raw, decimalComma = false) {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  if (/^\d+(:\d{1,2}){1,2}$/.test(value)) return value.split(':').map(Number).reduce((acc, part) => acc * 60 + part, 0);
+  return parseNumber(value, decimalComma);
+}
+
+export function detectPeriodFromFileName(name) {
+  const match = /(\d{4}-\d{2}-\d{2})[ _]+(\d{4}-\d{2}-\d{2})/.exec(String(name || ''));
+  return match ? { start: match[1], end: match[2] } : null;
+}
+
+export async function fingerprint(text) {
+  const bytes = new TextEncoder().encode(String(text).replace(/\r\n/g, '\n').trim());
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const METRIC_KEYS = Object.keys(COLUMNS).filter(key => !['id', 'text', 'date', 'day'].includes(COLUMNS[key].kind));
+
+/** Parses a calendar date in the chosen format to YYYY-MM-DD; null if invalid. */
+export function parseDay(raw, format = 'iso') {
+  const value = String(raw ?? '').trim();
+  let y, m, d, match;
+  if (format === 'iso' && (match = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value))) [, y, m, d] = match;
+  else if (format === 'dmy' && (match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value))) [, d, m, y] = match;
+  else if (format === 'mdy' && (match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value))) [, m, d, y] = match;
+  else if (format === 'text') { const t = Date.parse(`${value} UTC`); return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); }
+  else return null;
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const check = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(check.getTime()) && check.toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+/** Decimal separator guess: ';' files use ','; otherwise '.' unless only comma-decimals appear (tab files). */
+export function detectDecimal(rows, delimiter) {
+  if (delimiter === ';') return ',';
+  if (delimiter === ',') return '.';
+  const sample = rows.slice(1, 50).flat();
+  return sample.some(v => /^\s*-?\d+,\d{1,2}\s*%?\s*$/.test(v)) && !sample.some(v => /^\s*-?\d+\.\d+\s*%?\s*$/.test(v)) ? ',' : '.';
+}
+
+export function detectDateFormat(values) {
+  const sample = values.map(v => String(v || '').trim()).filter(Boolean).slice(0, 60);
+  if (!sample.length || sample.every(v => /^\d{4}-\d{1,2}-\d{1,2}/.test(v))) return 'iso';
+  const parts = sample.filter(v => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(v)).map(v => v.split(/[/.-]/).map(Number));
+  if (parts.some(p => p[0] > 12)) return 'dmy';
+  if (parts.some(p => p[1] > 12)) return 'mdy';
+  if (sample.some(v => /[A-Za-z]{3}/.test(v))) return 'text';
+  return parts.length ? 'dmy' : 'iso';
+}
+
+function autoMapping(headers) {
+  const used = new Set();
+  return headers.map(header => {
+    const key = Object.keys(COLUMNS).find(name => !used.has(name) && COLUMNS[name].aliases.includes(normalize(header)));
+    if (key) used.add(key);
+    return key || 'ignore';
+  });
+}
+
+function parseCell(key, raw, opts) {
+  const kind = COLUMNS[key].kind;
+  const comma = opts.decimal === ',';
+  if (kind === 'seconds-avg' || kind === 'duration') {
+    if (/:/.test(String(raw))) return parseDuration(raw, comma);
+    const n = parseNumber(raw, comma);
+    return n === null ? null : n * ({ seconds: 1, minutes: 60, hours: 3600 }[opts.durationUnit] || 1);
+  }
+  if (kind === 'hours') {
+    const n = parseNumber(raw, comma);
+    return n === null ? null : n * ({ hours: 1, minutes: 1 / 60 }[opts.watchUnit] || 1);
+  }
+  return parseNumber(raw, comma);
+}
+
+/**
+ * Validates and interprets a Studio export (table by video or daily series). Options override the
+ * delimiter, decimal separator, date format, units and the column mapping (array aligned with headers:
+ * metric key or 'ignore'). Nothing is saved here; the result is a preview.
+ */
+export function analyzeStudioCsv(text, options = {}) {
+  const delimiter = [',', ';', '\t'].includes(options.delimiter) ? options.delimiter : detectDelimiter(text);
+  const { rows } = parseCsv(text, delimiter);
+  if (rows.length < 2) throw new Error('El archivo no contiene filas de datos.');
+  const headers = rows[0].map(h => h.replace(/^﻿/, '').trim());
+  const auto = autoMapping(headers);
+  const mapping = headers.map((_, i) => {
+    const chosen = options.mapping?.[i];
+    return chosen === 'ignore' || COLUMNS[chosen] ? chosen : auto[i];
+  });
+  const dupes = mapping.filter((k, i) => k !== 'ignore' && mapping.indexOf(k) !== i);
+  if (dupes.length) throw new Error(`Varias columnas asignadas a «${COLUMNS[dupes[0]].label}». Asigna cada métrica una sola vez.`);
+  const decimal = options.decimal === ',' || options.decimal === '.' ? options.decimal : detectDecimal(rows, delimiter);
+  const dayIndex = mapping.indexOf('day');
+  const contentIndex = mapping.indexOf('content');
+  const reportType = dayIndex >= 0 ? 'daily' : contentIndex >= 0 ? 'video' : null;
+  if (!reportType) throw new Error('Falta una columna de fecha (serie diaria) o de «Content/Contenido» (tabla por video). Asígnala manualmente si el encabezado no se reconoció.');
+  const dateColumn = dayIndex >= 0 ? dayIndex : mapping.indexOf('publishedAt');
+  const dateFormat = ['iso', 'dmy', 'mdy', 'text'].includes(options.dateFormat) ? options.dateFormat
+    : detectDateFormat(dateColumn >= 0 ? rows.slice(1).map(r => r[dateColumn]).filter(v => !/^total/i.test(v || '')) : []);
+  const opts = { decimal, durationUnit: options.durationUnit || 'seconds', watchUnit: options.watchUnit || 'hours' };
+  const metrics = mapping.filter(k => k !== 'ignore' && METRIC_KEYS.includes(k));
+  if (!metrics.some(key => key !== 'duration')) throw new Error('No hay ninguna métrica asignada. Asigna al menos una columna a una métrica.');
+  // Daily rows that also carry a content ID (one row per video and day) are aggregated per day.
+  const longFormat = reportType === 'daily' && contentIndex >= 0;
+  const out = [];
+  let totals = null;
+  const issues = [];
+  const seen = new Set();
+  const stats = Object.fromEntries(metrics.map(k => [k, { filled: 0, parsed: 0, outOfRange: 0 }]));
+  for (let r = 1; r < rows.length; r += 1) {
+    const cells = rows[r];
+    const record = { metrics: {} };
+    let rawDay = '';
+    mapping.forEach((key, index) => {
+      if (key === 'ignore') return;
+      const raw = cells[index] ?? '';
+      const kind = COLUMNS[key].kind;
+      if (kind === 'id') record.videoId = raw.trim().slice(0, 64);
+      else if (kind === 'text') record.title = raw.trim().slice(0, 300);
+      else if (kind === 'date') { const v = parseDay(raw, dateFormat) || raw.trim().slice(0, 64); if (v) record.publishedAt = v; }
+      else if (kind === 'day') rawDay = raw.trim();
+      else {
+        const value = parseCell(key, raw, opts);
+        record.metrics[key] = value;
+        if (String(raw).trim() !== '') stats[key].filled += 1;
+        if (value !== null) stats[key].parsed += 1;
+        if (value !== null && ((kind === 'percent' && (value < 0 || value > 100)) || (kind !== 'percent' && value < 0 && key !== 'subscribers'))) stats[key].outOfRange += 1;
+      }
+    });
+    const label = reportType === 'daily' ? rawDay : record.videoId;
+    if (/^(total|totales)$/i.test(label || '')) { totals = record.metrics; continue; }
+    if (reportType === 'daily') {
+      const date = parseDay(rawDay, dateFormat);
+      if (!date) { issues.push(`Fila ${r + 1}: fecha «${rawDay}» no interpretable con el formato elegido; se omite.`); continue; }
+      if (longFormat) {
+        const k = `${date}|${record.videoId || ''}`;
+        if (seen.has(k)) { issues.push(`Fila ${r + 1}: fecha y contenido repetidos; se omite.`); continue; }
+        seen.add(k);
+        let day = out.find(d => d.date === date);
+        if (!day) { day = { date, metrics: {}, parts: 0 }; out.push(day); }
+        day.parts += 1;
+        for (const key of metrics) {
+          const v = record.metrics[key];
+          const additive = ['count', 'hours'].includes(COLUMNS[key].kind) && !COLUMNS[key].nonAdditive;
+          // Per-video rows are summed into a channel day only for additive counts with every value present.
+          if (!additive) day.metrics[key] = null;
+          else if (v === null || day.metrics[key] === null) day.metrics[key] = null;
+          else day.metrics[key] = (day.metrics[key] ?? 0) + v;
+        }
+        continue;
+      }
+      if (seen.has(date)) { issues.push(`Fila ${r + 1}: fecha repetida ${date}; se omite.`); continue; }
+      seen.add(date);
+      out.push({ date, metrics: record.metrics });
+    } else {
+      if (!record.videoId) { issues.push(`Fila ${r + 1}: sin ID de contenido; se omite.`); continue; }
+      if (seen.has(record.videoId)) { issues.push(`Fila ${r + 1}: ID repetido ${record.videoId}; se omite.`); continue; }
+      seen.add(record.videoId);
+      out.push(record);
+    }
+  }
+  const columnChecks = metrics.map(key => {
+    const st = stats[key];
+    const unparsed = st.filled - st.parsed;
+    const verdict = st.filled && unparsed / st.filled > 0.2 ? 'error' : unparsed || st.outOfRange ? 'warning' : 'ok';
+    return { key, ...st, unparsed, verdict };
+  });
+  const bad = columnChecks.find(c => c.verdict === 'error');
+  if (bad) issues.unshift(`La columna asignada a «${COLUMNS[bad.key].label}» tiene ${bad.unparsed} de ${bad.filled} valores no numéricos: revisa la asignación, el separador decimal o la unidad.`);
+  if (reportType === 'daily') out.sort((a, b) => a.date.localeCompare(b.date));
+  if (longFormat) {
+    for (const d of out) delete d.parts;
+    const dropped = metrics.filter(k => !['count', 'hours'].includes(COLUMNS[k].kind) || COLUMNS[k].nonAdditive);
+    issues.push(`Filas por video y día agregadas por fecha (suma de recuentos).${dropped.length ? ` No agregables por día sin denominador: ${dropped.map(k => COLUMNS[k].label).join(', ')}.` : ''}`);
+  }
+  return {
+    reportType, longFormat, delimiter, decimal, dateFormat, durationUnit: opts.durationUnit, watchUnit: opts.watchUnit, headers, mapping,
+    recognized: mapping.map((key, i) => key === 'ignore' ? null : { key, header: headers[i] }).filter(Boolean),
+    unknown: headers.filter((_, i) => mapping[i] === 'ignore'),
+    metrics, videos: reportType === 'video' ? out : [], days: reportType === 'daily' ? out : [],
+    dataPeriod: reportType === 'daily' && out.length ? { start: out[0].date, end: out[out.length - 1].date, count: out.length } : null,
+    totals, issues, columnChecks, blocking: Boolean(bad)
+  };
+}
+
+/**
+ * Period-level value of a metric. Uses Studio's own Total row when present (official), otherwise a
+ * documented own calculation only when it is valid: sums for additive counts; weighted averages only
+ * when every row has its denominator. Returns { value, method } or { value: null, reason }.
+ */
+export function periodValue(dataset, key) {
+  const def = COLUMNS[key];
+  if (dataset.totals && dataset.totals[key] !== null && dataset.totals[key] !== undefined) {
+    return { value: dataset.totals[key], method: 'Fila «Total» del archivo (YouTube Studio)' };
+  }
+  const rows = dataset.reportType === 'daily' ? (dataset.days || []) : (dataset.videos || []);
+  const values = rows.map(row => row.metrics[key]);
+  if (!values.length || values.every(v => v === null || v === undefined)) return { value: null, reason: 'Sin datos en el archivo' };
+  if (def.nonAdditive) return { value: null, reason: 'No es sumable entre filas (una misma persona puede aparecer en varias); usa la fila Total de Studio' };
+  if (def.kind === 'count' || def.kind === 'hours') {
+    const missing = values.filter(v => v === null || v === undefined).length;
+    if (missing) return { value: null, reason: `${missing} filas sin dato; una suma sería incompleta` };
+    return { value: values.reduce((a, b) => a + b, 0), method: 'Suma de filas de videos (cálculo propio)' };
+  }
+  if ((def.kind === 'percent' || def.kind === 'seconds-avg') && def.denominator) {
+    let num = 0, den = 0;
+    if (!dataset.metrics?.includes(def.denominator) && !rows.some(row => row.metrics[def.denominator] !== undefined)) {
+      return { value: null, reason: `No agregable con las columnas disponibles (falta ${COLUMNS[def.denominator].label})` };
+    }
+    for (const row of rows) {
+      const v = row.metrics[key], d = row.metrics[def.denominator];
+      if (v === null || v === undefined || d === null || d === undefined) return { value: null, reason: `No agregable con las columnas disponibles (falta ${COLUMNS[def.denominator].label} en alguna fila)` };
+      num += v * d; den += d;
+    }
+    if (!den) return { value: null, reason: `${COLUMNS[def.denominator].label} suma 0` };
+    return { value: num / den, method: `Media ponderada por ${COLUMNS[def.denominator].label} (cálculo propio)` };
+  }
+  return { value: null, reason: 'No agregable sin el denominador adecuado; no se promedian porcentajes' };
+}
+
+/** For daily series: how many days of the declared period are present. */
+export function coverage(dataset) {
+  if (dataset.reportType !== 'daily' || !dataset.periodStart || !dataset.periodEnd) return null;
+  const expectedDays = Math.round((Date.parse(`${dataset.periodEnd}T00:00:00Z`) - Date.parse(`${dataset.periodStart}T00:00:00Z`)) / 86400000) + 1;
+  const present = (dataset.days || []).filter(d => d.date >= dataset.periodStart && d.date <= dataset.periodEnd).length;
+  return { expectedDays, present, missingDays: Math.max(0, expectedDays - present) };
+}
+
+/** Compares two imported periods. Only metrics present in both and validly aggregable are compared. */
+export function comparePeriods(a, b) {
+  const problems = [];
+  if (!a.periodStart || !a.periodEnd || !b.periodStart || !b.periodEnd) problems.push('Indica el periodo (inicio y fin) de ambas importaciones.');
+  if (a.id === b.id) problems.push('Elige dos importaciones distintas.');
+  if (!problems.length && !(a.periodEnd < b.periodStart || b.periodEnd < a.periodStart)) problems.push('Los periodos se solapan; la comparación contaría días dos veces.');
+  if (problems.length) return { comparable: false, problems, rows: [] };
+  const [early, late] = a.periodStart <= b.periodStart ? [a, b] : [b, a];
+  const days = d => Math.round((Date.parse(`${d.periodEnd}T00:00:00Z`) - Date.parse(`${d.periodStart}T00:00:00Z`)) / 86400000) + 1;
+  const notes = [];
+  if (days(early) !== days(late)) notes.push(`Los periodos tienen distinta duración (${days(early)} y ${days(late)} días): los totales no son directamente comparables.`);
+  if (early.reportType !== late.reportType) notes.push('Se comparan una tabla por video y una serie diaria: sólo los totales del periodo son comparables.');
+  for (const d of [early, late]) {
+    const cov = coverage(d);
+    if (cov && cov.missingDays > 0) notes.push(`${d.title}: faltan ${cov.missingDays} de ${cov.expectedDays} días del periodo; sus totales son incompletos.`);
+  }
+  const shared = early.metrics.filter(key => late.metrics.includes(key) && key !== 'duration');
+  const onlyOne = [...early.metrics, ...late.metrics].filter(key => !(early.metrics.includes(key) && late.metrics.includes(key)));
+  if (onlyOne.length) notes.push(`Métricas presentes sólo en un archivo, no comparadas: ${[...new Set(onlyOne)].map(k => COLUMNS[k].label).join(', ')}.`);
+  const rows = shared.map(key => {
+    const before = periodValue(early, key), after = periodValue(late, key);
+    const change = before.value !== null && after.value !== null ? after.value - before.value : null;
+    const relative = change !== null && before.value ? change / before.value : null;
+    return { key, label: COLUMNS[key].label, kind: COLUMNS[key].kind, before, after, change, relative,
+      unit: COLUMNS[key].kind === 'percent' ? 'puntos porcentuales' : '' };
+  });
+  return { comparable: true, problems: [], notes, early, late, rows };
+}

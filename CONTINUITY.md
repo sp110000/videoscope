@@ -1,0 +1,166 @@
+# Continuidad del desarrollo
+
+## Estado inicial (2026-12-04)
+- `main` = bf25aa5 (publicado en GitHub Pages). `security-hardening` = 2e810be, CI verde (tests, web, browser, security), [PR #1](https://github.com/sp110000/videoscope/pull/1) abierto sin integrar.
+- Trabajo de Codex: PWA con búsqueda YouTube, radar RSS, estudio, respaldo, IA local, endurecimiento de seguridad. Desplazado hacia gestión editorial.
+- Problemas confirmados en el explorador: filtros de fecha/duración aplicados sólo a la página local (no a la API); el índice de página avanzaba antes de que la consulta tuviera éxito (un fallo dejaba «Página 2» con datos de la página 1); los filtros del formulario cambiados tras la búsqueda contaminaban la paginación; texto sin @ en «subidas» producía un error engañoso sobre URL; 404/rateLimit/ipRefererBlocked sin mensaje; canal exacto inexistente sin aviso; sin procedencia, hora ni cuota; el orden de `videos.list` no se garantizaba igual al de `search.list`.
+
+## Cambios terminados
+- Explorador: filtros del conjunto enviados a `search.list` (fecha, duración, orden, región, idioma) separados de filtros de página; consulta congelada para paginar; paginación atómica; errores clasificados (cuota, autorización, no encontrado, red); panel de procedencia; orden de la API conservado; vídeos no disponibles contados.
+- Canales de referencia: grupos, notas, actualización manual con fecha, subidas recientes; sólo se persisten ID y notas (política de 30 días). Incluidos en respaldo JSON.
+- Documentos: PRODUCT.md (dirección, matriz vidIQ, contrato de datos, políticas), ROADMAP actualizado.
+- Service worker v8 con los nuevos módulos.
+
+## Pruebas
+- `npm run test:web`: 35/35. Playwright local (Chromium preinstalado): 7/7, incluidos 2 E2E nuevos del explorador.
+
+## Bloqueos reales
+- Integración en `main`: el PR #1 requiere aprobación/merge del propietario; esta sesión sólo puede subir a `security-hardening`. Publicación en el dominio ocurre al integrar en `main` (workflow pages.yml).
+- Búsqueda real con clave del propietario no verificada (sin clave en el entorno).
+
+## Siguiente acción exacta
+1. Propietario: revisar y fusionar el PR #1 → despliegue automático; verificar el dominio y que los datos locales persisten tras actualizar el SW.
+2. Bloque 3: importación de CSV exportado de YouTube Studio (comparación de periodos/publicaciones) sin backend.
+
+## Fase 2 (2026-12-04) — cierre de explorador y canales
+Revisión de f579930 confirmó y se corrigieron: CI sólo ejecutaba tests/web.test.js; resolución de @handle sin consentimiento; modelo de cuota obsoleto (search.list tiene cupo propio, 1 por llamada); fechas UTC vs. presentación local; paginación oculta si videos.list omitía todos los detalles; tabla de referencias sin refrescar tras restaurar respaldo.
+
+### Bloque 3 — analítica del canal propio (CSV)
+- `docs/js/analytics.js` (núcleo puro), `docs/js/own-analytics.js` (UI), tipo `analytics-import` en IndexedDB y respaldo.
+- Pruebas: unitarias en `tests/analytics.test.js`; E2E en `tests/browser/own-analytics.spec.js` (importación, duplicado, periodo faltante, comparación, borrado, restauración, cero tráfico externo).
+
+### Bloqueos reales
+- Fusión del PR #1 en `main` (publicación): requiere acción del propietario.
+- Compatibilidad del CSV: requiere un «Table data.csv» real anonimizado (encabezados + 2–3 filas con números cambiados, y la fila Total).
+- Búsqueda real con clave del propietario: no verificada.
+
+### Siguiente acción exacta
+1. Con el CSV real: ajustar alias/formato numérico y cambiar FORMAT_STATUS a «comprobado (fecha, idioma)».
+2. Importar «Chart data.csv» para series diarias; registro de decisiones con fecha de revisión.
+
+### Revisión de e25db9c (2026-12-04)
+- Duración media: se pondera por **visualizaciones interesadas** (support.google.com/youtube/answer/12220281), no por vistas. Prioridad: fila Total de Studio; sin ella y sin esa columna → «No agregable con las columnas disponibles». La columna `engagedViews` existe en el modelo pero **sin alias de encabezado** hasta verificar la etiqueta exacta en un CSV real.
+- Periodo: se distingue el periodo detectado del escrito a mano; un periodo detectado de un archivo anterior nunca se arrastra; un manual que contradice el nombre del nuevo archivo se mantiene con aviso de conflicto. Cambiar el archivo invalida la vista previa.
+- Respaldo/privacidad: interfaz, privacy.html y ARCHITECTURE.md indican que el respaldo incluye canales de referencia e importaciones de Studio y excluye claves y respuestas de la API.
+
+### Integración y verificación posterior (preparadas)
+1. Propietario: fusionar el PR #1 en `main` → `pages.yml` despliega y ejecuta `playwright.production.config.js`.
+2. `tests/browser/production-update.spec.js` comprueba en el dominio: caché del SW igual a la versión de `docs/sw.js`, nuevos módulos servidos y un registro IndexedDB que sobrevive a `registration.update()` + recarga.
+3. Comprobación manual con un navegador que ya tenía la versión anterior: abrir el dominio, pulsar «Actualizar aplicación» y confirmar que notas/proyectos siguen ahí (la base `videoscope-local` v1 no cambia de versión; no hay migración).
+
+### Validación del CSV real (pendiente de muestra)
+Con el archivo: comprobar encabezados, separador, decimales, fila Total, periodo (nombre del archivo/zip) y valores interpretados; añadir alias verificados (incl. visualizaciones interesadas); fijar FORMAT_STATUS a «comprobado: <idioma>, <fecha>» y documentarlo en PRODUCT.md.
+
+## Fase 3 (2026-12-04) — alcance completo de v1.0
+Rectificación del propietario: el primer lanzamiento incluye los cinco bloques. HEAD inicial: fa332c0.
+
+Commits: eed80af (importador: mapeo manual, opciones, series diarias, gráfico) · 47d37cd (OAuth GIS + YouTube Analytics) · eb33044 (filas por video y día; evidencia de formato) · 2d61c60 (temas, títulos/miniaturas, decisiones) · siguiente commit (estados de funciones, privacidad, documentación).
+
+Decisiones técnicas:
+- OAuth con modelo de token de Google Identity Services, script cargado sólo al conectar; token en memoria; scopes `yt-analytics.readonly` + `youtube.readonly`. Sin backend ni coste. CSP ampliada sólo a `accounts.google.com/gsi/*` y `youtubeanalytics.googleapis.com`; `img-src data:` para vistas previas locales.
+- Informes de la API: en memoria; guardado opcional con purga a 30 días y borrado + revocación al desconectar.
+- Gráficos SVG propios (sin dependencias); compositor de miniaturas con canvas.
+- Sin nuevas dependencias de npm en producción.
+
+Pruebas: `npm run test:web` 72/72; Playwright 17/17 (local, Chromium). Controles de secretos, pins y licencias: OK.
+
+Requisitos externos:
+1. Fusionar el PR #1 (propietario) → despliegue y `production-update.spec.js`.
+2. Google Cloud: proyecto, APIs habilitadas, pantalla de consentimiento en Testing con usuarios de prueba, cliente OAuth web con origen `https://videoscope.historiasclinicas.net` (ver GOOGLE_CLOUD_SETUP.md). Pegar el ID en la app.
+3. Exportación real anonimizada de Studio (ZIP con Table data, Chart data y Totals) para contrastar el formato.
+
+Siguiente acción exacta: con el cliente OAuth creado, conectar el canal de TeleTreinta y confirmar respuestas reales (aunque vacías); con el ZIP real, ajustar alias y marcar el formato como contrastado.
+
+## Fase 4 (2026-12-04): sistema de inteligencia y crecimiento (0.5.0)
+**Directiva:** «Directiva maestra». HEAD inicial: f4148ad.
+
+**Commits:**
+- b8fc56a: ontología v1 e IndexedDB v2 con migración.
+- 1aac9ab: crecimiento, decisiones, laboratorio, analista y vistas.
+- Siguiente: documentación.
+
+**Nota:** sustituye lo que dice la fase 2 («la base v1 no cambia de versión; no hay migración»). Ahora `videoscope-local` es la **v2**: añade el índice `refs` y rellena los registros existentes. `migration.spec.js` lo prueba en el navegador y `production-update.spec.js` comprueba la versión 2 en el dominio.
+
+### Estado
+| Motor o etapa | Estado |
+| --- | --- |
+| A. Ontología y acciones | Hecho |
+| B. Crecimiento | Hecho (reglas v1) |
+| C. Decisiones y laboratorio | Hecho |
+| D. Analista | Hecho con modelo simulado; falta probarlo con un modelo local real |
+| E. Vistas y grafo | Hecho; falta la auditoría de accesibilidad y móvil |
+| F. Datos reales y publicación | Bloqueada (ver abajo) |
+
+Detalle en [ROADMAP.md](ROADMAP.md).
+
+### Decisiones técnicas
+- **Acciones:** son el único camino de escritura de los objetos nuevos (perfil, objetivo, recomendación, tarea desde una recomendación, decisión a proyecto, observación y borrado). Los módulos antiguos siguen escribiendo directamente.
+- **Decisión a proyecto:** el campo se llama `projectRef` para no disparar la comprobación de referencias a proyectos del respaldo.
+- **Analista:** los resultados de herramientas se envían al modelo marcados como datos no confiables. Las citas que no corresponden a una llamada real se descartan y se avisa de ello. Los informes de Analytics API se excluyen cuando el proveedor es un modelo.
+- **Vierordt:**
+  - Se inspeccionó su repositorio en sólo lectura. Su servidor responde 403 a un `Origin` ajeno, así que el proveedor aparece como «no disponible».
+  - Se documentan dos opciones: que el propietario añada el origen a una lista permitida, o un puente local.
+- **Vistas:** cada sección declara `data-view`. Un hash con el ID de un elemento abre la vista que lo contiene.
+
+### Pruebas
+- `npm run test:web`: 109/109.
+- Playwright local: 20/20, incluidos `acceptance.spec.js` (16 pasos y analista con Ollama simulado) y `migration.spec.js`.
+- Secretos, pins y licencias: OK.
+- CI de 1aac9ab: tests, web, browser y security en verde.
+
+### Bloqueos reales (requieren al propietario)
+1. **Fusionar el PR #1.** Despliega en el dominio y ejecuta `production-update.spec.js`.
+2. **Cliente OAuth de Google Cloud.** Ver GOOGLE_CLOUD_SETUP.md.
+3. **Exportación real anonimizada de Studio.** Un ZIP con Table data, Chart data y Totals, indicando el idioma de Studio.
+4. **Búsqueda real** con la clave restringida.
+5. **Vierordt:** permitir el origen `https://videoscope.historiasclinicas.net` o aprobar un puente local.
+6. **Tareas comparables 1–8** frente a vidIQ (COMPETITIVE.md), ejecutadas con un canal real.
+
+### Siguiente acción exacta
+1. Tras la fusión, abrir el dominio, pulsar «Actualizar aplicación» y confirmar que los registros anteriores siguen y aparecen en el Grafo.
+2. Con el CSV real, ajustar alias, marcar el formato como contrastado y repetir los pasos 13–16 con datos reales.
+3. **Técnico:** migrar los módulos antiguos a acciones; analizar la estructura de títulos de las referencias; auditar la accesibilidad.
+
+## Fase 5 (2026-12-04): inteligencia geográfica (0.6.0)
+**Directiva:** «VideoScope Geospatial Intelligence — interfaz global». HEAD inicial: bfe66db. `main` sigue en bf25aa5 (0.4.0).
+
+### Qué se hizo
+- **Vistas:** cuatro vistas sincronizadas (globo 3D, mapa 2D, grafo y centro de mando) que comparten selección, objetos y acciones. Detalle en [GEO.md](GEO.md).
+- **Ontología v2:** tipo Hypothesis, `places[]` y enlaces `concerns` y `tests`. No hay migración de IndexedDB.
+- **Acciones:** `place.link`, `place.unlink`, `hypothesis.create` y `hypothesis.to-decision`.
+- **Relaciones geográficas:** ocho tipos con evidencia, cada uno con fuente, fecha y certeza. Las señales de YouTube viven sólo en memoria:
+  - `recordingDetails`, a 1 unidad por llamada como antes;
+  - `snippet.country`;
+  - `regionRestriction`;
+  - `regionCode`;
+  - Analytics por país.
+- **Tecnología:** renderizador Canvas 2D propio y datos Natural Earth 1:110m (dominio público) incluidos en la app. Se evaluaron CesiumJS, Globe.gl y MapLibre GL JS con tamaños medidos. La CSP no cambia.
+- **Correcciones al paso:**
+  - Desbordamiento horizontal de 248 px en todas las vistas (`.main`).
+  - Animaciones del globo que quedaban a medias con el lienzo oculto.
+  - Reintento tras un fallo de carga de los datos geográficos.
+
+### Decisiones técnicas
+- **Lugares:** son claves externas (`geo:country:XX`, `geo:area:XXX`), no objetos guardados. Sólo `tema` (con justificación) y `pais-fuente` persisten.
+- **Mención frente a tema:** una mención nunca entra en el expediente sin confirmación del usuario.
+- **«ZZ»:** el país no identificado de Analytics se conserva como dato, pero no se dibuja.
+- **Resolución adaptativa del lienzo:** 1× en movimiento y la densidad del dispositivo en reposo. Rotación en Pixel 5 emulado con CPU ×4: de ≈20 a ≈55 fps.
+
+### Pruebas
+- `npm run test:web`: 121/121.
+- Playwright local: 24/24, incluido `geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda, móvil).
+
+### Bloqueos reales (requieren al propietario)
+1. **Fusionar el PR #1.**
+2. **Clave de YouTube:** comprobar las señales geográficas con datos reales.
+3. **Móvil real de gama baja:** medir el rendimiento.
+4. Los bloqueos de la fase 4 siguen vigentes.
+
+### Siguiente acción exacta
+Tras la fusión:
+1. Abrir `#globe` en el dominio.
+2. Buscar un tema en «Descubrir» con la clave restringida.
+3. Comprobar en el globo:
+   - el país del canal (desde «Canales»);
+   - las restricciones regionales;
+   - los resultados por región desde el panel de un país.

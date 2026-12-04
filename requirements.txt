@@ -1,3 +1,5 @@
-streamlit>=1.40,<2
-requests>=2.32,<3
-pytest>=8,<9
+streamlit==1.68.0
+requests==2.33.0
+pytest==9.0.3
+pillow==13.0.0
+watchdog==7.1.1
