@@ -332,6 +332,16 @@ function renderSourceDirectory(sources) {
   }
 }
 
+function updateFeedFilterOptions() {
+  for (const [id, property] of [['news-country', 'country'], ['news-language', 'language']]) {
+    const select = $(id); const selected = select.value;
+    const values = [...new Set(feedItems.map(item => item[property]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    select.replaceChildren(new Option('Todos', ''));
+    for (const value of values) select.add(new Option(value, value));
+    if (values.includes(selected)) select.value = selected;
+  }
+}
+
 async function reloadSources() {
   const [sources, projects] = await Promise.all([listRecords('source'), listRecords('project')]);
   const directorySources = sources.filter(source => source.subtype === 'news');
@@ -363,6 +373,7 @@ async function loadDirectorySource(source) {
     const feed = await loadFeedFromUrl(source.url);
     const tagged = feed.items.map(item => ({ ...item, sourceId: source.id, sourceName: source.title, category: source.category, country: source.country, language: source.language, projectId: source.projectId, projectName: source.projectName }));
     feedItems = deduplicateNews([...feedItems, ...tagged]);
+    updateFeedFilterOptions();
     renderNews();
     $('feed-status').textContent = `${tagged.length} entradas recibidas. Deduplicación exacta por título normalizado; los textos externos solo permanecen en esta sesión.`;
   } catch (error) { $('feed-status').textContent = `${source.title}: ${error.message}`; }
@@ -371,7 +382,8 @@ async function loadDirectorySource(source) {
 function renderNews() {
   const root = $('feed-results'); root.replaceChildren();
   const search = $('news-search').value.trim().toLocaleLowerCase('es'); const category = $('news-category').value;
-  const filtered = feedItems.filter(item => (!category || item.category === category) && (!search || [item.title, item.description, item.sourceName].join(' ').toLocaleLowerCase('es').includes(search)));
+  const country = $('news-country').value; const language = $('news-language').value;
+  const filtered = feedItems.filter(item => (!category || item.category === category) && (!country || item.country === country) && (!language || item.language === language) && (!search || [item.title, item.description, item.sourceName].join(' ').toLocaleLowerCase('es').includes(search)));
   const heading = document.createElement('p'); heading.className = 'feed-heading'; heading.textContent = `${filtered.length} noticias · ${feedItems.length} entradas únicas recibidas en esta sesión`; root.append(heading);
   if (!filtered.length) { const empty = document.createElement('p'); empty.className = 'notes-empty'; empty.textContent = 'No hay noticias que coincidan con estos filtros. Lee una fuente activa.'; root.append(empty); return; }
   const savedPromise = listRecords('editorial-item');
@@ -431,6 +443,9 @@ function initNewsroom() {
   });
   $('load-all-feeds').addEventListener('click', async () => { const active = (await listRecords('source')).filter(source => source.subtype === 'news' && source.active !== false); if (!active.length) { $('feed-status').textContent = 'No hay fuentes activas en el directorio.'; return; } for (const source of active) await loadDirectorySource(source); });
   $('news-search').addEventListener('input', renderNews); $('news-category').addEventListener('change', renderNews);
+  for (const [selectId, property] of [['news-country', 'country'], ['news-language', 'language']]) {
+    $(selectId).addEventListener('change', renderNews);
+  }
   $('editorial-search').addEventListener('input', renderEditorialItems); $('rundown-project').addEventListener('change', renderEditorialItems);
   $('export-rundown').addEventListener('click', async () => {
     const selected = (await listRecords('editorial-item')).filter(item => item.selectedForEmission);

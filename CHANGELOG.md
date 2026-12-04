@@ -23,6 +23,6 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 - Se añade un adaptador experimental de IA local, consentido por envío, limitado a loopback y sin API Data.
 - Se mantiene cerrado el nivel avanzado de métricas YouTube y se documenta el proceso de aceptación/auditoría.
 - Se añade en curso respaldo JSON de proyectos, ideas, fuentes, documentos y notas propias; la restauración exige confirmación y excluye datos y claves de YouTube.
-- Se incorpora en curso el radar de TeleTreinta Noticias: directorio local, clasificación, fichas editoriales, marcadores, selección para emisión y exportación CSV/JSON.
+- Se incorpora en curso el radar de TeleTreinta Noticias: directorio local, clasificación y filtros por categoría, país e idioma, fichas editoriales, marcadores, selección para emisión y exportación CSV/JSON.
 - Se añade deduplicación determinista por título normalizado, sin deduplicación semántica ni métricas inferidas.
 - Se prepara una salida de exportación desacoplada para evaluar Vierordt; la integración aún no está conectada.
