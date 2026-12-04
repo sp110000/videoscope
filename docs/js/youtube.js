@@ -186,6 +186,32 @@ export async function fetchDeclaredPaidPromotion(channelIds, key, signal) {
   return { declared, meta: meta(ledger, { source: 'search.list (videoPaidProductPlacement=true)', scope: 'declared-paid-promotion' }) };
 }
 
+/**
+ * Most popular videos for viewers in a country (videos.list chart=mostPopular&regionCode): 1 unit of the general
+ * quota. YouTube decides the ranking; it says nothing about the topic, origin or recording place of each video.
+ */
+export async function fetchMostPopular(regionCode, key, signal) {
+  if (!/^[A-Z]{2}$/.test(regionCode || '')) throw new YouTubeApiError('Código de país no válido para YouTube.', { category: 'invalid' });
+  const ledger = newLedger();
+  const body = await request('videos', { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode, maxResults: '25' }, key, signal, ledger);
+  const items = (body.items || []).map(v => ({ id: v.id, title: String(v.snippet?.title || '').slice(0, 300), channelId: v.snippet?.channelId || '', channelTitle: v.snippet?.channelTitle || '',
+    audioLanguage: v.snippet?.defaultAudioLanguage || '', durationSeconds: isoDurationSeconds(v.contentDetails?.duration),
+    views: v.statistics?.viewCount !== undefined ? Number(v.statistics.viewCount) : null }));
+  return { items, meta: meta(ledger, { source: 'videos.list (chart=mostPopular, regionCode)', scope: 'most-popular', regionCode }) };
+}
+
+/** What the most popular list shows: audio languages declared and short versus long, with how many lack each datum. */
+export function describePopular(items) {
+  const langs = new Map();
+  let noLang = 0, short = 0, long = 0, noDuration = 0;
+  for (const v of items) {
+    const lang = (v.audioLanguage || '').split('-')[0].toLowerCase();
+    if (lang) langs.set(lang, (langs.get(lang) || 0) + 1); else noLang += 1;
+    if (v.durationSeconds === null || v.durationSeconds === undefined) noDuration += 1; else if (v.durationSeconds <= 180) short += 1; else long += 1;
+  }
+  return { count: items.length, languages: [...langs.entries()].sort((a, b) => b[1] - a[1]).map(([code, n]) => ({ code, n })), noLang, short, long, noDuration };
+}
+
 export async function searchYouTube({ mode, query, key, signal, pageToken, filters = {} }) {
   const ledger = newLedger();
   const page = pageToken ? { pageToken } : {};

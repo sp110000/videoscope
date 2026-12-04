@@ -229,3 +229,10 @@ test('audiencia por país: último informe, cuota sobre países identificados y 
   assert.equal(audienceInCountry([{ ...oct, channelLabel: 'Otro canal' }, nov], 'CO').comparison, null, 'no compara canales distintos');
   assert.equal(audienceInCountry([nov], 'FR').views, null);
 });
+
+test('lo más popular: idiomas declarados y duración, contando lo que falta', async () => {
+  const { describePopular } = await import('../docs/js/youtube.js');
+  const d = describePopular([{ audioLanguage: 'es-419', durationSeconds: 60 }, { audioLanguage: 'es', durationSeconds: 600 }, { audioLanguage: 'en', durationSeconds: null }, { audioLanguage: '', durationSeconds: 200 }]);
+  assert.deepEqual(d.languages, [{ code: 'es', n: 2 }, { code: 'en', n: 1 }]);
+  assert.deepEqual([d.noLang, d.short, d.long, d.noDuration, d.count], [1, 1, 2, 1, 4]);
+});

@@ -114,9 +114,9 @@ La aplicación final debe verse y manejarse de forma parecida a Google Earth: **
 - «Cómo llegar a sus pantallas» son recomendaciones con evidencia e incertidumbre, nunca predicciones de alcance.
 
 **Tareas (en orden):**
-13. **Globo como pantalla principal:** el globo ocupa la vista inicial a pantalla completa; el menú actual y todas las vistas siguen disponibles; móvil y teclado incluidos. Debe pasar la auditoría de accesibilidad de las 13 vistas.
-14. **Selección de región e informe de región:** al elegir un país se abre un panel lateral con secciones plegables (qué se ve, quién compite, tu audiencia, lo que sabes, plan), cada dato con su procedencia y cuota.
-15. **Qué se ve en la región:** populares por país y búsqueda por región e idioma, en memoria y sin guardar.
+13. ~~**Globo como pantalla principal**~~ **Hecho (0.9.0):** `/` abre el globo, primero en el menú; el lienzo ocupa casi toda la altura; las 13 vistas siguen y un ancla desconocida vuelve al globo.
+14. ~~**Selección de región e informe de región**~~ **Hecho (0.9.0):** el panel del país tiene cinco secciones plegables (Tu audiencia allí, Qué se ve allí, Quién compite allí, Lo que sabes, Plan para llegar), con lo que ya mostraba repartido en ellas.
+15. ~~**Qué se ve en la región**~~ **Hecho (0.9.0):** «Lo más popular en <país>» (`videos.list` con `chart=mostPopular`, 1 unidad): idiomas de audio declarados, cortos frente a largos y la lista con su cifra pública de vistas; en memoria. La búsqueda por región ya existía.
 16. **Capas del globo:** referencias por país, investigaciones y decisiones asociadas, audiencia autorizada (tarea 7) y oportunidades marcadas por el propietario.
 17. **Del informe a la acción:** desde el panel, crear la hipótesis, la decisión y el proyecto para esa región, con las acciones auditadas existentes.
 18. **Acabado visual:** estética de globo (atmósfera, noche y día opcional, transiciones de cámara) sin dependencias de imágenes con licencia.

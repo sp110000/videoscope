@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.9.0] — 2026-12-04 — Publicada en `main` (caché v23)
+
+**La Tierra como centro (visión del propietario, tareas 13–15).** No se elimina ninguna vista.
+- **Inicio en el globo:** `/` abre el Globo 3D, que pasa a ser el primero del menú y ocupa casi toda la altura de la pantalla. Un ancla desconocida también lleva al globo.
+- **Informe de región:** el panel de un país se organiza en cinco secciones plegables: Tu audiencia allí, Qué se ve allí, Quién compite allí, Lo que sabes y Plan para llegar. Todo lo que ya mostraba sigue, repartido en ellas.
+- **Lo más popular en el país:** `videos.list` con `chart=mostPopular` (1 unidad del cupo general). Muestra los idiomas de audio declarados, cuántos son de hasta 3 minutos y la lista con la cifra pública de vistas. Se guarda sólo en memoria y aclara que el orden lo decide YouTube.
+- **Corrección:** al salir del buscador de lugares se volvía a seleccionar el mismo país y se borraba el último mensaje (por ejemplo, el aviso de que falta la clave).
+- Pruebas: `earth.spec.js` (inicio, todas las vistas, Pixel 5, informe de región y lista popular con API simulada) y 1 unitaria.
+
 ## [0.8.3] — 2026-12-04 — Publicada en `main` (caché v22)
 
 - **Tu audiencia en este país** (globo y mapa, tarea 7 del roadmap). Con un informe de país autorizado (API de YouTube Analytics) o importado, el panel del país muestra sus visualizaciones en el último periodo y su porcentaje sobre las visualizaciones con país identificado.

@@ -10,7 +10,7 @@ import { aggregateByPlace, audienceInCountry, buildGazetteer, CERTAINTY, collect
 import { geoObservations, observeRegionResults } from './geo-observations.js';
 import { currentSelection, placeLabel, select } from './selection.js';
 import { openResearch } from './research-ui.js';
-import { searchYouTube } from './youtube.js';
+import { describePopular, fetchMostPopular, searchYouTube } from './youtube.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = text; if (className) n.className = className; return n; };
@@ -207,7 +207,10 @@ function resize() {
   if (!stage || !S.canvas) return;
   const w = stage.clientWidth;
   if (!w) return;
-  const h = Math.round(Math.min(620, Math.max(300, w * (S.mode === 'globe' ? 0.7 : 0.55))));
+  // Home view: the Earth fills most of the screen height (Google Earth-like), never less than 300 px.
+  const top = stage.getBoundingClientRect().top + window.scrollY;
+  const room = window.innerHeight - Math.min(top, 220) - 40;
+  const h = Math.round(Math.max(300, Math.min(S.mode === 'globe' ? w : w * 0.6, room)));
   S.dpr = Math.min(2, window.devicePixelRatio || 1);
   S.w = w; S.h = h;
   S.backing = 0; setBacking(S.dpr);
@@ -508,6 +511,45 @@ function hypothesisForm(key, researchIds) {
   return form;
 }
 
+// Most popular lists per country, in memory only (never stored), keyed by region code.
+const popular = new Map();
+
+function popularBlock(key) {
+  const c = countryOf(key);
+  const box = el('div', undefined, 'geo-form');
+  box.id = 'geo-popular';
+  if (!c?.code || c.code === 'XK') return box;
+  const got = popular.get(c.code);
+  const go = button(got ? `Volver a consultar lo más popular en ${c.name}` : `Ver lo más popular en ${c.name}`, async () => {
+    const apiKey = $('key')?.value.trim();
+    if (!apiKey || !$('consent')?.checked) return status('Introduce tu clave y acepta la política en «Acceso a YouTube» (vista Descubrir) para consultar YouTube.', true);
+    status('Consultando lo más popular…');
+    try {
+      const result = await fetchMostPopular(c.code, apiKey);
+      popular.set(c.code, { items: result.items, fetchedAt: result.meta.fetchedAt, quota: result.meta.quota.general });
+      status(`${result.items.length} videos populares para espectadores de ${c.name} · ${result.meta.quota.general} unidad(es) del cupo general.`);
+      renderPanel();
+    } catch (err) { status(err.message, true); }
+  });
+  box.append(el('h4', `Lo más popular en ${c.name}`), go);
+  if (!got) { box.append(el('p', 'Lista de YouTube (videos.list, chart=mostPopular, 1 unidad). Se guarda sólo en memoria.', 'module-help')); return box; }
+  const d = describePopular(got.items);
+  box.append(el('p', `${d.count} videos · consultado ${new Date(got.fetchedAt).toLocaleString('es-CO')} · ${got.quota} unidad(es) del cupo general. El orden lo decide YouTube; no indica de qué trata cada video ni dónde se grabó.`, 'source-note'));
+  if (d.count) {
+    const langs = d.languages.map(l => `${l.code} (${l.n})`).join(', ');
+    box.append(el('p', `Idioma de audio declarado: ${langs || 'ninguno'}${d.noLang ? `; ${d.noLang} sin idioma declarado` : ''}. Duración: ${d.short} de hasta 3 min y ${d.long} más largos${d.noDuration ? `; ${d.noDuration} sin duración` : ''}.`));
+    const ol = el('ol', undefined, 'geo-popular-list');
+    for (const v of got.items) {
+      const li = el('li');
+      const a = el('a', v.title || v.id); a.href = `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      li.append(a, document.createTextNode(` · ${v.channelTitle}${v.views !== null ? ` · ${v.views.toLocaleString('es-CO')} vistas (cifra pública de YouTube)` : ''}`));
+      ol.append(li);
+    }
+    box.append(ol);
+  }
+  return box;
+}
+
 function youtubeBlock(key) {
   const c = countryOf(key);
   const box = el('div', undefined, 'geo-form');
@@ -577,33 +619,62 @@ function renderPanel() {
     button(S.mode === 'globe' ? 'Ver en el mapa 2D' : 'Ver en el globo 3D', () => { location.hash = S.mode === 'globe' ? 'map' : 'globe'; }));
   root.append(nav);
 
-  const audience = audienceBlock(key);
-  if (audience) root.append(audience);
-
+  // Region report (owner's vision): five collapsible sections, open by default, each with its sources.
   const rels = S.filtered.filter(r => r.place === key);
+  const section = (id, title, summaryNote) => {
+    const det = el('details', undefined, 'geo-section');
+    det.id = `geo-sec-${id}`; det.open = true;
+    det.append(el('summary', title));
+    if (summaryNote) det.append(el('p', summaryNote, 'module-help'));
+    root.append(det);
+    return det;
+  };
+  const signalGroups = (target, types, empty) => {
+    let shown = 0;
+    for (const type of types) {
+      const def = GEO_RELATIONS[type];
+      const items = rels.filter(r => r.relation === type);
+      if (!items.length) continue;
+      shown += items.length;
+      const det = el('details', undefined, 'geo-signal-group');
+      det.open = items.length <= 5;
+      det.append(el('summary', `${def.label} (${items.length})`), el('p', def.note, 'module-help'));
+      const ul = el('ul', undefined, 'graph-links');
+      for (const r of items.slice(0, 50)) ul.append(relationItem(r));
+      det.append(ul);
+      target.append(det);
+    }
+    if (!shown && empty) target.append(el('p', empty, 'notes-empty'));
+    return shown;
+  };
+
+  const audienceSec = section('audience', 'Tu audiencia allí');
+  const audience = audienceBlock(key);
+  if (audience) audienceSec.append(audience);
+  else audienceSec.append(el('p', 'Sin informe de audiencia por país. Conecta tu canal en Analítica y guarda el informe de país para verlo aquí; sin él no se muestra ningún dato de audiencia.', 'notes-empty'));
+  signalGroups(audienceSec, ['audiencia']);
+
+  const seenSec = section('seen', 'Qué se ve allí', 'Lo que YouTube muestra a espectadores de este país y dónde se permiten o bloquean videos. No indica de qué trata un video ni dónde se grabó.');
+  signalGroups(seenSec, ['resultados-region', 'disponibilidad'], 'Aún no hay consultas para este país.');
+  seenSec.append(popularBlock(key), youtubeBlock(key));
+
+  const compSec = section('competition', 'Quién compite allí', 'Canales cuyo propietario declara este país. Es el país del canal, no el de su audiencia.');
+  signalGroups(compSec, ['pais-canal'], 'Ningún canal observado declara este país. En Canales, «Actualizar ahora» carga el país declarado de tus referencias.');
+
+  const knowSec = section('knowledge', 'Lo que sabes');
   const dossier = rels.filter(r => r.relation === 'tema').map(r => [r, S.graph.nodes.get(r.subject.ref)]).filter(([, rec]) => rec);
-  root.append(el('h4', `Expediente: objetos asociados por ti (${dossier.length})`));
-  if (!dossier.length) root.append(el('p', 'Ningún objeto propio está asociado a este lugar con los filtros actuales.', 'notes-empty'));
+  knowSec.append(el('h4', `Expediente: objetos asociados por ti (${dossier.length})`));
+  if (!dossier.length) knowSec.append(el('p', 'Ningún objeto propio está asociado a este lugar con los filtros actuales.', 'notes-empty'));
   const list = el('ul', undefined, 'geo-dossier');
   for (const [r, rec] of dossier.sort((a, b) => ['research', 'hypothesis', 'decision'].indexOf(a[1].type) - ['research', 'hypothesis', 'decision'].indexOf(b[1].type))) list.append(dossierItem(r, rec));
-  root.append(list);
+  knowSec.append(list);
+  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia'].includes(r.relation));
+  knowSec.append(el('h4', `Otras señales relacionadas (${other.length})`));
+  signalGroups(knowSec, ['mencion', 'ubicacion-declarada', 'pais-fuente'], 'Sin otras señales con las capas y filtros actuales.');
 
-  const signals = rels.filter(r => r.relation !== 'tema');
-  root.append(el('h4', `Señales relacionadas (${signals.length})`));
-  if (!signals.length) root.append(el('p', 'Sin señales con las capas y filtros actuales. Las consultas a YouTube del explorador y de este panel añaden señales en memoria.', 'notes-empty'));
-  for (const [type, def] of Object.entries(GEO_RELATIONS)) {
-    const items = signals.filter(r => r.relation === type);
-    if (!items.length) continue;
-    const det = el('details', undefined, 'geo-signal-group');
-    det.open = items.length <= 5;
-    det.append(el('summary', `${def.label} (${items.length})`), el('p', def.note, 'module-help'));
-    const ul = el('ul', undefined, 'graph-links');
-    for (const r of items.slice(0, 50)) ul.append(relationItem(r));
-    det.append(ul);
-    root.append(det);
-  }
   const researchIds = dossier.filter(([, rec]) => rec.type === 'research').map(([, rec]) => rec.id);
-  root.append(el('h4', 'Acciones'), hypothesisForm(key, researchIds), associateForm(key), youtubeBlock(key));
+  const planSec = section('plan', 'Plan para llegar', 'Formula una hipótesis con su criterio de refutación, regístrala como decisión y conviértela en proyecto. Son recomendaciones tuyas con evidencia, no predicciones de alcance.');
+  planSec.append(hypothesisForm(key, researchIds), associateForm(key));
 }
 
 // ---------- controls ----------
@@ -648,7 +719,8 @@ function buildControls() {
   const names = $('geo-places');
   names.replaceChildren(...S.countries.map(c => new Option(c.name)));
   const search = $('geo-search');
-  const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) selectPlace(hit.key); else status(`No se encontró «${search.value}».`, true); };
+  // Enter and leaving the field both fire: a place already selected is not selected again (that rewrote the panel and its status).
+  const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) { if (hit.key !== S.selected) selectPlace(hit.key); } else status(`No se encontró «${search.value}».`, true); };
   search.addEventListener('change', go);
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
   $('geo-zoom-in').addEventListener('click', () => setZoom(S.zoom * 1.4));

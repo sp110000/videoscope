@@ -165,3 +165,4 @@ body[data-theme=dark] .verdict-warning{color:#f2c46d}
 .title-structure h4{margin:16px 0 6px;font-size:12px}
 .title-structure .card-provenance{margin:10px 0 4px}
 .title-structure .check-list{padding-left:1.1rem;display:grid;gap:4px;font-size:11px;line-height:1.5}
+.geo-section{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.geo-section>summary{min-height:24px;font-weight:700;cursor:pointer}
