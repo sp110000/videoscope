@@ -55,7 +55,7 @@
 
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
-**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
+**Estado:** **En curso.** Fusión y despliegue hechos (f7fd3b5 y 02333e9) y `production-update.spec.js` en verde en el dominio. El resto sigue bloqueado por el propietario.
 **Criterios de aceptación:**
 - `production-update.spec.js` en el dominio.
 - Formato de Studio contrastado.
@@ -75,7 +75,7 @@
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
 | 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |
 | 0.6.0 | Publicada en `main` (f7fd3b5, SW v15); `production-update.spec.js` en verde en el dominio | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
-| 0.6.1 | **En la rama `security-hardening`; no desplegada** | Corrección: la primera visita ya no recarga la página (SW v16) |
+| 0.6.1 | **Publicada en `main` (02333e9, SW v16)**; `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas

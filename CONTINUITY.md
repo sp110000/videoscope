@@ -178,3 +178,6 @@ Tras la fusión:
   - Corregido en 0.6.1 (rama `security-hardening`).
   - Se reprodujo y verificó con HTTPS local.
   - Necesita un PR nuevo y su fusión: los commits posteriores a la fusión no están en el PR #1.
+- **0.6.1 desplegada:** PR #2 fusionado por petición del propietario (02333e9).
+  - CI de `main` (Tests y Deploy, incluido `production-update.spec.js` con la comprobación de la primera visita): verde.
+  - En el dominio, 4 primeras visitas (3 de escritorio y 1 de Pixel 5 emulado) muestran la versión 0.6.1 y la caché v16, una sola carga de página, la selección conservada tras el control del Service Worker y ningún error.

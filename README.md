@@ -2,8 +2,7 @@
 
 Sistema operativo de inteligencia y crecimiento para creadores de video, de SP Technologies. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
 
-- Versión publicada (0.6.0): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
-- Versión 0.6.1: corrección en la rama `security-hardening`, pendiente de fusión.
+- Versión publicada (0.6.1): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
 
 ## Funciones (0.6.0)
 - **Centro de mando:** selección actual y su contexto, decisiones abiertas, tareas próximas, acciones recientes, estado del canal, objetivos y recomendaciones prioritarias.

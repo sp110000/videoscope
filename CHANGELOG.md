@@ -2,7 +2,7 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
-## [0.6.1] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+## [0.6.1] — 2026-12-04 — Publicada en `main` (02333e9, PR #2)
 
 **Corrección**
 - En la primera visita, la página se recargaba sola unos segundos después de abrirse, cuando el Service Worker tomaba el control. Se perdía lo que vive sólo en memoria: la clave de API, los resultados y la selección. Ahora sólo se recarga cuando se sustituye un Service Worker activo, es decir, al aceptar una actualización. El fallo existía desde d6725d8.
