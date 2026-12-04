@@ -1,6 +1,7 @@
 import { channelReference, isExactChannelReference, searchYouTube } from './youtube.js';
 import { initReferenceChannels, addReferenceChannel } from './references.js';
 import { initOwnAnalytics } from './own-analytics.js';
+import { initOAuth } from './oauth-ui.js';
 import { describeResultMeta, describeQuota, formatDate, formatDateTime, DISPLAY_TIME_ZONE } from './provenance.js';
 import { initWorkspace } from './workspace.js';
 
@@ -331,7 +332,7 @@ $('clear').addEventListener('click', () => {
 initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked,
   openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#dashboard'; } })
   .catch(error => console.error('Reference channels initialization failed:', error));
-initOwnAnalytics().catch(error => console.error('Own analytics initialization failed:', error));
+initOwnAnalytics().then(() => initOAuth()).catch(error => console.error('Own analytics initialization failed:', error));
 initWorkspace().catch(error => console.error('Workspace initialization failed:', error));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -228,6 +228,7 @@ test('CSP solo permite el origen RSS piloto y mantiene el resto restrictivo', as
   const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /connect-src 'self' https:\/\/www\.googleapis\.com https:\/\/feeds\.elpais\.com/);
+  assert.match(csp, /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client;/);
   assert.doesNotMatch(csp, /connect-src[^;]*https:\s*(?:;|$)/);
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /base-uri 'self'/);
