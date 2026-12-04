@@ -50,3 +50,23 @@ Revisión de f579930 confirmó y se corrigieron: CI sólo ejecutaba tests/web.te
 
 ### Validación del CSV real (pendiente de muestra)
 Con el archivo: comprobar encabezados, separador, decimales, fila Total, periodo (nombre del archivo/zip) y valores interpretados; añadir alias verificados (incl. visualizaciones interesadas); fijar FORMAT_STATUS a «comprobado: <idioma>, <fecha>» y documentarlo en PRODUCT.md.
+
+## Fase 3 (2026-12-04) — alcance completo de v1.0
+Rectificación del propietario: el primer lanzamiento incluye los cinco bloques. HEAD inicial: fa332c0.
+
+Commits: eed80af (importador: mapeo manual, opciones, series diarias, gráfico) · 47d37cd (OAuth GIS + YouTube Analytics) · eb33044 (filas por video y día; evidencia de formato) · 2d61c60 (temas, títulos/miniaturas, decisiones) · siguiente commit (estados de funciones, privacidad, documentación).
+
+Decisiones técnicas:
+- OAuth con modelo de token de Google Identity Services, script cargado sólo al conectar; token en memoria; scopes `yt-analytics.readonly` + `youtube.readonly`. Sin backend ni coste. CSP ampliada sólo a `accounts.google.com/gsi/*` y `youtubeanalytics.googleapis.com`; `img-src data:` para vistas previas locales.
+- Informes de la API: en memoria; guardado opcional con purga a 30 días y borrado + revocación al desconectar.
+- Gráficos SVG propios (sin dependencias); compositor de miniaturas con canvas.
+- Sin nuevas dependencias de npm en producción.
+
+Pruebas: `npm run test:web` 72/72; Playwright 17/17 (local, Chromium). Controles de secretos, pins y licencias: OK.
+
+Requisitos externos:
+1. Fusionar el PR #1 (propietario) → despliegue y `production-update.spec.js`.
+2. Google Cloud: proyecto, APIs habilitadas, pantalla de consentimiento en Testing con usuarios de prueba, cliente OAuth web con origen `https://videoscope.historiasclinicas.net` (ver GOOGLE_CLOUD_SETUP.md). Pegar el ID en la app.
+3. Exportación real anonimizada de Studio (ZIP con Table data, Chart data y Totals) para contrastar el formato.
+
+Siguiente acción exacta: con el cliente OAuth creado, conectar el canal de TeleTreinta y confirmar respuestas reales (aunque vacías); con el ZIP real, ajustar alias y marcar el formato como contrastado.

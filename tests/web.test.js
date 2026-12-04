@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelReference, searchYouTube } from '../docs/js/youtube.js';
 import { generateLocalText, localAiProvider } from '../docs/js/local-ai.js';
-import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED } from '../docs/js/advanced.js';
+import { ADVANCED_YOUTUBE_ANALYTICS_ENABLED, YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, ownChannelAnalyticsStatus } from '../docs/js/advanced.js';
 import { loadFeedFile, loadFeedFromUrl, parseFeed } from '../docs/js/rss.js';
 import { AUTHORIZED_FEEDS, authorizedFeed } from '../docs/js/feed-sources.js';
 import { createOpml, parseOpml } from '../docs/js/opml.js';
@@ -98,7 +98,8 @@ test('el adaptador de IA solo admite loopback y el texto enviado es explícito',
 
 test('el nivel avanzado de YouTube está desactivado por defecto', () => {
   assert.equal(ADVANCED_YOUTUBE_ANALYTICS_ENABLED, false);
-  assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, false);
+  assert.equal(YOUTUBE_ANALYTICS_OWN_CHANNELS_ENABLED, true);
+  assert.match(ownChannelAnalyticsStatus().reason, /verificación de la app/);
 });
 
 test('respaldo JSON conserva datos propios y documentos sin incluir campos ajenos', async () => {

@@ -2,17 +2,17 @@
 
 > **Cambio de dirección (2026-12-04):** VideoScope ayuda a descubrir oportunidades en YouTube, comprender qué ocurre en un nicho y tomar decisiones de contenido con evidencia verificable. Ver [PRODUCT.md](PRODUCT.md). Las funciones editoriales (RSS, escaleta, biblioteca documental, estudio) siguen operativas pero **sin nuevas ampliaciones**.
 
-## Bloques prioritarios
+## Alcance de v1.0 (cinco bloques, ver PRODUCT.md)
 
 | Bloque | Estado |
 | --- | --- |
-| 1. Explorador sólido (filtros en API, paginación atómica, procedencia, cuota, errores) | Implementado en `security-hardening` |
-| 2. Canales de referencia (grupos, notas, actualización manual fechada, subidas) | Implementado en `security-hardening`; histórico/alertas pendientes |
-| 3. Analítica del canal propio (CSV oficial → OAuth) | Importación CSV implementada en `security-hardening`; compatibilidad pendiente de un archivo real; OAuth no implementado |
-| 4. Temas y oportunidades / outliers con método | No implementado |
-| 5. Títulos, miniaturas e IA con contexto | No implementado |
+| 1. Explorador y canales de referencia | Implementado (rama) |
+| 2. Analítica propia: CSV + OAuth/Analytics | Implementado (rama); falta exportación real y cliente OAuth |
+| 3. Temas y oportunidades | Implementado (rama) |
+| 4. Títulos y miniaturas | Implementado (rama) |
+| 5. Decisiones y seguimiento | Implementado (rama) |
 
-Fecha de revisión: 2026-12-03. La aplicación web es el producto activo. La aplicación Python permanece como legacy y no se desarrollará en paralelo salvo correcciones de seguridad o mantenimiento necesarias.
+Para declarar v1.0: fusionar y desplegar, verificar el dominio y la actualización de la PWA, contrastar el formato CSV con una exportación real, conectar un canal real con el cliente OAuth del propietario y validar una búsqueda real con su clave.
 
 ## Estado actual
 
