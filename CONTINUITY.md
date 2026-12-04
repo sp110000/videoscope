@@ -344,6 +344,7 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 - **Tarea 10 del roadmap (c8d9566, 0ff1632, 3ce1270, 4023f06):** investigación, decisiones, laboratorio e importaciones de analítica, con 28 acciones nuevas. Ya no queda ningún módulo que escriba directamente.
   - Correcciones: formulario de evidencia duplicado (redibujados simultáneos), texto perdido al pasar al campo siguiente en decisiones y laboratorio, falso éxito al añadir algo repetido a una investigación, fecha de revisión en UTC.
   - Actor `sistema` para la conservación de 30 días de los informes de la API.
+- **Tarea 5 del roadmap (9956713):** respaldo cifrado conectado a la interfaz. PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM; la frase se escribe dos veces y no se guarda.
 
 ### Decisiones técnicas
 - **Confirmación de borrados:** diálogo nativo del navegador (`window.confirm`), como ya hacía la restauración. Es accesible sin trabajo adicional y bloquea la página hasta responder. La respuesta es lo que se pasa como `confirmed: true`; nada la presupone.
@@ -357,11 +358,14 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 - **Actor `sistema`:** la caducidad de 30 días se ejecuta sola al abrir la aplicación. Anotarla como `usuario` sería falso y como `asistente-ia` exigiría una aprobación que nadie da. `sistema` sólo puede ejecutar `analytics-import.expire` (`actors` en la definición de la acción). Consecuencia: un respaldo de la 0.8.0 con esas entradas no se restaura en la 0.7.1.
 - **Borrar los informes de la API al desconectar** no es sensible: lo exige la política de la API y no hay nada que la persona pueda decidir. Sí queda anotado.
 - **Decisión desde una investigación:** se conservó el comportamiento anterior (nace `decidida`, sin razón). Cambiarlo es una decisión de producto; está propuesto como tarea 11.
+- **Iteraciones de PBKDF2:** 600 000, la cifra de la guía de OWASP consultada. El prototipo usaba 310 000, pero nunca estuvo en la interfaz, así que el formato versión 1 se fijó directamente con la cifra nueva y el descifrado rechaza cualquier otra. Web Crypto no ofrece Argon2id.
+- **Respaldo cifrado opcional, no predeterminado:** perder la frase significa perder el respaldo. El sin cifrar sigue siendo el predeterminado y la tarjeta explica qué protege cada uno.
+- **Tamaño:** el Base64 aumenta el archivo un tercio. Un respaldo cifrado puede llegar a unos 43 MB; uno sin cifrar de más de 32 MB se rechaza antes de leerlo (se mira el principio del archivo).
 - **Versión 0.8.0 y caché v19:** cambia el comportamiento (confirmaciones y validaciones nuevas), no sólo corrige. Los archivos en caché son los mismos.
 
 ### Pruebas
-- `npm run test:web`: 165/165 al cerrar la tarea 10 (161 al cerrar la tarea 1). `tests/workspace-actions.test.js` tiene 16 pruebas; `web.test.js` comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones.
-- Playwright local: 52/52 al cerrar la tarea 10 (49/49 al cerrar la tarea 1). `workspace-actions.spec.js` tiene 7 pruebas.
+- `npm run test:web`: 168/168 al cerrar la tarea 5; 165/165 al cerrar la tarea 10 (161 al cerrar la tarea 1). `tests/workspace-actions.test.js` tiene 16 pruebas; `web.test.js` comprueba que los tipos del estudio se escriben en el catálogo de acciones y que `workspace.js` usa esas acciones.
+- Playwright local: 53/53 al cerrar la tarea 5; 52/52 al cerrar la tarea 10 (49/49 al cerrar la tarea 1). `workspace-actions.spec.js` tiene 8 pruebas.
 - Las pruebas de navegador de investigación y decisiones fallan sin las correcciones de redibujado (3 de 3 y de forma determinista, respectivamente).
 - La prueba de aceptación y la nueva, repetidas 5 veces con 3 trabajadores: 25/25.
 - Se comprobó que la prueba de la bitácora falla con el redibujado anterior: el campo de la evidencia queda vacío.
@@ -374,4 +378,4 @@ Punto de partida: `main` = bb41091 (0.7.1, en producción). Trabajo en `security
 ### Siguiente acción exacta
 1. Propietario: si quiere publicar la 0.8.0, pedir el PR, la fusión y el despliegue.
 2. Propietario: decidir la tarea 11 (si una decisión registrada desde una investigación debe nacer `propuesta` y exigir la razón para confirmarse).
-3. Siguiente trabajo técnico sin bloqueo: tarea 5 del roadmap (conectar el respaldo cifrado a la interfaz).
+3. Siguiente trabajo técnico sin bloqueo: tarea 7 del roadmap (audiencia por país en el globo sólo con un informe autorizado). Las tareas 4 y 9 esperan datos reales; la 6 sólo si hace falta detalle subnacional.

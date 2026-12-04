@@ -18,7 +18,7 @@
   - funciona sin IA.
 
   Ver [AI_PROVIDERS.md](AI_PROVIDERS.md).
-- **Local-first:** datos en el dispositivo, respaldo portable, sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Local-first:** datos en el dispositivo, respaldo portable (cifrado con frase de contraseña si se elige, desde la 0.8.0), sin backend obligatorio ni pagos. Ver [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Clave de YouTube:** por defecto sólo vive en la sesión. Recordarla en el dispositivo es opcional y se activa por casilla; se guarda en `localStorage` sin cifrado, porque cifrarla con una clave guardada al lado no protegería nada. Nunca va en la URL, en los respaldos ni en los registros, y sólo se envía a la API de YouTube. Ver [SECURITY.md](SECURITY.md).
 
 Estos principios se inspiran en ideas de ingeniería de plataformas de ontología y decisiones. No se copia la marca, la interfaz ni el código de ningún tercero.

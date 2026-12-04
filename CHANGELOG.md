@@ -6,6 +6,15 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
 
 **Ningún módulo escribe ya directamente en IndexedDB.** Todo cambio pasa por una acción que lo valida, lo serializa y lo anota en el registro de acciones.
 
+**Respaldo cifrado (9956713)**
+- Al descargar el respaldo puedes cifrarlo con una frase de contraseña escrita dos veces (12 caracteres o más). Restaurar lee respaldos cifrados y sin cifrar, y pide la frase sólo cuando el archivo la necesita.
+- PBKDF2-HMAC-SHA256 con 600 000 iteraciones (la cifra de la guía de OWASP; el prototipo, nunca expuesto, usaba 310 000) y AES-256-GCM con sal e IV aleatorios por archivo.
+- Una frase incorrecta o un archivo alterado no cambian nada y lo dicen. Lo descifrado pasa por la misma validación que un respaldo sin cifrar; si no es válido, se muestra el motivo del validador en vez de un mensaje genérico.
+- Un respaldo cifrado puede superar 32 MB por la codificación Base64; uno sin cifrar de más de 32 MB se sigue rechazando antes de leerlo.
+- La frase sólo existe en los campos mientras se prepara el archivo y se borra después de cada intento. El cifrado protege el archivo descargado, no los datos del navegador. La 0.7.1 no puede abrir un respaldo cifrado.
+- La auditoría de accesibilidad detectó la casilla nueva con 22 px de alto en móvil; se corrigió.
+- Pruebas: 3 unitarias (lectura desde archivo, frase pedida, frase incorrecta, archivo alterado, parámetros rechazados, validación tras descifrar, límites de tamaño) y 1 de navegador (descarga, frase incorrecta, frase correcta, anotación). Totales: `npm run test:web` 168/168; Playwright local 53/53.
+
 **Investigación, decisiones, laboratorio e importaciones de analítica**
 - 28 acciones nuevas, documentadas en [ACTIONS.md](ACTIONS.md):
   - investigación (c8d9566): `research.create`, `research.add`, `research.remove`, `research.annotate-example`, `research.add-evidence` y `research.edit`;

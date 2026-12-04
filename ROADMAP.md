@@ -86,7 +86,7 @@
 | 0.6.1 | Publicada en `main` (02333e9, SW v16); `production-update.spec.js` en verde en el dominio | Corrección: la primera visita ya no recarga la página |
 | 0.7.0 | Publicada en `main` (6f1ac32, PR #3, SW v17); `production-update.spec.js` en verde en el dominio | Recordar la clave (opcional); Descubrir: tarjetas con acciones, barra de investigación activa, procedencia plegada, móvil |
 | 0.7.1 | **Publicada en `main` (bb41091, PR #4, SW v18)**; `production-update.spec.js` en verde en el dominio | Auditoría de accesibilidad de las 13 vistas; panel de acceso más ligero; importador de Studio: tipo de archivo, serie por contenido, exportación completa con comprobación cruzada y script local; estructura de títulos de las referencias |
-| 0.8.0 | Preparada en `security-hardening` (SW v19), **sin publicar** | Ningún módulo escribe directamente: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio, analítica y restauración del respaldo pasan por acciones auditadas; borrados con confirmación |
+| 0.8.0 | Preparada en `security-hardening` (SW v19), **sin publicar** | Ningún módulo escribe directamente: estudio, redacción, bitácora, canales de referencia, investigación, decisiones, laboratorio, analítica y restauración del respaldo pasan por acciones auditadas; borrados con confirmación; respaldo cifrado opcional |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
@@ -94,7 +94,7 @@
 2. ~~Analizar la estructura de títulos de los canales de referencia (patrones, longitud y términos) con su método visible.~~ **Hecho (publicado en 0.7.1):** `title-structure.js`, en Canales y en el Laboratorio. Pendiente: probarlo con canales reales.
 3. ~~Auditar accesibilidad y uso en móvil en cada vista.~~ **Hecho (4286aa9, publicado en 0.7.1):** `tests/helpers/a11y.js` y `a11y.spec.js`. Pendiente: probar con un lector de pantalla real.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
-5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
+5. ~~Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.~~ **Hecho (9956713, 0.8.0 sin publicar):** casilla al descargar, frase al restaurar; PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM. Ver [SECURITY.md](SECURITY.md#datos-locales-y-cifrado).
 6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
 7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
 8. ~~Acceso: acortar los textos de ayuda del panel «Acceso a YouTube» cuando la clave está recordada.~~ **Hecho (4286aa9).** Deben seguir visibles el campo bloqueado, la casilla marcada, «Clave guardada en este dispositivo», el aviso de riesgo y «Borrar clave», porque lo exigen los requisitos B y E de la directiva.
