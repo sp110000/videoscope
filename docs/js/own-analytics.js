@@ -142,7 +142,7 @@ async function onSave() {
 
 function describeImport(r) {
   const origin = r.source === 'youtube-analytics-api' ? 'YouTube Analytics API' : 'CSV de Studio';
-  const scope = r.reportType === 'daily' ? `${(r.days || []).length} días` : `${(r.videos || []).length} publicaciones`;
+  const scope = r.reportType === 'daily' ? `${(r.days || []).length} días` : r.reportType === 'country' ? `${(r.countries || []).filter(c => c.country !== 'ZZ').length} país(es)${(r.countries || []).some(c => c.country === 'ZZ') ? ' + país no identificado' : ''}` : `${(r.videos || []).length} publicaciones`;
   return `${r.title} · ${origin}${r.channelLabel ? ` · ${r.channelLabel}` : ''} · ${r.periodStart && r.periodEnd ? `${r.periodStart} a ${r.periodEnd}` : 'periodo sin indicar'} · ${scope} · ${r.source === 'youtube-analytics-api' ? 'consultado' : 'importado'} ${formatDateTime(r.importedAt)}`;
 }
 
@@ -159,7 +159,13 @@ function renderDetail(all) {
   const metrics = r.metrics.filter(k => k !== 'duration');
   root.append(el('h4', 'Totales del periodo'), table(['Métrica', 'Valor', 'Método'], metrics.map(k => { const v = periodValue(r, k); return [COLUMNS[k].label, describeValue(k, v), v.method || '']; })));
   const key = metrics.includes($('oa-sort').value) ? $('oa-sort').value : metrics[0];
-  if (r.reportType === 'daily') {
+  if (r.reportType === 'country') {
+    const names = (() => { try { return new Intl.DisplayNames(['es'], { type: 'region' }); } catch { return null; } })();
+    root.append(el('h4', 'Audiencia por país del espectador (según YouTube)'),
+      table(['País', 'Código', ...metrics.map(k => COLUMNS[k].label)], (r.countries || []).map(c => [c.country === 'ZZ' ? 'No identificado por YouTube (no se sitúa en el mapa)' : names?.of(c.country) || c.country, c.country, ...metrics.map(k => formatMetric(k, c.metrics[k]))])));
+    const link = el('a', 'Ver la audiencia en el mapa'); link.href = '#map'; link.className = 'button secondary';
+    root.append(link);
+  } else if (r.reportType === 'daily') {
     root.append(el('h4', `${COLUMNS[key].label} por día (los huecos son días sin dato)`), lineChart(r.days.map(d => ({ date: d.date, value: d.metrics[key] })), { label: COLUMNS[key].label, format: v => formatMetric(key, v) }));
   } else {
     const sorted = [...r.videos].sort((a, b) => (b.metrics[key] ?? -Infinity) - (a.metrics[key] ?? -Infinity));

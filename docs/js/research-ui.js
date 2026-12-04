@@ -26,6 +26,13 @@ async function update(mutator) {
   return r;
 }
 
+/** Opens a research file in the Research view (used by the globe, the map and the graph). */
+export async function openResearch(id) {
+  await render();
+  if ($('research-active') && [...$('research-active').options].some(o => o.value === id)) { $('research-active').value = id; await render(); }
+  location.hash = 'research';
+}
+
 export async function addExample(videoId) {
   if (!VIDEO_ID.test(videoId)) throw new Error('ID de video no válido.');
   return update(r => { r.examples = r.examples || []; if (!r.examples.some(e => e.videoId === videoId)) r.examples.push({ videoId, stance: 'neutral', note: '' }); });

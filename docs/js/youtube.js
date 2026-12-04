@@ -156,7 +156,7 @@ export async function searchYouTube({ mode, query, key, signal, pageToken, filte
     }
     const playlist = await request('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...page }, key, signal, ledger);
     const ids = (playlist.items || []).map(item => item.contentDetails?.videoId).filter(Boolean);
-    const details = ids.length ? await request('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal, ledger) : { items: [] };
+    const details = ids.length ? await request('videos', { part: 'snippet,statistics,contentDetails,recordingDetails', id: ids.join(',') }, key, signal, ledger) : { items: [] };
     return { kind: 'video', items: orderedById(ids, details.items), nextPageToken: playlist.nextPageToken || null, previousPageToken: playlist.prevPageToken || null,
       meta: meta(ledger, { source: 'playlistItems.list + videos.list', scope: 'uploads', channel: { id: owner.id, title: owner.snippet?.title || '' },
         totalResults: playlist.pageInfo?.totalResults ?? null, unavailable: ids.length - (details.items || []).length, apiFilters: {} }) };
@@ -164,7 +164,7 @@ export async function searchYouTube({ mode, query, key, signal, pageToken, filte
   const apiFilters = searchApiFilters(filters);
   const found = await request('search', { part: 'snippet', type: 'video', maxResults: '25', q: query, ...apiFilters, ...page }, key, signal, ledger);
   const ids = (found.items || []).map(item => item.id?.videoId).filter(Boolean);
-  const details = ids.length ? await request('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') }, key, signal, ledger) : { items: [] };
+  const details = ids.length ? await request('videos', { part: 'snippet,statistics,contentDetails,recordingDetails', id: ids.join(',') }, key, signal, ledger) : { items: [] };
   return { kind: 'video', items: orderedById(ids, details.items), nextPageToken: found.nextPageToken || null, previousPageToken: found.prevPageToken || null,
     meta: meta(ledger, { source: 'search.list + videos.list', scope: 'search', totalResults: found.pageInfo?.totalResults ?? null,
       listed: ids.length, unavailable: ids.length - (details.items || []).length, apiFilters, timeZone: filters.timeZone || DEFAULT_TIME_ZONE }) };

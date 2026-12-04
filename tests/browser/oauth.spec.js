@@ -18,7 +18,7 @@ test('OAuth: conectar, consultar canal vacío, consultar con datos, guardar y de
     const dim = url.searchParams.get('dimensions');
     const headers = [...(dim ? [{ name: dim }] : []), { name: 'views' }, { name: 'engagedViews' }, { name: 'averageViewDuration' }];
     let rows = [];
-    if (withData) rows = !dim ? [[300, 200, 40]] : dim === 'day' ? [['2026-01-01', 100, 60, 30], ['2026-01-02', 200, 140, 44]] : [['vid1', 300, 200, 40]];
+    if (withData) rows = !dim ? [[300, 200, 40]] : dim === 'day' ? [['2026-01-01', 100, 60, 30], ['2026-01-02', 200, 140, 44]] : dim === 'country' ? [['CO', 250, 180, 41], ['ZZ', 2, 1, 10]] : [['vid1', 300, 200, 40]];
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ columnHeaders: headers, rows }) });
   });
   await page.route('https://www.googleapis.com/youtube/v3/**', route => {
@@ -43,12 +43,13 @@ test('OAuth: conectar, consultar canal vacío, consultar con datos, guardar y de
   await expect(page.locator('#oa-imports')).toContainText('YouTube Analytics API');
   await expect(page.locator('#oa-imports')).toContainText('TeleTreinta (UCown)');
   await page.click('#yta-save');
-  await expect(page.locator('#oa-imports .record-item button')).toHaveCount(2);
+  await expect(page.locator('#oa-imports .record-item button')).toHaveCount(3);
+  await expect(page.locator('#oa-imports')).toContainText('1 país(es) + país no identificado');
   const ids = await page.locator('#oa-view option').evaluateAll(o => o.map(x => x.value).filter(Boolean));
   await page.selectOption('#oa-view', ids.find(i => true));
   await expect(page.locator('#oa-detail')).toContainText('Fila «Total»');
   await page.click('#yta-disconnect');
-  await expect(page.locator('#yta-status')).toContainText('2 informe(s) de la API eliminados');
+  await expect(page.locator('#yta-status')).toContainText('3 informe(s) de la API eliminados');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(0);
   expect(await page.evaluate(() => window.__revoked)).toEqual(['fake-token']);
   const stored = await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage));

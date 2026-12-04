@@ -42,6 +42,8 @@ export function buildReportUrl({ startDate, endDate, dimension = '', metrics = D
   url.searchParams.set('endDate', endDate);
   url.searchParams.set('metrics', metrics.filter(m => API_METRICS[m]).join(','));
   if (dimension === 'day') { url.searchParams.set('dimensions', 'day'); url.searchParams.set('sort', 'day'); }
+  // «User activity by country» (channel reports): only views and watch time are requested; rows are sorted locally.
+  if (dimension === 'country') url.searchParams.set('dimensions', 'country');
   if (dimension === 'video') {
     url.searchParams.set('dimensions', 'video');
     url.searchParams.set('sort', '-views');
@@ -77,6 +79,7 @@ export function rowsFromReport(body) {
       const value = row[i];
       if (name === 'day') out.date = value;
       else if (name === 'video') out.videoId = value;
+      else if (name === 'country') out.country = value;
       else if (API_METRICS[name]) {
         const n = typeof value === 'number' && Number.isFinite(value) ? value : null;
         out.metrics[API_METRICS[name].key] = n === null ? null : (API_METRICS[name].convert ? API_METRICS[name].convert(n) : n);
@@ -112,9 +115,20 @@ export async function fetchOwnReports({ token, startDate, endDate, signal, getJs
     }
   }
   const base = { source: 'youtube-analytics-api', channelLabel, importedAt: fetchedAt, periodStart: startDate, periodEnd: endDate, totals, recognized: [] };
+  // Audience geography is optional: if Google rejects this report, the other reports are still returned.
+  let country = { ...base, id: `api-country-${startDate}-${endDate}`, title: `Audiencia por país ${startDate} a ${endDate}`, reportType: 'country', metrics: [], countries: [], videos: [], days: [] };
+  try {
+    const body = await getJson(buildReportUrl({ startDate, endDate, dimension: 'country', metrics: ['views', 'estimatedMinutesWatched'] }), token, signal);
+    country = { ...country, metrics: metricKeys(body), countries: rowsFromReport(body).filter(r => /^[A-Z]{2}$/.test(r.country || '')).map(r => ({ country: r.country, metrics: r.metrics }))
+      .sort((a, b) => (b.metrics.views ?? -1) - (a.metrics.views ?? -1)).slice(0, 300) };
+  } catch (error) {
+    if (error.name === 'AbortError' || error.category === 'auth') throw error;
+    country.unavailable = error.message;
+  }
   return [
     { ...base, id: `api-daily-${startDate}-${endDate}`, title: `Serie diaria ${startDate} a ${endDate}`, reportType: 'daily', metrics: metricKeys(dailyBody), days: rowsFromReport(dailyBody).filter(d => ISO.test(d.date || '')), videos: [] },
-    { ...base, id: `api-video-${startDate}-${endDate}`, title: `Publicaciones ${startDate} a ${endDate}`, reportType: 'video', metrics: metricKeys(videoBody), videos, days: [] }
+    { ...base, id: `api-video-${startDate}-${endDate}`, title: `Publicaciones ${startDate} a ${endDate}`, reportType: 'video', metrics: metricKeys(videoBody), videos, days: [] },
+    country
   ];
 }
 

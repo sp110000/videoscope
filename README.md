@@ -3,10 +3,15 @@
 Sistema operativo de inteligencia y crecimiento para creadores de video, de SP Technologies. Es una PWA local-first: los datos se quedan en el dispositivo y no requiere cuenta ni servidor.
 
 - Versión publicada (vista previa 0.4.0): [videoscope.historiasclinicas.net](https://videoscope.historiasclinicas.net/).
-- Versión 0.5.0: está en la rama `security-hardening` y se despliega cuando el propietario integra el PR #1.
+- Versiones 0.5.0 y 0.6.0: están en la rama `security-hardening` y se despliegan cuando el propietario integra el PR #1.
 
-## Funciones (0.5.0)
-- **Resumen:** estado del canal, objetivos y recomendaciones prioritarias.
+## Funciones (0.6.0)
+- **Centro de mando:** selección actual y su contexto, decisiones abiertas, tareas próximas, acciones recientes, estado del canal, objetivos y recomendaciones prioritarias.
+- **Globo 3D y mapa 2D:**
+  - operan VideoScope por lugares, con expedientes, señales con fuente, fecha y certeza, y conexiones;
+  - permiten crear hipótesis, decisiones y proyectos desde un país;
+  - incluyen navegación sin mapa;
+  - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md)).
 - **Descubrir y Canales:**
   - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;
   - canales de referencia con notas;
@@ -22,11 +27,11 @@ Sistema operativo de inteligencia y crecimiento para creadores de video, de SP T
   - marco de pregunta, opciones, razón, incertidumbres, responsable y seguimiento;
   - conversión en proyecto con tareas;
   - revisión con datos propios.
-- **Grafo:** cada objeto con sus enlaces y su procedencia.
+- **Grafo:** cada objeto con sus enlaces y su procedencia, incluidos los lugares.
 - **Analista:** preguntas respondidas con herramientas autorizadas y citas verificadas. Las propuestas requieren aprobación. Funciona con Ollama, con LM Studio o sin IA.
 - **Espacio de trabajo:** estudio, notas, radar RSS y respaldo JSON validado. Siguen operativos y sin nuevas ampliaciones.
 
-Documentación: [producto](PRODUCT.md), [arquitectura](ARCHITECTURE.md), [ontología](ONTOLOGY.md), [acciones](ACTIONS.md), [proveedores de IA](AI_PROVIDERS.md), [comparación con vidIQ](COMPETITIVE.md), [roadmap](ROADMAP.md) y [continuidad](CONTINUITY.md).
+Documentación: [producto](PRODUCT.md), [arquitectura](ARCHITECTURE.md), [ontología](ONTOLOGY.md), [acciones](ACTIONS.md), [inteligencia geográfica](GEO.md), [proveedores de IA](AI_PROVIDERS.md), [comparación con vidIQ](COMPETITIVE.md), [roadmap](ROADMAP.md) y [continuidad](CONTINUITY.md).
 
 ## Ejecutar localmente
 

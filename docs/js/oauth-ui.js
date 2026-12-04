@@ -1,5 +1,6 @@
 import { listRecords, saveRecord, deleteRecord } from './db.js';
 import { expiredApiRecords, fetchOwnReports, loadGis, SCOPES, validClientId } from './youtube-analytics.js';
+import { clearAudience, observeAudience } from './geo-observations.js';
 import { setApiDatasets, renderImports } from './own-analytics.js';
 import { fingerprint } from './analytics.js';
 
@@ -52,6 +53,7 @@ async function connect() {
 async function disconnect() {
   const token = session?.token;
   session = null; current = [];
+  clearAudience();
   // Policy: revoke programmatically and delete authorized data. Saved API reports are deleted at once.
   const saved = (await listRecords('analytics-import')).filter(r => r.source === 'youtube-analytics-api');
   for (const r of saved) await deleteRecord(r.id);
@@ -68,10 +70,13 @@ async function fetchReports() {
   const startDate = $('yta-start').value, endDate = $('yta-end').value;
   status('Consultando YouTube Analytics…');
   try {
-    current = await fetchOwnReports({ token: session.token, startDate, endDate });
+    const fetched = await fetchOwnReports({ token: session.token, startDate, endDate });
+    const geoProblem = fetched.find(d => d.unavailable)?.unavailable;
+    current = fetched.filter(d => !d.unavailable);
     await setApiDatasets(current);
-    const empty = current.every(d => !(d.days.length || d.videos.length));
-    status(empty ? 'Consulta correcta: el canal no tiene actividad registrada en ese periodo (informe vacío, no cero inventado). YouTube omite los días más recientes.' : 'Informes recibidos. Se muestran en memoria; guárdalos si quieres conservarlos (se borran a los 30 días).');
+    observeAudience(current);
+    const empty = current.every(d => !(d.days.length || d.videos.length || (d.countries || []).length));
+    status(`${empty ? 'Consulta correcta: el canal no tiene actividad registrada en ese periodo (informe vacío, no cero inventado). YouTube omite los días más recientes.' : 'Informes recibidos. Se muestran en memoria; guárdalos si quieres conservarlos (se borran a los 30 días).'}${geoProblem ? ` El informe de audiencia por país no está disponible: ${geoProblem}` : ''}`);
   } catch (error) {
     if (error.category === 'auth') session = null;
     status(error.message, true);
@@ -86,6 +91,7 @@ async function saveCurrent() {
   }
   current = [];
   await setApiDatasets([]);
+  observeAudience([]);
   status('Informes guardados en este dispositivo. Se eliminarán automáticamente a los 30 días o al desconectar.');
   render();
 }

@@ -3,7 +3,20 @@
 // whether it is sensitive, and leaves an audit entry ("action-log") with actor and approval.
 // Principle: an AI assistant can only PROPOSE; a person approves; the same validated action then runs.
 
+import { isPlaceKey } from './ontology.js';
+
 export const ACTORS = { user: 'usuario', ai: 'asistente-ia' };
+/** Objects that can be associated with places, and the justification every association needs. */
+export const PLACEABLE_TYPES = ['research', 'decision', 'editorial-note', 'hypothesis', 'project'];
+const MAX_PLACES = 30;
+const placeEntry = (p, ctx, prefix = '') => ({ key: p.key, relation: 'tema', note: clip(`${prefix}${p.note}`, 500), at: ctx.now, by: ctx.actor });
+const placeFailures = places => {
+  if (!Array.isArray(places)) return 'Los lugares no son válidos.';
+  if (places.length > MAX_PLACES) return `Como máximo ${MAX_PLACES} lugares por objeto.`;
+  if (places.some(p => !isPlaceKey(p?.key))) return 'Algún lugar no es válido.';
+  if (places.some(p => String(p?.note || '').trim().length < 3)) return 'Cada lugar necesita una justificación (por qué este objeto se refiere a ese lugar).';
+  return null;
+};
 export const CHANNEL_STAGES = ['sin-publicaciones', 'primeros-videos', 'en-crecimiento', 'consolidado'];
 export const GOAL_STATUSES = ['activa', 'cumplida', 'no cumplida', 'abandonada'];
 const CHANNEL = /^UC[A-Za-z0-9_-]{22}$/;
@@ -114,6 +127,61 @@ export const ACTION_TYPES = {
     criteria: [p => (blank(p.title) || blank(p.body) ? 'La observación necesita título y texto.' : null)],
     apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'editorial-note', title: clip(p.title, 160), body: clip(p.body, 10000), createdAt: ctx.now }] }),
     summary: p => `Observación registrada: ${clip(p.title, 120)}`
+  },
+  'place.link': {
+    label: 'Asociar un objeto a un lugar', sensitive: false,
+    criteria: [
+      (p, ctx) => (!ctx.get?.(p.recordId) ? 'El objeto no existe.' : null),
+      (p, ctx) => (ctx.get?.(p.recordId) && !PLACEABLE_TYPES.includes(ctx.get(p.recordId).type) ? 'Este tipo de objeto no admite lugares.' : null),
+      p => (!isPlaceKey(p.key) ? 'Elige un lugar válido.' : null),
+      p => (String(p.note || '').trim().length < 3 ? 'Explica por qué el objeto se refiere a ese lugar: sin justificación no se registra la ubicación.' : null),
+      (p, ctx) => ((ctx.get?.(p.recordId)?.places || []).some(x => x.key === p.key) ? 'El objeto ya está asociado a ese lugar.' : null),
+      (p, ctx) => ((ctx.get?.(p.recordId)?.places || []).length >= MAX_PLACES ? `Como máximo ${MAX_PLACES} lugares por objeto.` : null)
+    ],
+    apply: (p, ctx) => { const r = ctx.get(p.recordId); return { save: [{ ...r, places: [...(r.places || []), placeEntry(p, ctx)] }] }; },
+    summary: (p, ctx) => `«${clip(ctx.get?.(p.recordId)?.title || ctx.get?.(p.recordId)?.statement, 80)}» asociado a ${p.key}`
+  },
+  'place.unlink': {
+    label: 'Quitar la asociación con un lugar', sensitive: false,
+    criteria: [(p, ctx) => (!(ctx.get?.(p.recordId)?.places || []).some(x => x.key === p.key) ? 'El objeto no está asociado a ese lugar.' : null)],
+    apply: (p, ctx) => { const r = ctx.get(p.recordId); return { save: [{ ...r, places: r.places.filter(x => x.key !== p.key) }] }; },
+    summary: (p, ctx) => `Asociación con ${p.key} retirada de «${clip(ctx.get?.(p.recordId)?.title, 80)}»`
+  },
+  'hypothesis.create': {
+    label: 'Crear hipótesis editorial', sensitive: false,
+    criteria: [
+      p => (String(p.statement || '').trim().length < 10 ? 'Formula la hipótesis en una frase (al menos 10 caracteres).' : null),
+      p => (blank(p.falsifier) ? 'Indica qué resultado o dato la refutaría: una hipótesis sin criterio de refutación no se puede revisar.' : null),
+      (p, ctx) => (!blank(p.researchId) && ctx.get?.(p.researchId)?.type !== 'research' ? 'La investigación indicada no existe.' : null),
+      p => placeFailures(p.places || [])
+    ],
+    apply: (p, ctx) => ({ save: [{ id: ctx.newId(), type: 'hypothesis', title: clip(p.statement, 160), statement: clip(p.statement, 1000), rationale: clip(p.rationale, 3000), falsifier: clip(p.falsifier, 1000),
+      status: 'abierta', researchId: p.researchId || '', decisionId: '', places: (p.places || []).map(x => placeEntry(x, ctx)), createdAt: ctx.now }] }),
+    summary: p => `Hipótesis: ${clip(p.statement, 120)}`
+  },
+  'hypothesis.to-decision': {
+    label: 'Registrar decisión sobre una hipótesis', sensitive: false,
+    criteria: [
+      (p, ctx) => (ctx.get?.(p.hypothesisId)?.type !== 'hypothesis' ? 'La hipótesis no existe.' : null),
+      (p, ctx) => (ctx.get?.(p.hypothesisId)?.decisionId ? 'La hipótesis ya tiene una decisión.' : null),
+      p => (blank(p.question) ? 'La decisión necesita una pregunta.' : null),
+      p => ((p.options || []).filter(o => !blank(o?.text)).length < 2 ? 'Indica al menos dos opciones.' : null),
+      p => (!blank(p.chosen) && !(p.options || []).some(o => o?.id === p.chosen && !blank(o.text)) ? 'La opción elegida no está entre las opciones.' : null),
+      p => (!blank(p.chosen) && blank(p.reason) ? 'Explica la razón de la opción elegida.' : null)
+    ],
+    apply: (p, ctx) => {
+      const h = ctx.get(p.hypothesisId), decisionId = ctx.newId(), decided = !blank(p.chosen) && !blank(p.reason);
+      const options = (p.options || []).filter(o => !blank(o?.text)).slice(0, 10).map((o, i) => ({ id: clip(o.id || String.fromCharCode(97 + i), 64), text: clip(o.text, 300) }));
+      const places = (h.places || []).map(x => ({ ...x, note: clip(`Heredado de la hipótesis: ${x.note}`, 500), at: ctx.now, by: ctx.actor }));
+      return { save: [
+        { id: decisionId, type: 'decision', status: decided ? 'decidida' : 'propuesta', title: clip(p.title || h.statement, 200), question: clip(p.question, 300), options, chosen: decided ? p.chosen : '', reason: clip(p.reason, 2000),
+          owner: clip(p.owner, 120), uncertainties: clip(p.uncertainties, 2000), finding: clip(h.rationale, 2000), hypothesis: clip(h.statement, 2000), expected: clip(p.expected, 1000),
+          hypothesisId: h.id, researchId: h.researchId || '', goalId: '', recommendationId: '', evidenceRefs: [], followUps: [{ id: ctx.newId(), text: `Comprobar el criterio de refutación: ${clip(h.falsifier, 250)}`, done: false }],
+          workItemId: '', publishedVideoId: '', reviewDate: '', outcome: null, places, ...(decided ? { decidedAt: ctx.now } : {}), createdAt: ctx.now },
+        { ...h, status: 'en decisión', decisionId }
+      ] };
+    },
+    summary: (p, ctx) => `Decisión registrada sobre la hipótesis «${clip(ctx.get?.(p.hypothesisId)?.statement, 100)}»`
   },
   'object.delete': {
     label: 'Borrar objeto', sensitive: true,

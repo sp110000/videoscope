@@ -1,5 +1,6 @@
 import { listRecords, saveRecord, deleteRecord } from './db.js';
 import { channelReference, fetchChannels } from './youtube.js';
+import { observeChannels } from './geo-observations.js';
 import { formatDateTime } from './provenance.js';
 
 // Only the channel ID plus the user's own labels/notes are persisted. Statistics are fetched on demand
@@ -137,6 +138,7 @@ export async function initReferenceChannels(config) {
     try {
       const result = await fetchChannels(records.map(record => record.channelId), key);
       live = { items: new Map(result.items.map(item => [item.id, item])), fetchedAt: result.meta.fetchedAt };
+      observeChannels(result.items, result.meta.fetchedAt);
       await renderReferences();
       status(`${result.items.length} canales actualizados · ${result.meta.quota.general} unidad(es) del cupo general observadas.${result.missing.length ? ` ${result.missing.length} ya no están disponibles en YouTube.` : ''}`);
     } catch (error) { status(error.message, true); }

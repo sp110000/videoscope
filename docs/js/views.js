@@ -1,9 +1,10 @@
 // View router: one workspace per hash. Old anchors (#research, #title-lab, …) still work: they open the
 // view that contains them and scroll to the element.
 export const VIEWS = [
-  ['overview', 'Resumen', '◉'], ['discover', 'Descubrir', '⌕'], ['channels', 'Canales', '◎'], ['graph', 'Grafo de inteligencia', '⬡'],
-  ['research', 'Investigación', '◇'], ['growth', 'Crecimiento', '↗'], ['analytics', 'Analítica', '▤'], ['content', 'Laboratorio de contenido', '▣'],
-  ['decisions', 'Decisiones', '✓'], ['analyst', 'Analista IA', '✦'], ['workspace', 'Espacio de trabajo', '▦']
+  ['overview', 'Centro de mando', '◉'], ['globe', 'Globo 3D', '◍'], ['map', 'Mapa 2D', '▭'], ['graph', 'Grafo de inteligencia', '⬡'],
+  ['discover', 'Descubrir', '⌕'], ['channels', 'Canales', '◎'], ['research', 'Investigación', '◇'], ['growth', 'Crecimiento', '↗'],
+  ['analytics', 'Analítica', '▤'], ['content', 'Laboratorio de contenido', '▣'], ['decisions', 'Decisiones', '✓'], ['analyst', 'Analista IA', '✦'],
+  ['workspace', 'Espacio de trabajo', '▦']
 ];
 const IDS = new Set(VIEWS.map(([id]) => id));
 let initialized = false;
@@ -24,7 +25,7 @@ export function showView(hash = location.hash) {
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
-  const label = VIEWS.find(([id]) => id === view)?.[1] || 'Resumen';
+  const label = VIEWS.find(([id]) => id === view)?.[1] || 'Centro de mando';
   const heading = document.getElementById('view-title');
   if (heading) heading.textContent = label;
   document.title = `${label} · VideoScope`;

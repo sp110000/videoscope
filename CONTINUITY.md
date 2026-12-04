@@ -120,3 +120,47 @@ Detalle en [ROADMAP.md](ROADMAP.md).
 1. Tras la fusión, abrir el dominio, pulsar «Actualizar aplicación» y confirmar que los registros anteriores siguen y aparecen en el Grafo.
 2. Con el CSV real, ajustar alias, marcar el formato como contrastado y repetir los pasos 13–16 con datos reales.
 3. **Técnico:** migrar los módulos antiguos a acciones; analizar la estructura de títulos de las referencias; auditar la accesibilidad.
+
+## Fase 5 (2026-12-04): inteligencia geográfica (0.6.0)
+**Directiva:** «VideoScope Geospatial Intelligence — interfaz global». HEAD inicial: bfe66db. `main` sigue en bf25aa5 (0.4.0).
+
+### Qué se hizo
+- **Vistas:** cuatro vistas sincronizadas (globo 3D, mapa 2D, grafo y centro de mando) que comparten selección, objetos y acciones. Detalle en [GEO.md](GEO.md).
+- **Ontología v2:** tipo Hypothesis, `places[]` y enlaces `concerns` y `tests`. No hay migración de IndexedDB.
+- **Acciones:** `place.link`, `place.unlink`, `hypothesis.create` y `hypothesis.to-decision`.
+- **Relaciones geográficas:** ocho tipos con evidencia, cada uno con fuente, fecha y certeza. Las señales de YouTube viven sólo en memoria:
+  - `recordingDetails`, a 1 unidad por llamada como antes;
+  - `snippet.country`;
+  - `regionRestriction`;
+  - `regionCode`;
+  - Analytics por país.
+- **Tecnología:** renderizador Canvas 2D propio y datos Natural Earth 1:110m (dominio público) incluidos en la app. Se evaluaron CesiumJS, Globe.gl y MapLibre GL JS con tamaños medidos. La CSP no cambia.
+- **Correcciones al paso:**
+  - Desbordamiento horizontal de 248 px en todas las vistas (`.main`).
+  - Animaciones del globo que quedaban a medias con el lienzo oculto.
+  - Reintento tras un fallo de carga de los datos geográficos.
+
+### Decisiones técnicas
+- **Lugares:** son claves externas (`geo:country:XX`, `geo:area:XXX`), no objetos guardados. Sólo `tema` (con justificación) y `pais-fuente` persisten.
+- **Mención frente a tema:** una mención nunca entra en el expediente sin confirmación del usuario.
+- **«ZZ»:** el país no identificado de Analytics se conserva como dato, pero no se dibuja.
+- **Resolución adaptativa del lienzo:** 1× en movimiento y la densidad del dispositivo en reposo. Rotación en Pixel 5 emulado con CPU ×4: de ≈20 a ≈55 fps.
+
+### Pruebas
+- `npm run test:web`: 121/121.
+- Playwright local: 24/24, incluido `geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda, móvil).
+
+### Bloqueos reales (requieren al propietario)
+1. **Fusionar el PR #1.**
+2. **Clave de YouTube:** comprobar las señales geográficas con datos reales.
+3. **Móvil real de gama baja:** medir el rendimiento.
+4. Los bloqueos de la fase 4 siguen vigentes.
+
+### Siguiente acción exacta
+Tras la fusión:
+1. Abrir `#globe` en el dominio.
+2. Buscar un tema en «Descubrir» con la clave restringida.
+3. Comprobar en el globo:
+   - el país del canal (desde «Canales»);
+   - las restricciones regionales;
+   - los resultados por región desde el panel de un país.

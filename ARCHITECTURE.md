@@ -1,4 +1,4 @@
-# Arquitectura de VideoScope (0.5.0, revisada 2026-12-04)
+# Arquitectura de VideoScope (0.6.0, revisada 2026-12-04)
 
 ## Decisión principal: PWA local-first sin backend
 VideoScope es una PWA estática servida desde `docs/` por GitHub Pages. Está escrita con HTML, CSS y módulos JavaScript nativos, sin framework ni dependencias de runtime. Los datos del usuario viven en IndexedDB de su dispositivo.
@@ -18,6 +18,7 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
 | Capacidad | Local (hoy) | Requiere infraestructura |
 | --- | --- | --- |
 | Explorar YouTube, referencias, investigación, decisiones, laboratorio, asesor, grafo, analista sin IA | ✓ | — |
+| Globo 3D y mapa 2D (fronteras Natural Earth incluidas en la app) | ✓ | Teselas o mapas detallados: servidor de teselas o estilo autoalojado ([GEO.md](GEO.md)) |
 | Analítica propia por CSV u OAuth | ✓ | Cliente OAuth en Google Cloud (propietario); verificación de Google para uso público |
 | IA | ✓ Ollama / LM Studio en el dispositivo | IA en la nube: claves fuera del frontend, coste, privacidad |
 | Alertas o vigilancia con la app cerrada | ✗ | Servidor programado y retención conforme a políticas |
@@ -45,9 +46,12 @@ Las tres son decisiones del propietario, con coste y tratamiento de datos.
    | Criterios y plantillas | `editorial-checks.js` |
    | Decisiones | `decisions-core.js` |
    | Analista | `analyst.js` + `ai-providers.js`; ver [AI_PROVIDERS.md](AI_PROVIDERS.md) |
+   | Geográfico (relaciones con evidencia, proyecciones, búsqueda de lugares) | `geo.js` + `geo-model.js`; observaciones de la API en memoria en `geo-observations.js`; ver [GEO.md](GEO.md) |
 
 6. **Interfaz:** `views.js` es el router por hash.
-   - Once vistas: Resumen, Descubrir, Canales, Grafo, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista y Espacio de trabajo.
+   - Trece vistas: Centro de mando, Globo 3D, Mapa 2D, Grafo de inteligencia, Descubrir, Canales, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista y Espacio de trabajo.
+   - Cuatro vistas comparten la selección (`selection.js`): globo, mapa, grafo y centro de mando (`command-ui.js`).
+   - El globo y el mapa (`geo-ui.js`) se cargan con `import()` sólo al abrirlos. Si fallan, el resto sigue funcionando.
    - Las anclas antiguas abren la vista que contiene el elemento.
    - Módulos de UI: `*-ui.js`, `decisions.js`, `title-lab.js`, `references.js`, `own-analytics.js`, `workspace.js`.
 
@@ -58,6 +62,8 @@ Eventos entre módulos (`CustomEvent` en `window`):
 - `videoscope:decision-saved`
 - `videoscope:workspace-changed`
 - `videoscope:view-changed`
+- `videoscope:selection-changed` (lugar u objeto seleccionado, con su vista de origen)
+- `videoscope:geo-observations` (datos de YouTube en memoria para el globo)
 
 Cada `init*` se protege contra doble registro.
 
@@ -72,11 +78,12 @@ Cada `init*` se protege contra doble registro.
 
 ## Service Worker y PWA
 - Lista cerrada de recursos del shell; una prueba exige que todos los módulos de `docs/js` estén precacheados.
-- Caché versionada (`videoscope-shell-v14`), con actualización controlada por el usuario.
+- Caché versionada (`videoscope-shell-v15`), con actualización controlada por el usuario. Incluye `data/countries-110m.json`, así que el globo funciona sin conexión.
 - La migración de IndexedDB conserva los datos al actualizar. La prueba de producción comprueba la versión 2 y la persistencia tras actualizar el SW.
 - La CSP se entrega por `<meta>`:
   - `connect-src` limitado a Google APIs, el piloto RSS y los puertos locales de Ollama y LM Studio;
   - scripts propios más Google Identity Services.
+  - El modo geográfico no añade ningún host: los datos son del mismo origen y no hay teselas.
 
 ## Respaldo
 - JSON v1 con lista de campos permitidos y validadores de forma por tipo, incluidos los nuevos objetos (perfil, objetivos, recomendaciones, auditoría, marco de decisión, guion).
@@ -87,6 +94,7 @@ Cada `init*` se protege contra doble registro.
 - `npm run test:web`: núcleos y contratos estáticos con `node --test`.
 - Playwright (`playwright.config.js`) con rutas simuladas, sólo en pruebas:
   - recorrido de aceptación de 16 pasos;
+  - recorrido geográfico de 8 pasos, señales de YouTube, carga bajo demanda y móvil;
   - analista con modelo simulado;
   - migración de IndexedDB;
   - explorador, analítica, OAuth y radar.

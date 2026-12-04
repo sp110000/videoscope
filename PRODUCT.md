@@ -1,4 +1,4 @@
-# VideoScope — producto (revisado 2026-12-04, versión 0.5.0)
+# VideoScope — producto (revisado 2026-12-04, versión 0.6.0)
 
 > **VideoScope es un sistema operativo de inteligencia y crecimiento para creadores de video.** Une la investigación de YouTube, los datos propios del canal, la preparación del contenido y las decisiones editoriales en un modelo de objetos enlazados. Cada recomendación muestra su evidencia, su incertidumbre y cuándo debe revisarse.
 
@@ -35,6 +35,8 @@ Estos principios se inspiran en ideas de ingeniería de plataformas de ontologí
 
 Además:
 - **Grafo de inteligencia:** muestra cualquier objeto con sus enlaces de entrada y salida y su contexto de tres saltos.
+- **Inteligencia geográfica:** globo 3D y mapa 2D para operar el sistema por lugares, sincronizados con el grafo y el centro de mando. Usan los mismos objetos y las mismas acciones. Sólo se dibujan relaciones con fuente, tipo, fecha, certeza y evidencia. Ver [GEO.md](GEO.md).
+- **Centro de mando:** pantalla inicial con la selección actual y su contexto, decisiones abiertas, tareas próximas y acciones recientes.
 - **Espacio de trabajo:** estudio, notas, radar RSS y respaldo. Sigue operativo como soporte y **sin nuevas ampliaciones**: biblioteca documental general, teleprompter, gestión administrativa y radar.
 
 ## Recorrido de aceptación
@@ -56,12 +58,16 @@ Además:
 15. Recomendación basada en resultados.
 16. Revisión de la decisión.
 
-El recorrido no exige contenido ficticio en el producto. Sin publicaciones, el asesor y la vista Resumen indican qué falta.
+El recorrido no exige contenido ficticio en el producto. Sin publicaciones, el asesor y el centro de mando indican qué falta.
+
+`tests/browser/geo.spec.js` ejecuta el recorrido geográfico: globo → país → expediente y fuentes → investigación → evidencias y relaciones → hipótesis → decisión → proyecto. Usa datos sintéticos «[PRUEBA]», geometría real de Natural Earth y la fuente piloto real EL PAÍS Colombia. No se ha comprobado con datos reales de YouTube.
 
 ## Contrato de datos
 Cada dato indica fuente, momento de consulta, alcance y tipo. La ontología v1 usa diez clases de procedencia: oficial (YouTube en vivo), autorizado (OAuth), importado (archivo del propietario), observación propia, cálculo propio (con método visible), estimación, hipótesis, sugerencia de IA (no evaluada), resultado comprobado y plan o decisión del usuario. Ver [ONTOLOGY.md](ONTOLOGY.md). Estados distintos: **sin dato** (celda vacía/ausente), **cero**, **no calculable** (falta denominador o cobertura), **no implementado**, **requiere autorización**, **no permitido**.
 
 Prohibido: inventar volumen de búsqueda, competencia, tendencias, ingresos, CTR o viralidad; presentar `totalResults` como demanda; presentar vistas/antigüedad como crecimiento; tratar una página de resultados como todo YouTube; convertir una sugerencia de IA en métrica; presentar una comparación manual de miniaturas como prueba A/B.
+
+Ubicaciones: nunca se asigna un lugar sin evidencia. Se distinguen el tema asociado por el usuario, el lugar mencionado, la ubicación declarada del video (campo obsoleto de YouTube), el país del canal, la disponibilidad regional, los resultados por región y la audiencia autorizada por país. Un video sobre un lugar no se presenta como grabado allí. VideoScope no pide la ubicación del usuario.
 
 ### Métodos propios
 - **Términos frecuentes:** palabras y bigramas que aparecen en ≥2 títulos de la página consultada; se muestra «n/N títulos». No mide búsquedas.

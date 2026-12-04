@@ -1,4 +1,5 @@
 import { channelReference, isExactChannelReference, searchYouTube } from './youtube.js';
+import { observeChannels, observeVideos } from './geo-observations.js';
 import { initReferenceChannels, addReferenceChannel } from './references.js';
 import { initOwnAnalytics } from './own-analytics.js';
 import { initOAuth } from './oauth-ui.js';
@@ -12,6 +13,7 @@ import { initViews } from './views.js';
 import { initGrowth } from './growth-ui.js';
 import { initGraph } from './graph-ui.js';
 import { initAnalyst } from './analyst-ui.js';
+import { initCommand } from './command-ui.js';
 
 const $ = id => document.getElementById(id);
 const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null };
@@ -302,6 +304,8 @@ async function runSearch(pageToken, targetIndex) {
     state.kind = result.kind;
     state.items = result.items;
     state.meta = result.meta;
+    // Geographic facts of this page stay in memory for the globe and map (never persisted).
+    if (result.kind === 'video') observeVideos(result.items, result.meta?.fetchedAt); else observeChannels(result.items, result.meta?.fetchedAt);
     state.comparison = result.meta?.scope === 'uploads' ? channelComparison(result.items) : null;
     state.nextPageToken = result.nextPageToken || null;
     renderResults();
@@ -384,6 +388,18 @@ $('clear').addEventListener('click', () => {
   setStatus('Se limpió la consulta y la clave de esta sesión.');
 });
 
+// The geographic interface is optional and loaded on demand: if it fails, every other view keeps working.
+let geoLoading = null;
+const loadGeo = () => {
+  geoLoading ||= import('./geo-ui.js').then(m => m.initGeo()).catch(error => {
+    geoLoading = null;
+    console.error('Geo initialization failed:', error);
+    const s = $('geo-status');
+    if (s) { s.textContent = `No se pudo cargar la vista geográfica: ${error.message} El resto de VideoScope funciona sin ella; usa el grafo o el centro de mando.`; s.classList.add('error'); }
+  });
+  return geoLoading;
+};
+window.addEventListener('videoscope:view-changed', e => { if (e.detail.view === 'globe' || e.detail.view === 'map') loadGeo(); });
 initViews();
 initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked,
   openUploads: channelId => { $('mode').value = 'uploads'; syncApiFilters(); $('query').value = channelId; $('search').click(); location.hash = '#discover'; } })
@@ -398,6 +414,7 @@ initWorkspace().catch(error => console.error('Workspace initialization failed:',
 initGrowth().catch(error => console.error('Growth initialization failed:', error));
 initGraph().catch(error => console.error('Graph initialization failed:', error));
 initAnalyst();
+initCommand();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').then(registration => {

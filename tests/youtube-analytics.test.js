@@ -28,7 +28,9 @@ test('conversión de filas: minutos a horas, celdas ausentes como null', () => {
 test('canal sin publicaciones: informes vacíos, nunca ceros inventados', async () => {
   const getJson = async url => url.hostname === 'www.googleapis.com' ? { items: [{ id: 'UCx', snippet: { title: 'Canal nuevo' } }] }
     : { columnHeaders: [...(url.searchParams.get('dimensions') ? [{ name: url.searchParams.get('dimensions') }] : []), { name: 'views' }], rows: [] };
-  const [daily, video] = await fetchOwnReports({ token: 't', startDate: '2026-01-01', endDate: '2026-01-31', getJson });
+  const [daily, video, country] = await fetchOwnReports({ token: 't', startDate: '2026-01-01', endDate: '2026-01-31', getJson });
+  assert.equal(country.reportType, 'country');
+  assert.deepEqual(country.countries, []);
   assert.equal(daily.days.length, 0);
   assert.equal(video.videos.length, 0);
   assert.equal(daily.totals, null);
@@ -44,6 +46,7 @@ test('totales oficiales de la consulta sin dimensiones y títulos de videos', as
     const dim = url.searchParams.get('dimensions');
     if (!dim) return { columnHeaders: [{ name: 'views' }, { name: 'averageViewDuration' }], rows: [[100, 42]] };
     if (dim === 'video') return { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['v1', 100]] };
+    if (dim === 'country') return { columnHeaders: [{ name: 'country' }, { name: 'views' }], rows: [['ES', 10], ['ZZ', 1], ['CO', 90]] };
     return { columnHeaders: [{ name: 'day' }, { name: 'views' }], rows: [['2026-01-01', 60], ['2026-01-02', 40]] };
   };
   const [daily, video] = await fetchOwnReports({ token: 't', startDate: '2026-01-01', endDate: '2026-01-02', getJson });
@@ -51,6 +54,18 @@ test('totales oficiales de la consulta sin dimensiones y títulos de videos', as
   assert.match(periodValue(daily, 'avgViewDuration').method, /Total/);
   assert.equal(video.videos[0].title, 'Video uno');
   assert.equal(daily.days.length, 2);
+  const country = (await fetchOwnReports({ token: 't', startDate: '2026-01-01', endDate: '2026-01-02', getJson }))[2];
+  assert.deepEqual(country.countries.map(c => [c.country, c.metrics.views]), [['CO', 90], ['ES', 10], ['ZZ', 1]], 'ZZ (no identificado) se conserva como dato y las filas se ordenan por vistas');
+});
+
+test('si Google rechaza el informe por país, los demás informes se devuelven igualmente', async () => {
+  const getJson = async url => {
+    if (url.searchParams.get('dimensions') === 'country') throw Object.assign(new Error('YouTube Analytics rechazó la combinación de métricas, dimensiones o fechas.'), { category: 'invalid' });
+    return url.hostname === 'www.googleapis.com' ? { items: [] } : { columnHeaders: [{ name: 'views' }], rows: [] };
+  };
+  const reports = await fetchOwnReports({ token: 't', startDate: '2026-01-01', endDate: '2026-01-02', getJson });
+  assert.equal(reports.length, 3);
+  assert.match(reports[2].unavailable, /rechazó/);
 });
 
 test('errores de autorización y permisos se clasifican', async () => {

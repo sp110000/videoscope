@@ -1,0 +1,132 @@
+# Inteligencia geográfica de VideoScope (0.6.0, revisada 2026-12-04)
+
+El globo y el mapa son otra forma de operar VideoScope, no una aplicación aparte:
+- usan los mismos objetos de la ontología ([ONTOLOGY.md](ONTOLOGY.md));
+- usan las mismas acciones auditadas ([ACTIONS.md](ACTIONS.md));
+- comparten la selección con el grafo de inteligencia y el centro de mando.
+
+El modo geográfico es opcional. Se carga sólo al abrir «Globo 3D» o «Mapa 2D», y si falla el resto de la aplicación sigue funcionando.
+
+## Cuatro vistas sincronizadas
+| Vista | Hash | Qué muestra | Código |
+| --- | --- | --- | --- |
+| Globo 3D | `#globe` | Proyección ortográfica giratoria con capas, puntos, conexiones y panel de contexto | `geo-ui.js` |
+| Mapa 2D | `#map` | El mismo estado en proyección equirrectangular (zoom y desplazamiento) | `geo-ui.js` |
+| Grafo de inteligencia | `#graph` | Relaciones entre objetos, con o sin ubicación; los lugares son nodos `geo:` | `graph-ui.js` |
+| Centro de mando | `#overview` | La selección actual y su contexto, decisiones abiertas, tareas próximas y acciones recientes | `command-ui.js` |
+
+`selection.js` guarda la selección actual (lugar u objeto). Cada cambio emite `videoscope:selection-changed` con `{key, origin}`.
+
+Cada vista escucha ese evento y se redibuja. Ninguna vista tiene su propio modelo de datos: todas leen IndexedDB a través de `buildGraph()` y `collectRelations()`.
+
+## Recorrido principal
+1. Abrir el globo.
+2. Seleccionar un país: clic, búsqueda por nombre (con alias como «EE. UU.» o «Holanda»), región, teclado o lista accesible.
+3. Consultar el expediente (objetos asociados por el usuario) y las señales (fuentes, menciones, datos de YouTube). Cada una lleva fuente, tipo de relación, fecha y certeza.
+4. Abrir la investigación, ya sea en el panel («Examinar evidencia y relaciones») o completa en «Investigación».
+5. Examinar sus evidencias a favor y en contra, y sus enlaces del grafo.
+6. Crear una hipótesis editorial (`hypothesis.create`). Exige una frase de hipótesis, un criterio de refutación y una justificación del lugar.
+7. Registrar una decisión (`hypothesis.to-decision`), con pregunta, dos opciones, opción elegida y razón.
+8. Convertirla en proyecto de contenido con 4 tareas (`decision.to-project`).
+
+`tests/browser/geo.spec.js` recorre los 8 pasos con datos sintéticos marcados «[PRUEBA]», sobre la geometría real de Natural Earth. También usa la fuente piloto real EL PAÍS Colombia, cuyo país está declarado en el directorio de VideoScope. Después comprueba que el grafo y el centro de mando muestran los mismos objetos.
+
+**No se ha verificado con datos reales de YouTube:** no hay clave de API en el entorno de pruebas. Las señales de YouTube están probadas sólo con respuestas simuladas.
+
+## Integridad de los datos
+Nunca se asigna una ubicación sin evidencia. Cada relación es un registro explícito con estos campos: lugar, tipo, sujeto, fuente, evidencia, fecha y certeza.
+
+`relationProblems()` descarta la relación a la que le falta cualquiera de ellos. El panel cuenta las descartadas y lista los datos que no se pudieron situar.
+
+| Tipo | Origen | Certeza | Se guarda | Qué **no** significa |
+| --- | --- | --- | --- | --- |
+| `tema`: asociación propia | Usuario o IA aprobada, con justificación obligatoria (≥ 3 caracteres) | Declarada | Sí (`record.places`) | No dice dónde se grabó nada |
+| `mencion` | Nombre del país en un texto propio o en un título de YouTube | Baja; muy baja si el nombre es ambiguo (Georgia, Chad, Jordan…) | No, se recalcula | No implica que el contenido trate del país |
+| `ubicacion-declarada` | `recordingDetails.location` de `videos.list` | Media | No (memoria) | No prueba el lugar de grabación |
+| `pais-canal` | `snippet.country` de `channels.list` | Declarada | No (memoria) | No es el lugar de los videos ni de la audiencia |
+| `disponibilidad` | `contentDetails.regionRestriction` | Alta | No (memoria) | No indica tema ni origen |
+| `resultados-region` | `search.list` con `regionCode` | Alta | No (memoria) | Es lo que ven los espectadores de ese país, no tema ni origen |
+| `audiencia` | YouTube Analytics API, dimensión `country`, con OAuth del propietario | Alta | Sólo si el propietario guarda el informe (30 días como máximo, se borra al desconectar) | Los códigos no asignables (`ZZ`) no se sitúan en el mapa |
+| `pais-fuente` | Campo «País» del directorio de fuentes, resuelto por coincidencia exacta | Declarada | Sí (registro de la fuente) | Describe la fuente, no cada noticia |
+
+Reglas adicionales:
+- **Grabación frente a tema.** Un video *sobre* un lugar nunca se presenta como grabado allí. El único dato de grabación es la ubicación declarada. La documentación oficial marca obsoletas latitud y longitud desde el 1 de junio de 2017 y explica que el campo se vacía al subir o editar un video, por lo que sólo pueden aparecer coordenadas heredadas.
+  - Las coordenadas 0,0 se descartan.
+  - Si las coordenadas caen fuera de los polígonos 1:110m (mar, islas pequeñas), se listan sin país asignado.
+- **Menciones.** Distinguen mayúsculas y priorizan el nombre más largo: «Guinea Ecuatorial» gana a «Guinea». «chile» en minúscula no cuenta. Una mención sólo entra en el expediente si el usuario la confirma, y entonces se registra la justificación.
+- **País escrito a mano.** Si un país escrito por el usuario no coincide exactamente con uno conocido, no se adivina: aparece en «Datos sin ubicación asignable».
+- **Lo que no se inventa.** VideoScope no pide la ubicación del usuario (no usa la API de geolocalización). No inventa acontecimientos actuales ni datos de audiencia. Sin consultas reales, el globo sólo muestra lo que el usuario registró.
+- **Fronteras.** Natural Earth representa fronteras *de facto* (quién controla el territorio), no *de jure*. VideoScope no expresa una posición política. Las unidades sin código ISO usan claves `geo:area:<A3>`.
+
+## Evaluación de tecnología
+Medido el 2026-12-04 sobre los paquetes de npm. Los tamaños son de los archivos de distribución, comprimidos con gzip -9.
+
+| Opción | Versión | Licencia | Tamaño | Requisitos | Encaje con la PWA |
+| --- | --- | --- | --- | --- | --- |
+| **CesiumJS** | 1.148.1 | Apache-2.0 (biblioteca) | `Cesium.js` 5.97 MB (1.74 MB gz) + ~7.7 MB de Assets, Workers, ThirdParty y Widgets | WebGL. El contenido global (imágenes, terreno) viene de Cesium ion con token. La cuenta gratuita de ion es para uso personal o no comercial; ion exige cuenta de pago si la empresa supera 50 000 USD de ingresos anuales o de financiación. | Descartado: tamaño excesivo para móviles modestos, dependencia de un servicio externo con token y posible coste comercial. |
+| **Globe.gl** | 2.46.2 (three.js 0.187) | MIT | `globe.gl.min.js` 1.84 MB (511 KB gz) | WebGL. Sin textura, el globo es una esfera negra; no necesita teselas. | Viable, pero cuadruplica el peso del módulo propio, exige WebGL y añade un árbol de dependencias de terceros. Queda como alternativa. |
+| **MapLibre GL JS** | 6.20.0 | BSD-3-Clause | `maplibre-gl.mjs` 1.09 MB (294 KB gz) + worker 543 KB (155 KB gz) + CSS 9 KB gz | WebGL. Su documentación pide `worker-src 'self'` e `img-src data: blob:`; con CSP estricta, worker propio vía `setWorkerUrl`. Proyección globo disponible. Los ejemplos usan un estilo remoto; el texto necesita glifos. | Mejor vía de evolución si se necesitan teselas vectoriales o mucho detalle: exige ampliar la CSP y alojar estilo y glifos propios. |
+| **Propio (elegido)** | — | Propio | Módulos geo ~75 KB (~25 KB gz; `geo-ui`, `geo` y `geo-model` bajo demanda) + datos 103 KB (36 KB gz) | Canvas 2D, sin WebGL y sin peticiones a terceros. No cambia la CSP. | Se carga bajo demanda y funciona sin conexión (precacheado). |
+
+Fuentes:
+- CesiumJS: [quickstart](https://cesium.com/learn/cesiumjs-learn/cesiumjs-quickstart/), [precios de Cesium ion](https://cesium.com/platform/cesium-ion/pricing/) y [repositorio](https://github.com/CesiumGS/cesium).
+- Globe.gl: [sitio](https://globe.gl/) y [repositorio](https://github.com/vasturiano/globe.gl).
+- MapLibre GL JS: [documentación (directivas CSP)](https://maplibre.org/maplibre-gl-js/docs/) y [repositorio](https://github.com/maplibre/maplibre-gl-js).
+
+Por qué la opción propia:
+1. Las funciones exigidas (globo giratorio, selección, capas, puntos, arcos, zoom, mapa 2D) caben en una proyección ortográfica y otra equirrectangular a escala de país.
+2. No añade dependencias ni hosts a la CSP.
+3. Pesa menos que cualquiera de las alternativas.
+
+Límites asumidos: no hay teselas, relieve, ciudades ni fronteras subnacionales. Si se necesitan, la ruta es MapLibre con estilo y glifos autoalojados.
+
+## Datos geográficos
+`docs/data/countries-110m.json` contiene 177 unidades y se genera con `scripts/build-geo.mjs` (sólo para desarrollo):
+- **Origen:** Natural Earth 1:110m Admin 0 Countries, versión v5.1.2 (la página de descarga la anuncia como 5.1.1). SHA-256 del GeoJSON de origen: `6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f`.
+- **Licencia:** dominio público ([condiciones de uso](https://www.naturalearthdata.com/about/terms-of-use/)). Se atribuye igualmente: «Made with Natural Earth».
+- **Formato:** coordenadas cuantizadas a 0,01° y codificadas en deltas.
+- **Nombres:** `Intl.DisplayNames('es')`, con el nombre en español de Natural Earth como respaldo.
+
+## Rendimiento
+| Medida (Chromium sin GPU, 2026-12-04) | Resultado |
+| --- | --- |
+| Globo listo, escritorio | ≈ 250 ms |
+| Globo listo, Pixel 5 emulado con CPU ×4 | ≈ 850 ms |
+| Rotación continua, escritorio | 60 fps |
+| Rotación continua, Pixel 5 emulado con CPU ×4 | ≈ 55 fps (≈ 20 fps antes de la resolución adaptativa) |
+
+Técnicas aplicadas:
+- **Resolución adaptativa:** 1× mientras el globo se mueve y la densidad de píxeles del dispositivo (máximo 2) en reposo. En móviles el coste lo marca el relleno de píxeles.
+- **Dibujo bajo demanda:** sólo con `requestAnimationFrame` cuando algo cambia. Una pestaña oculta no dibuja.
+- **Descarte de la cara oculta** para países compactos.
+- **Accesibilidad del movimiento:** la rotación automática viene apagada y se respeta `prefers-reduced-motion`.
+
+## Accesibilidad y navegación sin mapa
+- **«Ver sin mapa»** oculta el lienzo. Toda la funcionalidad sigue disponible en la tabla «Lugares con relaciones» (botones con `aria-pressed`) y en el panel de contexto.
+- **Teclado en el lienzo:**
+  - flechas: girar o desplazar;
+  - `+` y `−`: zoom;
+  - Inicio: vista inicial;
+  - Intro: seleccionar el país del centro;
+  - Escape: quitar la selección.
+- **Estado anunciado:** el estado se anuncia en una región `aria-live`.
+- **Móvil:** el diseño se adapta a partir de 760 px y no hay desbordes horizontales (probado en Pixel 5 emulado).
+
+## Pruebas
+- `tests/geo.test.js` (Node) cubre:
+  - procedencia de los datos y país por punto (Bogotá, Madrid, París, Kinsasa, océano);
+  - proyecciones, gran círculo, búsqueda y menciones (incluidas las ambiguas);
+  - rechazo por falta de evidencia y todos los tipos de relación;
+  - ontología v2, la cadena de acciones y el respaldo.
+- `tests/browser/geo.spec.js` cubre:
+  - el recorrido de 8 pasos;
+  - las señales de YouTube simuladas (ubicación declarada, mención y restricción no se confunden; 0,0 descartado; nada persiste tras recargar);
+  - la carga bajo demanda y el fallo aislado;
+  - móvil con teclado y la lista sin mapa.
+
+## Límites conocidos
+- La resolución 1:110m omite microestados e islas pequeñas: las coordenadas que caen ahí no se asignan a ningún país.
+- Las coordenadas de grabación son un campo obsoleto de YouTube y pocos videos las tienen.
+- `search.list` con `regionCode` gasta el cupo de búsqueda (100 llamadas al día por defecto).
+- Las señales de YouTube viven en memoria: se pierden al recargar, por diseño (políticas de retención).
+- Los módulos de investigación anteriores todavía escriben directamente en IndexedDB. Las asociaciones de lugar, las hipótesis y las decisiones creadas desde el globo sí pasan por acciones.

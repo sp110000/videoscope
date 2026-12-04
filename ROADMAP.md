@@ -44,6 +44,15 @@
 - Las 20 pruebas E2E pasan.
 - **Pendiente:** auditoría de accesibilidad y móvil en dispositivos reales.
 
+### G. Inteligencia geográfica
+**Alcance:** globo 3D, mapa 2D, grafo y centro de mando sincronizados; relaciones de lugar con evidencia; hipótesis editoriales; recorrido globo → proyecto.
+**Estado:** **Hecho en la rama** (0.6.0), probado con datos sintéticos y geometría real.
+**Criterios de aceptación:**
+- `tests/geo.test.js` y `tests/browser/geo.spec.js` pasan.
+- Ninguna ubicación sin evidencia; las señales de YouTube no se persisten.
+- El modo geográfico se carga bajo demanda y su fallo no afecta al resto.
+- **Pendiente:** comprobar las señales con datos reales de YouTube (clave del propietario) y medir en un móvil real de gama baja.
+
 ### F. Validación con datos reales y publicación
 **Alcance:** fusión, despliegue, CSV real, OAuth real, búsqueda real, tareas frente a vidIQ.
 **Estado:** **Bloqueada por el propietario.**
@@ -64,7 +73,8 @@
 | 0.2.0 Python | Legacy | Consulta de canales y videos con Data API v3 |
 | 0.3.0 | Vista previa publicada (2026-12-03) | PWA, búsqueda pública, consentimiento |
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
-| 0.5.0 | **En la rama `security-hardening`; no desplegada** | Siete motores, ontología, acciones, analista, once vistas |
+| 0.5.0 | En la rama `security-hardening`; no desplegada | Siete motores, ontología, acciones, analista, once vistas |
+| 0.6.0 | **En la rama `security-hardening`; no desplegada** | Inteligencia geográfica: globo 3D, mapa 2D, centro de mando, ontología v2 con lugares e hipótesis |
 | 1.0.0 | No declarar | Requiere la etapa F completa y la aprobación del propietario |
 
 ## Siguientes tareas técnicas
@@ -73,12 +83,14 @@
 3. Auditar accesibilidad (teclado, lector de pantalla, contraste) y uso en móvil en cada vista.
 4. Añadir reglas v2 al asesor cuando haya datos reales que permitan contrastar las reglas v1.
 5. Conectar el respaldo cifrado (prototipo Web Crypto) a la interfaz.
+6. Geografía: si hace falta detalle subnacional o ciudades, evaluar MapLibre GL JS con estilo y glifos autoalojados (exige ampliar la CSP; ver [GEO.md](GEO.md)).
+7. Geografía: mostrar en el globo la audiencia por país sólo cuando exista un informe autorizado, con comparación de periodos válida.
 
 ## Bloqueos externos conocidos
 - **Fusión del PR #1:** la realiza el propietario y es la que despliega.
 - **Cliente OAuth de Google Cloud:** ver [GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md). Para el uso público hace falta la verificación de Google.
 - **Exportación real anonimizada de Studio:** necesaria para contrastar el formato.
-- **Búsqueda real con la clave restringida del propietario:** no verificada.
+- **Búsqueda real con la clave restringida del propietario:** no verificada. Incluye las señales geográficas de YouTube (país del canal, restricciones, resultados por región).
 - **Vierordt:** su servidor rechaza con 403 el encabezado `Origin` de otro sitio.
 - **Conexión de la PWA HTTPS a modelos locales:** depende de CORS y de los controles de red privada del navegador.
 - **Feeds RSS:** dependen del CORS de cada origen.

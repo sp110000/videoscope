@@ -6,22 +6,23 @@ export const MAX_BACKUP_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_RECORDS = 2000;
 const MAX_TEXT = 10000;
 const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
-const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import', 'research', 'decision', 'title-lab', 'channel-profile', 'growth-goal', 'recommendation', 'action-log']);
+const TYPES = new Set(['project', 'work-item', 'source', 'document', 'editorial-note', 'news-source', 'editorial-item', 'reference-channel', 'analytics-import', 'research', 'decision', 'title-lab', 'channel-profile', 'growth-goal', 'recommendation', 'action-log', 'hypothesis']);
 const FIELDS = {
-  project: ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
+  project: ['id', 'type', 'title', 'body', 'places', 'createdAt', 'updatedAt'],
   'work-item': ['id', 'type', 'kind', 'title', 'body', 'status', 'dueDate', 'projectId', 'projectName', 'recommendationId', 'createdAt', 'updatedAt'],
   source: ['id', 'type', 'subtype', 'title', 'url', 'body', 'category', 'country', 'language', 'active', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
   document: ['id', 'type', 'title', 'fileName', 'mimeType', 'blobBase64', 'projectId', 'projectName', 'createdAt', 'updatedAt'],
-  'editorial-note': ['id', 'type', 'title', 'body', 'createdAt', 'updatedAt'],
+  'editorial-note': ['id', 'type', 'title', 'body', 'places', 'createdAt', 'updatedAt'],
+  hypothesis: ['id', 'type', 'title', 'statement', 'rationale', 'falsifier', 'status', 'researchId', 'decisionId', 'places', 'createdAt', 'updatedAt'],
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
-  research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'goalId', 'createdAt', 'updatedAt'],
-  decision: ['id', 'type', 'title', 'status', 'question', 'options', 'chosen', 'reason', 'uncertainties', 'owner', 'followUps', 'goalId', 'recommendationId', 'projectRef', 'decidedAt', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'createdAt', 'updatedAt'],
+  research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'goalId', 'places', 'createdAt', 'updatedAt'],
+  decision: ['id', 'type', 'title', 'status', 'question', 'options', 'chosen', 'reason', 'uncertainties', 'owner', 'followUps', 'goalId', 'recommendationId', 'projectRef', 'decidedAt', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'hypothesisId', 'places', 'createdAt', 'updatedAt'],
   'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'script', 'checklist', 'decisionId', 'researchId', 'createdAt', 'updatedAt'],
   'channel-profile': ['id', 'type', 'title', 'channelId', 'stage', 'niche', 'audience', 'language', 'cadence', 'hoursPerWeek', 'formats', 'notes', 'createdAt', 'updatedAt'],
   'growth-goal': ['id', 'type', 'title', 'profileId', 'metric', 'target', 'baseline', 'startDate', 'deadline', 'status', 'resultNote', 'closedAt', 'createdAt', 'updatedAt'],
   recommendation: ['id', 'type', 'title', 'key', 'goalId', 'status', 'reason', 'evidence', 'inference', 'uncertainty', 'action', 'metric', 'reviewDate', 'taskId', 'decisionId', 'createdAt', 'updatedAt'],
   'action-log': ['id', 'type', 'title', 'action', 'actor', 'approvedBy', 'proposalId', 'summary', 'targetId', 'at', 'createdAt', 'updatedAt'],
-  'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'totals', 'createdAt', 'updatedAt'],
+  'analytics-import': ['id', 'type', 'source', 'reportType', 'channelLabel', 'parseOptions', 'days', 'title', 'fileName', 'fingerprint', 'importedAt', 'periodStart', 'periodEnd', 'recognized', 'metrics', 'videos', 'countries', 'totals', 'createdAt', 'updatedAt'],
   'reference-channel': ['id', 'type', 'channelId', 'title', 'group', 'notes', 'createdAt', 'updatedAt'],
   'editorial-item': ['id', 'type', 'title', 'canonicalUrl', 'sourceName', 'category', 'country', 'language', 'published', 'projectId', 'projectName', 'notes', 'selectedForEmission', 'readState', 'createdAt', 'updatedAt']
 };
@@ -96,8 +97,13 @@ const STRUCTURED = {
     hypotheses: list(100, { id: str(64), text: str(500), outcome: str(300) }),
     thumbnails: list(6, { id: str(64), name: str(60), result: str(300), dataUrl: v => typeof v === 'string' && v.length <= 1600000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) }) }
 };
+const PLACES = list(30, { key: v => typeof v === 'string' && /^geo:(country:[A-Z]{2}|area:[A-Z0-9]{3})$/.test(v), relation: ONE_OF(['tema']), note: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 500, at: ISO, by: ONE_OF(['usuario', 'asistente-ia']) });
 Object.assign(STRUCTURED, {
-  research: { ...STRUCTURED.research, goalId: str(64) },
+  research: { ...STRUCTURED.research, goalId: str(64), places: PLACES },
+  decision: { ...STRUCTURED.decision, hypothesisId: str(64), places: PLACES },
+  'editorial-note': { places: PLACES },
+  project: { places: PLACES },
+  hypothesis: { statement: str(1000), rationale: str(3000), falsifier: str(1000), status: ONE_OF(['abierta', 'en decisión', 'confirmada', 'refutada']), researchId: str(64), decisionId: str(64), places: PLACES },
   'channel-profile': { channelId: CHANNEL_ID, stage: ONE_OF(['sin-publicaciones', 'primeros-videos', 'en-crecimiento', 'consolidado']), niche: str(300), audience: str(500), language: str(40),
     cadence: NUM(0, 60), hoursPerWeek: NUM(0, 100), formats: str(20), notes: str(2000) },
   'growth-goal': { profileId: str(64), metric: ONE_OF(['publicaciones', 'investigaciones', 'revisiones', 'views', 'subscribersGained', 'watchHours']), target: NUM(0, 1e12), baseline: NUM(0, 1e12),
@@ -124,7 +130,11 @@ function validateAnalyticsImport(record) {
   if (!Array.isArray(record.metrics) || !record.metrics.every(k => ANALYTICS_KEYS.has(k))) bad();
   if (!Array.isArray(record.recognized) || record.recognized.length > 100) bad();
   if (record.source !== undefined && !['studio-csv', 'youtube-analytics-api'].includes(record.source)) bad();
-  if (record.reportType !== undefined && !['video', 'daily'].includes(record.reportType)) bad();
+  if (record.reportType !== undefined && !['video', 'daily', 'country'].includes(record.reportType)) bad();
+  if (record.countries !== undefined) {
+    if (!Array.isArray(record.countries) || record.countries.length > 300) bad();
+    for (const c of record.countries) if (!isObject(c) || !/^[A-Z]{2}$/.test(c.country || '') || !validMetricMap(c.metrics) || Object.keys(c).some(k => !['country', 'metrics'].includes(k))) bad();
+  }
   assertText(record.channelLabel, 'El canal', 160);
   if (record.parseOptions !== undefined && (!isObject(record.parseOptions) || Object.values(record.parseOptions).some(v => typeof v !== 'string' || v.length > 10))) bad();
   if (record.days !== undefined) {

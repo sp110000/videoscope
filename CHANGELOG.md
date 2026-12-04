@@ -2,6 +2,50 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.6.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
+
+**Inteligencia geográfica** (ver [GEO.md](GEO.md))
+- Globo 3D y mapa 2D (`geo-ui.js`):
+  - Canvas 2D propio, sin dependencias ni teselas;
+  - se carga bajo demanda y funciona sin conexión;
+  - capas, búsqueda de lugares con alias, regiones y filtros por tema, fecha, tipo de fuente y cobertura;
+  - panel de contexto con expediente, señales, evidencias y acciones;
+  - conexiones entre lugares y puntos de ubicación declarada.
+- Centro de mando (`command-ui.js`) como pantalla inicial: selección actual, decisiones abiertas, tareas próximas y acciones recientes.
+- Selección compartida (`selection.js`) entre globo, mapa, grafo y centro de mando. El grafo muestra los lugares como nodos.
+- Recorrido globo → país → expediente y fuentes → investigación → evidencias → hipótesis → decisión → proyecto.
+- Datos Natural Earth 1:110m (dominio público, fronteras de facto) con procedencia y SHA-256 (`scripts/build-geo.mjs`).
+
+**Ontología y acciones**
+- Ontología v2: tipo Hypothesis, `places[]` con justificación obligatoria y enlaces `concerns` y `tests`.
+- Acciones `place.link`, `place.unlink`, `hypothesis.create` y `hypothesis.to-decision`.
+- Respaldo: hipótesis, lugares e informes de audiencia por país validados.
+
+**Datos con evidencia**
+- Ocho tipos de relación de lugar, cada uno con fuente, fecha y certeza. Las relaciones sin evidencia se descartan y se cuentan.
+- Las señales de YouTube se guardan sólo en memoria:
+  - `recordingDetails` en `videos.list`, sin coste adicional de cuota;
+  - `snippet.country`;
+  - `regionRestriction`;
+  - búsqueda con `regionCode`.
+- YouTube Analytics: informe opcional de audiencia por país (`views`, `estimatedMinutesWatched`). Si falla, no bloquea los demás informes.
+- Nunca se pide la ubicación del usuario.
+
+**Accesibilidad y rendimiento**
+- Modo «Ver sin mapa» con lista accesible.
+- Teclado en el lienzo: flechas, + y −, Inicio, Intro y Escape.
+- Respeta `prefers-reduced-motion`.
+- Resolución adaptativa en movimiento.
+
+**Correcciones**
+- Desbordamiento horizontal de 248 px en todas las vistas.
+- Con el lienzo oculto, una animación a medias del globo anulaba el teclado y el zoom.
+
+**Pruebas**
+- Unitarias: `tests/geo.test.js`.
+- Navegador: `tests/browser/geo.spec.js` (recorrido de 8 pasos, señales simuladas, carga bajo demanda y fallo aislado, móvil).
+- Service Worker `videoscope-shell-v15`.
+
 ## [0.5.0] — 2026-12-04 — En la rama `security-hardening`, sin desplegar
 
 **Fundamentos**
