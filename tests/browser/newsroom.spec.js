@@ -17,6 +17,7 @@ test('radar guarda fuente y ficha editorial local y exporta escaleta', async ({ 
     body: '<rss version="2.0"><channel><title>Fuente de prueba</title><item><title>Noticia de prueba</title><link>https://news.example/noticia/1</link><description>Resumen simulado para pruebas.</description><pubDate>Wed, 02 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>'
   }));
   await page.getByRole('button', { name: 'Leer fuente' }).click();
+  await expect(page.locator('#feed-status')).toContainText('entradas recibidas');
   await expect(page.getByRole('link', { name: 'Noticia de prueba' })).toBeVisible();
   await page.getByRole('button', { name: 'Crear ficha editorial' }).click();
   await expect(page.locator('#editorial-items')).toContainText('Noticia de prueba');
