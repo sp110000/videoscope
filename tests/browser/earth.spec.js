@@ -278,3 +278,34 @@ test('canales desde el globo: el botón abre la misma pantalla Canales como pane
   await expect(page.locator('#outliers-result')).toContainText('Video 0');
   expect(await auditView(page, { targets: true })).toEqual([]);
 });
+
+test('investigación desde el globo: el botón abre la misma pantalla como panel, sólo un panel a la vez, y Escape la cierra', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const research = page.locator('#research'), channels = page.locator('#reference-channels');
+  await expect(research).toBeHidden();
+  await page.click('#geo-research-toggle');
+  await expect(research).toBeVisible();
+  await page.fill('#research-topic', 'Café de Colombia');
+  await page.click('#research-form button[type=submit]');
+  await expect(page.locator('#research-status')).toContainText('Investigación creada y activa');
+  await expect(page.locator('#research-detail')).toContainText('Café de Colombia');
+  // One panel at a time.
+  await page.click('#geo-channels-toggle');
+  await expect(channels).toBeVisible();
+  await expect(research).toBeHidden();
+  await expect(page.locator('#geo-research-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await page.click('#geo-research-toggle');
+  await expect(channels).toBeHidden();
+  await page.locator('#research-topic').press('Escape');
+  await expect(research).toBeHidden();
+  await expect(page.locator('#geo-research-toggle')).toBeFocused();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  // The Investigación view keeps working and shows the same file.
+  await page.click('.sidebar a[href="#research"]');
+  await expect(research).toBeVisible();
+  await expect(page.locator('#geo-research-close')).toBeHidden();
+  await expect(page.locator('#research-detail')).toContainText('Café de Colombia');
+  expect(await auditView(page, { targets: true })).toEqual([]);
+});

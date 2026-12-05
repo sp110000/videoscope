@@ -80,10 +80,13 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await expect(panel).toContainText('En contra: [PRUEBA] Un canal grande ya cubre la exportación de café');
   await expect(panel).toContainText('se refiere al lugar → Lugar: Colombia');
   await panel.getByRole('button', { name: 'Abrir la investigación completa' }).click();
-  await expect(page).toHaveURL(/#research$/);
+  // On the globe it opens as a panel without leaving the Earth.
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  await expect(page.locator('#research')).toBeVisible();
   await expect(page.locator('#research-active')).toHaveValue('prueba-cafe');
   await expect(page.locator('#research-detail')).toContainText('Los videos revisados no explican la cosecha manual');
-  await show(page, 'globe');
+  await page.click('#geo-research-close');
+  await expect(page.locator('#research')).toBeHidden();
   await expect(panel.locator('h3').first()).toHaveText('Colombia');
 
   // 6. Crear una hipótesis editorial desde la investigación.

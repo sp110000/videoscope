@@ -1,21 +1,30 @@
-// «Canales» from the globe and the map: the SAME Canales section (#reference-channels) shown as a panel on demand,
-// with all its functions (references, comparison, titles, outliers, questions, monetization). Nothing is duplicated.
+// Full screens from the globe and the map: the SAME sections (Canales, Investigación) shown as a panel on demand,
+// with all their functions. Nothing is duplicated; one panel at a time (the access card can open over it).
 import { $ } from './geo-state.js';
 
-function setOpen(open) {
-  document.body.toggleAttribute('data-geo-channels-open', open);
-  $('geo-channels-toggle')?.setAttribute('aria-expanded', String(open));
-  if (open) $('reference-channels')?.focus({ preventScroll: true });
+const PANELS = [
+  { section: 'reference-channels', toggle: 'geo-channels-toggle', close: 'geo-channels-close', attr: 'data-geo-channels-open' },
+  { section: 'research', toggle: 'geo-research-toggle', close: 'geo-research-close', attr: 'data-geo-research-open' }
+];
+const onEarth = () => ['globe', 'map'].includes(document.body.dataset.view);
+
+function setOpen(panel, open) {
+  if (open) for (const other of PANELS) if (other !== panel) setOpen(other, false);
+  document.body.toggleAttribute(panel.attr, open);
+  $(panel.toggle)?.setAttribute('aria-expanded', String(open));
+  if (open) $(panel.section)?.focus({ preventScroll: true });
 }
 
 export function initChannelsPanel() {
-  const toggle = $('geo-channels-toggle');
-  if (!toggle) return;
-  toggle.addEventListener('click', () => setOpen(!document.body.hasAttribute('data-geo-channels-open')));
-  $('geo-channels-close')?.addEventListener('click', () => { setOpen(false); toggle.focus(); });
-  $('reference-channels')?.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !document.body.hasAttribute('data-geo-channels-open') || !['globe', 'map'].includes(document.body.dataset.view)) return;
-    e.stopPropagation(); setOpen(false); toggle.focus();
-  });
-  window.addEventListener('videoscope:view-changed', () => { if (!['globe', 'map'].includes(document.body.dataset.view)) setOpen(false); });
+  for (const panel of PANELS) {
+    const toggle = $(panel.toggle);
+    if (!toggle) continue;
+    toggle.addEventListener('click', () => setOpen(panel, !document.body.hasAttribute(panel.attr)));
+    $(panel.close)?.addEventListener('click', () => { setOpen(panel, false); toggle.focus(); });
+    $(panel.section)?.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !document.body.hasAttribute(panel.attr) || !onEarth()) return;
+      e.stopPropagation(); setOpen(panel, false); toggle.focus();
+    });
+  }
+  window.addEventListener('videoscope:view-changed', () => { if (!onEarth()) for (const p of PANELS) setOpen(p, false); });
 }

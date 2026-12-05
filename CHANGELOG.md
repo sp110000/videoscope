@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.20.0] — 2026-12-05 — Publicada en `main` (caché v39)
+
+- **Investigación desde el globo:** botón «Investigación» en la barra flotante de Globo 3D y Mapa 2D; abre la misma investigación de temas como panel desplegable. «Abrir la investigación completa» desde el panel de un país la abre ahí, sin salir del globo. Un panel a la vez. La bitácora sigue en la vista Investigación.
+- Los menús Canales e Investigación se mantienen: el asesor, el centro de mando, el grafo y las pantallas estrechas llevan a esas vistas.
+- Accesibilidad: los selectores de la ficha de investigación tenían 21 px de alto; ahora 37 px.
+
 ## [0.19.0] — 2026-12-05 — Publicada en `main` (caché v38)
 
 - **Canales desde el globo:** el botón «Canales» de la barra flotante de Globo 3D y Mapa 2D abre la misma pantalla Canales como panel desplegable a la izquierda, con todas sus funciones. «Cerrar Canales» o Escape lo cierran. La tarjeta de acceso a YouTube se abre por encima si hace falta. La vista Canales no cambia.

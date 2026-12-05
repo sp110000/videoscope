@@ -26,10 +26,16 @@ async function act(name, params = {}) {
 /** For handlers bound to inputs: the failure goes to the status line instead of an unhandled rejection. */
 const actOrSay = (name, params) => act(name, params).catch(err => status(err.message, true));
 
-/** Opens a research file in the Research view (used by the globe, the map and the graph). */
+/** Opens a research file: as a panel on the globe and the map, otherwise in the Research view (e.g. from the graph). */
 export async function openResearch(id) {
   await render();
   if ($('research-active') && [...$('research-active').options].some(o => o.value === id)) { $('research-active').value = id; await render(); }
+  // On the globe or the map the same section opens as a panel, without leaving the Earth.
+  const toggle = $('geo-research-toggle');
+  if (toggle && ['globe', 'map'].includes(document.body.dataset.view)) {
+    if (!document.body.hasAttribute('data-geo-research-open')) toggle.click();
+    return;
+  }
   location.hash = 'research';
 }
 
