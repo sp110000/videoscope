@@ -116,6 +116,27 @@ test('descubrir: si el video a comparar no está en la primera página de subida
   await expect(page.locator('#results .result-card.is-focus')).toHaveAttribute('data-id', IDS[0]);
 });
 
+test('descubrir: subidas de un canal con un video recién publicado y otro sin duración muestran la comparación sin fallar', async ({ page }) => {
+  await mockYouTube(page);
+  // The uploads mix old videos, one published today (too recent to compare) and one without duration (no data).
+  await page.route('https://www.googleapis.com/youtube/v3/videos**', route => {
+    const ids = new URL(route.request().url()).searchParams.get('id').split(',');
+    const items = ids.map((id, i) => { const v = video(id, i); v.snippet.publishedAt = i === 0 ? new Date().toISOString() : '2026-01-01T00:00:00Z'; if (i === 1) delete v.contentDetails; return v; });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items }) });
+  });
+  await page.goto('/#discover');
+  await page.fill('#key', 'FAKE-discover-test-key-000000');
+  await page.check('#consent');
+  await page.selectOption('#mode', 'uploads');
+  await page.fill('#query', CH);
+  await page.click('#search');
+  await expect(page.locator('#results .result-card')).toHaveCount(11);
+  await expect(page.locator('#results .result-card').nth(0).locator('.derived-chip')).toContainText('Muy reciente para comparar');
+  await expect(page.locator('#results .result-card').nth(1).locator('.derived-chip')).toContainText('Sin datos para comparar');
+  await expect(page.locator('#results .result-card').nth(2).locator('.derived-chip')).toContainText('× la mediana del canal');
+  await expect(page.locator('#status')).not.toContainText('toLocaleString');
+});
+
 test('descubrir: filtros de YouTube plegados con recuento y sólo para videos por tema; crear investigación desde la barra', async ({ page }) => {
   await mockYouTube(page);
   await page.goto('/#discover');

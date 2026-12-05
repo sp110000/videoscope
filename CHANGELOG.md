@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.30.2] — 2026-12-05 — Publicada en `main` (caché v52)
+
+- **Corregido «can't access property "toLocaleString", cmp.ratio is undefined» al investigar las subidas de un canal:** la etiqueta de «Comparación en el canal» se preparaba para todos los casos a la vez, y un video sin proporción (publicado hace muy poco, sin duración o con pocos videos para comparar) detenía toda la lista. Ahora esos videos muestran «Muy reciente para comparar», «Sin datos suficientes» o «Sin datos para comparar», y los demás su proporción. Prueba de navegador nueva con un video de hoy y otro sin duración, que fallaba antes de la corrección.
+
 ## [0.30.1] — 2026-12-05 — Publicada en `main` (caché v51)
 
 - **Wikipedia daba pocos o ningún resultado:** se leían 3 páginas diarias (3 consultas seguidas, que Wikipedia limita por ráfaga) y sólo se buscaba el nombre exacto del país. Ahora se lee el portal «Current events», que trae los últimos 7 días en una sola consulta, y se reconoce también el gentilicio en inglés en sus formas más comunes (Colombian, Ukrainian, Mexican, Pakistani…; los irregulares no). Si ningún acontecimiento nombra el país, el panel dice cuántos se revisaron y de cuántos días. Con el portal real del 5 de diciembre de 2026 (96 acontecimientos en 7 días): Colombia 1, Estados Unidos 6, Rusia 10, Ucrania 3, México 3.

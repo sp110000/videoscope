@@ -140,7 +140,9 @@ function provenanceDetails(item, cmp) {
 }
 
 function comparisonChip(cmp) {
-  const label = { ok: `${cmp.ratio.toLocaleString('es-CO', { maximumFractionDigits: 1 })}× la mediana del canal`, 'too-recent': 'Muy reciente para comparar', insufficient: `Sin datos suficientes (n=${cmp.n})`, 'no-data': 'Sin datos para comparar' }[cmp.status];
+  // Only «ok» carries a ratio: build that label only for it (a video too recent to compare has none).
+  const label = cmp.status === 'ok' && Number.isFinite(cmp.ratio) ? `${cmp.ratio.toLocaleString('es-CO', { maximumFractionDigits: 1 })}× la mediana del canal`
+    : { 'too-recent': 'Muy reciente para comparar', insufficient: `Sin datos suficientes (n=${cmp.n})` }[cmp.status] || 'Sin datos para comparar';
   const chip = metric(`Comparación en el canal · formato ${cmp.bucket || '—'}${cmp.status === 'ok' ? ` · n=${cmp.n}` : ''} · cálculo propio`, label, true);
   chip.title = OUTLIER_METHOD.description;
   chip.classList.add('derived-chip');
