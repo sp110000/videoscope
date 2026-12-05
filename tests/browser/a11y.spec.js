@@ -68,11 +68,11 @@ test('saltar al contenido enfoca el contenido principal sin cambiar de vista', a
 
 test('al cambiar de vista, el foco pasa al título de la nueva vista', async ({ page }) => {
   await page.goto('/#overview');
-  await page.locator('.sidebar nav a[href="#research"]').focus();
+  await page.locator('.sidebar nav a[href="#map"]').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#view-title')).toHaveText('Investigación');
+  await expect(page.locator('#view-title')).toHaveText('Mapa 2D');
   await expect(page.locator('#view-title')).toBeFocused();
-  await expect(page.locator('.sidebar nav a[href="#research"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.sidebar nav a[href="#map"]')).toHaveAttribute('aria-current', 'page');
   // The next Tab continues inside the view, not back in the menu.
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => Boolean(document.activeElement.closest('main')))).toBe(true);

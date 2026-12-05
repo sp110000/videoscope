@@ -2,6 +2,11 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.24.0] — 2026-12-05 — Publicada en `main` (caché v43)
+
+- **Menú lateral sólo con la Tierra:** Globo 3D y Mapa 2D. Las otras 11 pantallas, que ya están en la fila de botones del globo y del mapa, se retiran del menú, a petición del propietario.
+- Ninguna pantalla desaparece: siguen abriéndose desde el globo, desde los enlaces del asesor, el centro de mando y el grafo, y por su dirección (#discover, #channels, #research…).
+
 ## [0.23.0] — 2026-12-05 — Publicada en `main` (caché v42)
 
 - **Todas las pantallas desde el globo:** una fila de botones en la barra flotante de Globo 3D y Mapa 2D abre cada pantalla del menú como panel: Centro de mando, Grafo, Descubrir, Canales, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista IA y Espacio de trabajo. Son las mismas secciones, con todas sus funciones. Un panel a la vez; Escape o «Cerrar …» lo cierran. Centro de mando y Grafo se dibujan también al abrirse como panel.
