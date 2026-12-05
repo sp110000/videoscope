@@ -80,7 +80,7 @@ test('al cambiar de vista, el foco pasa al título de la nueva vista', async ({ 
 
 for (const scheme of ['dark', 'light']) {
   test(`tema «Automático» sigue al sistema (${scheme})`, async ({ browser }) => {
-    const context = await browser.newContext({ colorScheme: scheme, serviceWorkers: 'block' });
+    const context = await browser.newContext({ colorScheme: scheme, serviceWorkers: 'block', storageState: test.info().project.use.storageState }); // engine of this project
     const page = await context.newPage();
     await page.goto('http://127.0.0.1:4173/#discover');
     await expect(page.locator('#theme')).toHaveValue('system');

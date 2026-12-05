@@ -1,13 +1,15 @@
-// MapLibre engine of the Globe 3D and the Map 2D (optional, «en pruebas»). Same data, selection, panels, colour rules
-// and buttons as the classic canvas (geo-render.js); MapLibre GL JS (BSD-3, served from this site) draws them with WebGL.
-// The style is ours (globe-gl.js): Natural Earth borders and relief from this site, no tiles, no third-party requests.
-// The classic canvas stays: it is the default, and the automatic fallback when WebGL or MapLibre fail.
+// MapLibre engine of the Globe 3D and the Map 2D: the main engine since 0.33.0 («Automático»), with the classic canvas
+// (geo-render.js) as fallback and as an option. Same data, selection, panels, colour rules, connections, points, place
+// bubbles and buttons as the classic canvas; MapLibre GL JS (BSD-3, served from this site) draws them with WebGL.
+// The style is ours (globe-gl.js): Natural Earth borders and relief from this site, no tiles, no third-party requests;
+// text labels are HTML, so no glyphs are needed.
+// «Automático» uses MapLibre only when the browser draws WebGL with acceleration; any failure falls back to the classic.
 // While this engine shows, it sets S.gl, and geo-render's requestDraw / focusPlace and geo-ui's buttons go through it.
 import { $, el, S, COLORS, status, reduceMotion, countryOf, reliefOn, INITIAL } from './geo-state.js';
 import { countryAt, isNightAt, subsolarPoint } from './geo.js';
-import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw } from './geo-render.js';
+import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
 import { library, stylesheet, startError } from './maplibre-loader.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -15,13 +17,17 @@ const TITLE = {
   globe: 'Globo de lugares (motor MapLibre). Arrastra o usa las flechas para girarlo; + y −: acercar o alejar; Inicio: vista inicial; Intro: seleccionar el país del centro; Escape: quitar la selección. La lista de lugares ofrece lo mismo sin mapa.',
   map: 'Mapa de lugares (motor MapLibre). Arrastra o usa las flechas para desplazarte; + y −: acercar o alejar; Inicio: vista inicial; Intro: seleccionar el país del centro; Escape: quitar la selección. La lista de lugares ofrece lo mismo sin mapa.'
 };
+const ROLE = { globe: 'globo interactivo', map: 'mapa interactivo' };
 const NOTE = {
-  classic: 'El de siempre: VideoScope lo dibuja en un lienzo, sin WebGL. «MapLibre» es el motor nuevo, sobre el que podrán añadirse calles y relieve detallado al globo.',
-  gl: 'En pruebas. Dibuja con WebGL las mismas fronteras, colores, relieve, noche y día y selección, con los datos de este sitio y sin servicios externos. Aún no dibuja las conexiones, los puntos ni las burbujas con el número de relaciones: para verlos, vuelve al motor clásico. El Mapa 2D usa la proyección de Mercator, como «Calles».'
+  auto: 'MapLibre (WebGL) si el navegador lo dibuja con aceleración; si no, o si falla, el clásico. Los dos muestran lo mismo, con los datos de este sitio y sin servicios externos. Con MapLibre, el Mapa 2D usa la proyección de Mercator, como «Calles».',
+  gl: 'MapLibre (WebGL) siempre que el navegador tenga WebGL, aunque lo dibuje sin aceleración (puede ir lento). Si falla, se muestra el clásico. El Mapa 2D usa la proyección de Mercator, como «Calles».',
+  classic: 'El de siempre: VideoScope lo dibuja en un lienzo, sin WebGL. Es más ligero; su Mapa 2D usa la proyección equirrectangular.'
 };
-const G = { engine: readEngine(), map: null, ready: false, loading: false, failed: '', looks: new Map(), selected: null, hover: null, projection: '', frame: 0, spin: 0, lastT: 0, pausedUntil: 0, relief: null, timer: 0 };
+const G = { engine: readEngine(), lib: null, map: null, ready: false, loading: false, failed: '', looks: new Map(), selected: null, hover: null, projection: '', frame: 0, spin: 0, lastT: 0, pausedUntil: 0, relief: null, timer: 0,
+  data: {}, labels: new Map(), handover: false };
 
-const wanted = () => G.engine === 'gl' && !G.failed;
+const wanted = () => G.engine !== 'classic' && !G.failed;
+const strict = () => G.engine === 'auto'; // «Automático» refuses WebGL drawn by software
 const shown = () => wanted() && ['globe', 'map'].includes(document.body.dataset.view) && document.body.dataset.basemap !== 'streets' && !S.noMap;
 
 function box() {
@@ -38,13 +44,16 @@ function box() {
 }
 
 /**
- * Zoom showing what the classic engine shows at its zoom `factor` around latitude `lat`: on the globe, a disc of
- * 0.44 × factor × the shorter side; on the map, the world `factor` times as wide as the view.
+ * MapLibre zoom matching the classic engine's zoom `factor` around latitude `lat`. At factor 1 (home), the globe is a
+ * disc of 0.44 × the shorter side, as on the classic globe, and the map is as wide as the view. Each step of the classic
+ * zoom (× factor) is the same step here. (In MapLibre's perspective the centre of the globe looks about a third bigger
+ * than on the classic orthographic globe with the same outline; matching both is not possible.)
  */
 function zoomFor(factor = 1, lat = INITIAL.lat0) {
   const b = box(), w = b.clientWidth || 800, h = b.clientHeight || 600;
   const fov = G.map?.getVerticalFieldOfView?.() ?? 36.87;
-  return Math.max(0, S.mode === 'globe' ? globeZoom(0.44 * Math.min(w, h) * factor, h, lat, fov) : Math.log2((w * factor) / 512));
+  const base = S.mode === 'globe' ? globeZoom(0.44 * Math.min(w, h), h, lat, fov) : Math.log2(w / 512);
+  return Math.max(0, base + Math.log2(factor));
 }
 /** Home view, as in the classic engine: centred on 66° W, 8° N. */
 const home = () => ({ center: [INITIAL.lon0, INITIAL.lat0], zoom: zoomFor() });
@@ -68,7 +77,63 @@ function paint() {
   if (sel !== G.selected) { G.selected = sel; map.setFilter('selected-line', ['==', ['get', 'key'], sel]); }
   if (hov !== G.hover) { G.hover = hov; map.setFilter('hover-line', ['==', ['get', 'key'], hov]); }
   syncRelief();
+  syncData();
+  syncLabels();
   if (S.autoRotate && S.mode === 'globe') startSpin(); else stopSpin();
+}
+
+// ---------- connections, points, bubbles and labels (the same data the classic engine draws) ----------
+function syncData() {
+  const map = G.map, d = G.data;
+  if (d.arcs !== S.arcs) { d.arcs = S.arcs; map.getSource('arcs').setData(arcsGeoJSON(S.arcs, countryOf)); }
+  if (d.filtered !== S.filtered) { d.filtered = S.filtered; map.getSource('points').setData(pointsGeoJSON(S.filtered)); }
+  if (d.places !== S.places) { d.places = S.places; map.getSource('places').setData(placesGeoJSON(S.places, countryOf)); }
+  const shown = on => (on ? 'visible' : 'none');
+  for (const id of ['arcs-dossier', 'arcs-channel']) map.setLayoutProperty(id, 'visibility', shown(S.layers.has('conexiones')));
+  map.setLayoutProperty('points', 'visibility', shown(S.layers.has('puntos')));
+}
+
+/** How many times bigger than the home view the globe or the map looks now (the classic engine's zoom). */
+function zoomFactor() {
+  const map = G.map;
+  return 2 ** (map.getZoom() - zoomFor(1, map.getCenter().lat));
+}
+
+// Labels are HTML markers over the map (system font, no glyphs to host); MapLibre hides them behind the globe.
+function syncLabels() {
+  const map = G.map, keep = new Set();
+  for (const l of placeLabels({ places: S.places, selected: S.selected, zoomFactor: zoomFactor(), countryOf })) {
+    keep.add(l.key);
+    let m = G.labels.get(l.key);
+    if (!m) {
+      const span = el('span', l.text, 'geo-gl-label');
+      span.setAttribute('aria-hidden', 'true'); // the list of places and the panel say the same
+      m = new G.lib.Marker({ element: span, anchor: 'left', offset: [l.offset, 0], opacityWhenCovered: '0' }).setLngLat(l.at).addTo(map);
+      G.labels.set(l.key, m);
+    } else {
+      if (m.getElement().textContent !== l.text) m.getElement().textContent = l.text;
+      m.setOffset([l.offset, 0]);
+    }
+  }
+  for (const [key, m] of G.labels) if (!keep.has(key)) { m.remove(); G.labels.delete(key); }
+}
+
+// ---------- handing the view over between engines, so switching does not jump ----------
+function fromClassic() {
+  const map = G.map, w = box().clientWidth || 800;
+  if (S.mode === 'globe') { map.jumpTo({ center: [S.lon0, S.lat0], zoom: zoomFor(S.zoom, S.lat0) }); return; }
+  const k = (w / 360) * S.zoom;
+  map.jumpTo({ center: [-S.panX / k, Math.max(-85, Math.min(85, S.panY / k))], zoom: zoomFor(S.zoom) });
+}
+function toClassic() {
+  const map = G.map;
+  if (!map || !G.ready) return;
+  const c = map.getCenter(), lon = ((c.lng + 540) % 360) - 180, f = zoomFactor();
+  S.anim = null;
+  if (S.mode === 'globe') { S.lon0 = lon; S.lat0 = Math.max(-85, Math.min(85, c.lat)); S.zoom = Math.max(1, Math.min(8, f)); return; }
+  S.zoom = Math.max(1, Math.min(10, f));
+  const k = (S.w / 360) * S.zoom;
+  S.panX = -lon * k; S.panY = c.lat * k; clampPan();
 }
 
 /** Same framing as the classic engine: the country's label point in the centre, zoom from its extent. */
@@ -94,6 +159,7 @@ function setProjection() {
   G.map.setProjection({ type: S.mode === 'globe' ? 'globe' : 'mercator' });
   G.map.jumpTo(home());
   G.map.getCanvas().setAttribute('aria-label', TITLE[S.mode]);
+  G.map.getCanvas().setAttribute('aria-roledescription', ROLE[S.mode]);
   box().dataset.projection = S.mode === 'globe' ? 'globe' : 'mercator';
 }
 
@@ -131,7 +197,8 @@ function spin(t) {
 // ---------- lifecycle ----------
 function webgl() {
   try {
-    const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl');
+    const opts = { failIfMajorPerformanceCaveat: strict() };
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2', opts) || c.getContext('webgl', opts);
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     return !!gl;
   } catch { return false; }
@@ -141,6 +208,7 @@ function activate() {
   S.gl = API;
   $('geo').dataset.engine = 'gl';
   setProjection(); // now, not on the next frame: a focus that follows (onView) must not be undone by it
+  if (G.handover) { G.handover = false; if (S.selected) focus(S.selected); else fromClassic(); }
   refresh();
 }
 function deactivate() {
@@ -155,16 +223,20 @@ function deactivate() {
 function fail(message) {
   clearTimeout(G.timer);
   G.failed = message;
+  if (S.gl) { try { toClassic(); } catch { /* keep the classic view as it was */ } }
+  for (const m of G.labels.values()) m.remove();
+  G.labels.clear();
   if (G.map) { try { G.map.remove(); } catch { /* already gone */ } }
   G.map = null; G.ready = false; G.loading = false;
   const b = box(); b.hidden = true; b.replaceChildren(); delete b.dataset.ready;
   deactivate();
-  status(glProblem(), true);
+  // «Automático» falls back quietly (the note in «Vista» says why); MapLibre chosen explicitly says it in the status.
+  if (glProblem()) status(glProblem(), true);
   syncOptions();
 }
 
-/** Why the MapLibre engine chosen is not showing (for the «Listo» status of geo-ui), or ''. */
-export const glProblem = () => (G.failed ? `${G.failed} Se muestra el motor clásico, que funciona sin WebGL.` : '');
+/** Why the MapLibre engine chosen explicitly is not showing (for the «Listo» status of geo-ui), or ''. */
+export const glProblem = () => (G.failed && G.engine === 'gl' ? `${G.failed} Se muestra el motor clásico, que funciona sin WebGL.` : '');
 
 function bind(map) {
   const keyAt = point => map.queryRenderedFeatures(point, { layers: ['countries-fill'] })[0]?.properties?.key || '';
@@ -177,7 +249,11 @@ function bind(map) {
   });
   map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
+  map.on('zoom', () => { if (S.gl) syncLabels(); }); // numbers appear from 1.4× the home view, as on the classic globe
   const canvas = map.getCanvas();
+  // Announced like the classic canvas: an interactive globe or map that takes the arrow keys.
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-roledescription', ROLE[S.mode]);
   canvas.setAttribute('aria-describedby', 'geo-status');
   // MapLibre handles the arrows and + / −; these keys behave as on the classic globe.
   canvas.addEventListener('keydown', e => {
@@ -194,11 +270,12 @@ function bind(map) {
 
 async function start() {
   if (G.loading || G.map) return;
-  if (!webgl()) { fail(startError(new Error('WebGL'))); return; }
-  G.loading = true;
+  if (!webgl()) { fail(strict() ? 'Este navegador no dibuja WebGL con aceleración (o no tiene WebGL).' : startError(new Error('WebGL'))); return; }
+  G.loading = true; G.handover = true;
+  syncOptions();
   let lib;
-  try { stylesheet(); lib = await library(); }
-  catch { fail('No se pudo cargar MapLibre desde este sitio.'); return; }
+  try { stylesheet(); lib = G.lib = await library(); }
+  catch { fail(navigator.onLine === false ? 'Sin conexión, y MapLibre aún no está guardado en este dispositivo.' : 'No se pudo cargar MapLibre desde este sitio.'); return; }
   if (!shown()) { G.loading = false; return; } // the view changed while loading: the next syncGl starts again
   const host = el('div', undefined, 'geo-gl-map'); host.id = 'geo-gl-map';
   const b = box(); b.replaceChildren(host);
@@ -208,7 +285,8 @@ async function start() {
     map = G.map = new lib.Map({
       container: host, style: baseStyle({ countries: S.countries, graticule: GRATICULE, colors: COLORS, projection: mode === 'globe' ? 'globe' : 'mercator' }),
       ...home(), minZoom: 0, maxZoom: MAX_ZOOM, attributionControl: false, doubleClickZoom: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
-      pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration: 0, locale: { 'Map.Title': TITLE[mode] }
+      pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration: 0, locale: { 'Map.Title': TITLE[mode] },
+      canvasContextAttributes: { failIfMajorPerformanceCaveat: strict() }
     });
   } catch (err) { fail(startError(err)); return; }
   G.timer = setTimeout(() => { if (G.map === map && !G.ready) fail('MapLibre no terminó de cargar en 20 segundos.'); }, LOAD_TIMEOUT_MS);
@@ -217,14 +295,13 @@ async function start() {
   map.on('load', () => {
     if (G.map !== map) return;
     clearTimeout(G.timer);
-    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null;
+    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null; G.data = {};
     G.projection = mode; // paint() switches it if the view changed while loading
     b.dataset.projection = mode === 'globe' ? 'globe' : 'mercator';
     b.dataset.ready = '';
     bind(map);
-    if (!shown()) return;
-    activate();
-    if (S.selected) focus(S.selected);
+    syncOptions();
+    if (shown()) activate(); // takes over the classic view (or the selected country)
   });
 }
 
@@ -242,8 +319,11 @@ function syncOptions() {
   const s = $('geo-engine'), note = $('geo-engine-note');
   if (!s) return;
   s.value = G.engine;
-  note.textContent = G.failed ? `No se pudo usar MapLibre: ${G.failed} Se muestra el motor clásico.` : NOTE[G.engine];
-  note.classList.toggle('error', !!G.failed);
+  const now = G.engine === 'classic' ? '' : G.failed ? ' Ahora: el clásico.' : G.ready ? ' Ahora: MapLibre.' : G.loading ? ' Ahora: el clásico, mientras se carga MapLibre.' : '';
+  note.textContent = G.failed
+    ? (G.engine === 'auto' ? `Automático: se usa el clásico. ${G.failed}` : `No se pudo usar MapLibre: ${G.failed} Se muestra el clásico.`)
+    : `${NOTE[G.engine]}${now}`;
+  note.classList.toggle('error', !!G.failed && G.engine === 'gl');
 }
 function buildOptions() {
   if ($('geo-engine')) return;
@@ -251,7 +331,13 @@ function buildOptions() {
   if (!fs) return;
   const s = document.createElement('select'); s.id = 'geo-engine';
   for (const [v, t] of Object.entries(ENGINES)) s.append(new Option(t, v));
-  s.addEventListener('change', () => { G.engine = writeEngine(s.value); G.failed = ''; syncGl(); });
+  s.addEventListener('change', () => {
+    const wasGl = !!S.gl;
+    if (wasGl) toClassic(); // the classic engine continues from the same view
+    G.engine = writeEngine(s.value); G.failed = '';
+    if (!wasGl) G.handover = true; // and MapLibre from the classic one
+    syncGl();
+  });
   const l = el('label', 'Motor del Globo y del Mapa 2D', 'form-label'); l.append(s);
   const note = el('p', '', 'source-note geo-engine-note'); note.id = 'geo-engine-note';
   fs.append(l, note);

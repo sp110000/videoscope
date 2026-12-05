@@ -24,7 +24,7 @@ test('la Tierra es la vista de inicio y ocupa casi toda la pantalla; ninguna vis
 });
 
 test('inicio en Pixel 5: el globo cabe sin desbordes ni objetivos pequeños', async ({ browser }) => {
-  // With the engine of this project (storageState: none for the classic one, MapLibre for the «maplibre» project).
+  // With the engine of this project (the classic one chosen, or the default «Automático» for the «maplibre» project).
   const context = await browser.newContext({ ...devices['Pixel 5'], storageState: test.info().project.use.storageState });
   const page = await context.newPage();
   await page.goto('/');

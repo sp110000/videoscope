@@ -2,6 +2,32 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.33.0] — 2026-12-05 — Publicada en `main` (caché v55)
+
+- **El motor MapLibre pasa a ser el principal, con el clásico de respaldo.** En «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D» hay tres opciones:
+  - **Automático (recomendado, nuevo predeterminado):** MapLibre si el navegador dibuja WebGL con aceleración; si no, o si algo falla, el clásico, sin alarma. La nota del selector dice cuál se usa y por qué.
+  - **MapLibre (WebGL):** también con WebGL por software (puede ir lento).
+  - **Clásico (sin WebGL):** el de siempre, que no se ha quitado ni cambiado.
+  - Quien eligió un motor en 0.32.0 lo conserva.
+- **Paridad con el clásico (paso 2):** el motor MapLibre dibuja, con los mismos datos y reglas:
+  - las conexiones entre lugares (continuas del expediente, discontinuas de canal a video, por el camino corto también a través del antimeridiano);
+  - los puntos de ubicación declarada;
+  - las burbujas con su tamaño y color (expediente o señales);
+  - el número de relaciones al acercar (desde 1,4×), y «nombre · número» del país elegido;
+  - las capas «Conexiones entre lugares» y «Puntos» los muestran u ocultan.
+- **Textos sin glifos ni terceros:** son HTML con la fuente del sistema, se ocultan detrás del globo y la lista de lugares dice lo mismo para los lectores de pantalla.
+- **Cambiar de motor conserva la vista:** el centro y el zoom pasan de uno a otro en los dos sentidos.
+- **Accesibilidad:** el lienzo de MapLibre se anuncia como el clásico («globo interactivo» o «mapa interactivo», con sus teclas) y responde a flechas, +, −, Inicio, Intro y Escape.
+- **Descarga:** con «Automático», MapLibre (unos 470 KB comprimidos) se descarga del propio sitio la primera vez que se abre el globo o el mapa, y queda guardado. Sigue sin pedirse nada a terceros y la política de seguridad no cambia.
+- **Pruebas:**
+  - el proyecto `clasico` de Playwright ejecuta todo con el motor clásico elegido; el proyecto `maplibre` repite globo, mapa, «Calles», accesibilidad, aceptación y analítica propia con el motor predeterminado;
+  - pruebas nuevas, unitarias y de navegador: conexiones, puntos, burbujas y textos; capa de conexiones medida en pantalla; «Automático» con y sin aceleración (simulada); paso de la vista entre motores.
+- **Límites:**
+  - por la cámara en perspectiva, el centro del globo de MapLibre se ve como un tercio más grande que en el clásico con el mismo contorno;
+  - su Mapa 2D usa Mercator (hasta ±85°);
+  - probado sólo en Chromium sin GPU (que cuenta como acelerado, así que allí «Automático» usa MapLibre); no en Firefox, Safari ni móviles reales, y sin medir su rendimiento.
+- Ayuda, privacidad, GEO.md, SECURITY.md, README y PRUEBAS.md (paso 13) actualizados.
+
 ## [0.32.0] — 2026-12-05 — Publicada en `main` (caché v54)
 
 - **Nuevo motor del Globo 3D y del Mapa 2D, opcional y en pruebas: MapLibre (WebGL).** Es el paso 1 para poder añadir calles y relieve detallado sobre el globo. Se elige en «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D» y la elección se guarda en el dispositivo. El motor clásico (canvas, sin WebGL) sigue siendo el predeterminado; no se quitó nada.

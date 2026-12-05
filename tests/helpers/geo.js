@@ -13,9 +13,10 @@ export async function openCountrySections(page) {
   for (let i = 0; i < 20 && await closed.count(); i += 1) await closed.first().click();
 }
 
-// The Globe and the Map 2D have two engines (0.32.0): the classic canvas (default) and MapLibre, chosen in «Vista».
-// The browser specs of those views run with both (see the «maplibre» project in playwright.config.js).
-export const globeEngine = page => page.evaluate(() => (localStorage.getItem('videoscope:globe-engine') === 'gl' ? 'gl' : 'classic'));
+// The Globe and the Map 2D have two engines: MapLibre (default since 0.33.0, through «Automático») and the classic
+// canvas, chosen in «Vista». The browser specs of those views run with both (projects in playwright.config.js).
+// This Chromium draws WebGL, so «Automático» is MapLibre here.
+export const globeEngine = page => page.evaluate(() => (localStorage.getItem('videoscope:globe-engine') === 'classic' ? 'classic' : 'gl'));
 
 /** The surface that draws the globe or the map: the classic canvas, or MapLibre's canvas once that engine is ready. */
 export async function globeSurface(page) {

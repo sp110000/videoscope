@@ -1,10 +1,13 @@
 // Pure parts of the MapLibre engine of the Globe 3D and the Map 2D (geo-gl.js): the saved engine choice, our own
-// map style built from the Natural Earth data this site already serves, and the reprojection of the relief image.
+// map style built from the Natural Earth data this site already serves, the reprojection of the relief image, and the
+// connections, points and place bubbles drawn over the countries.
 // No tiles, fonts, sprites or requests to anyone: the style only references data passed in memory.
+import { greatCircle } from './geo.js';
 
 export const ENGINE_KEY = 'videoscope:globe-engine';
-export const ENGINES = { classic: 'Clásico (propio, sin WebGL)', gl: 'MapLibre (WebGL, en pruebas)' };
-export const DEFAULT_ENGINE = 'classic';
+// «auto» (default since 0.33.0): MapLibre when the browser draws WebGL with acceleration, otherwise the classic engine.
+export const ENGINES = { auto: 'Automático (recomendado)', gl: 'MapLibre (WebGL)', classic: 'Clásico (sin WebGL)' };
+export const DEFAULT_ENGINE = 'auto';
 
 export function readEngine(storage = globalThis.localStorage) {
   try { const v = storage?.getItem(ENGINE_KEY); return Object.hasOwn(ENGINES, v) ? v : DEFAULT_ENGINE; } catch { return DEFAULT_ENGINE; }
@@ -64,7 +67,8 @@ export const MERCATOR_CORNERS = [[-180, MERCATOR_MAX_LAT], [180, MERCATOR_MAX_LA
 
 /**
  * Our base style: ocean, graticule, countries (colour, opacity and night from feature-state, set by geo-gl.js with the
- * same rules as the classic canvas), borders, hover and selection outlines. `colors` is COLORS from geo-state.js.
+ * same rules as the classic canvas), borders, hover and selection outlines, then connections, points and place bubbles
+ * (their data is set by geo-gl.js). Text labels are HTML (geo-gl.js), so no glyphs are needed. `colors` is COLORS.
  */
 export function baseStyle({ countries, graticule, colors, projection = 'globe' }) {
   const state = (name, fallback) => ['coalesce', ['feature-state', name], fallback];
@@ -77,7 +81,10 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
     sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
     sources: {
       countries: { type: 'geojson', data: countriesGeoJSON(countries), promoteId: 'key' },
-      graticule: { type: 'geojson', data: linesGeoJSON(graticule) }
+      graticule: { type: 'geojson', data: linesGeoJSON(graticule) },
+      arcs: { type: 'geojson', data: collection([]) },
+      points: { type: 'geojson', data: collection([]) },
+      places: { type: 'geojson', data: collection([]) }
     },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': colors.sphere } },
@@ -88,9 +95,75 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
         paint: { 'fill-color': 'rgba(2,6,20,0.5)', 'fill-opacity': ['case', ['to-boolean', state('night', false)], 1, 0], 'fill-antialias': false } },
       { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': colors.border, 'line-width': 0.6, 'line-opacity': ['to-number', state('dim', 1)] } },
       { id: 'hover-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffffff', 'line-width': 1.5 } },
-      { id: 'selected-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffd166', 'line-width': 2 } }
+      { id: 'selected-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffd166', 'line-width': 2 } },
+      // Connections: solid for an object associated with both places, dashed (5 px, 4 px) for channel → video.
+      { id: 'arcs-dossier', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'expediente'], paint: { 'line-color': colors.arcDossier, 'line-width': 1.6 } },
+      { id: 'arcs-channel', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'canal'], paint: { 'line-color': colors.arcChannel, 'line-width': 1.6, 'line-dasharray': [5 / 1.6, 4 / 1.6] } },
+      { id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': 3.5, 'circle-color': colors.point, 'circle-stroke-width': 1, 'circle-stroke-color': '#000000' } },
+      { id: 'places', type: 'circle', source: 'places',
+        paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['case', ['get', 'dossier'], 'rgba(42,157,143,0.9)', 'rgba(110,125,200,0.9)'], 'circle-stroke-width': 1.2, 'circle-stroke-color': colors.text } }
     ]
   };
+}
+
+/** Longitudes made continuous (no jump of about 360° at the antimeridian), so a line goes the short way round. */
+export function unwrap(points) {
+  const out = [];
+  let prev;
+  for (const [lon, lat] of points) {
+    let x = lon;
+    if (prev !== undefined) { while (x - prev > 180) x -= 360; while (x - prev < -180) x += 360; }
+    out.push([x, lat]); prev = x;
+  }
+  return out;
+}
+
+const collection = features => ({ type: 'FeatureCollection', features });
+
+/** Connections between places, as the classic engine draws them: great circles between the countries' label points. */
+export function arcsGeoJSON(arcs, countryOf) {
+  return collection(arcs.map(a => [a, countryOf(a.from), countryOf(a.to)]).filter(([, f, t]) => f && t).map(([a, f, t]) => ({
+    type: 'Feature', properties: { kind: a.kind === 'expediente' ? 'expediente' : 'canal' },
+    geometry: { type: 'LineString', coordinates: unwrap(greatCircle(f.label, t.label, 48)) }
+  })));
+}
+
+/** Declared recording locations of videos (YouTube's deprecated field), only with valid coordinates. */
+export function pointsGeoJSON(relations) {
+  return collection(relations.filter(r => r.relation === 'ubicacion-declarada' && Number.isFinite(r.value?.longitude) && Number.isFinite(r.value?.latitude))
+    .map(r => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [r.value.longitude, r.value.latitude] } })));
+}
+
+/** Radius of a place bubble: grows with the number of relations, as on the classic globe. */
+export const bubbleRadius = n => 4 + Math.min(10, Math.sqrt(n) * 2);
+
+/** One bubble per place with relations, at its country's label point. */
+export function placesGeoJSON(places, countryOf) {
+  const features = [];
+  for (const [key, info] of places) {
+    const c = countryOf(key);
+    if (!c) continue;
+    const n = info.relations.length;
+    features.push({ type: 'Feature', properties: { key, n, r: bubbleRadius(n), dossier: !!info.dossier }, geometry: { type: 'Point', coordinates: c.label } });
+  }
+  return collection(features);
+}
+
+/**
+ * Text labels, as on the classic globe: the number of relations next to each bubble when zoomed in (factor ≥ 1.4), with
+ * the name for the selected place; the name alone for a selected place without relations. [{ key, text, at, offset }]
+ */
+export function placeLabels({ places, selected, zoomFactor, countryOf }) {
+  const out = [];
+  for (const [key, info] of places) {
+    const c = countryOf(key);
+    if (!c || (zoomFactor < 1.4 - 1e-6 && key !== selected)) continue; // (tolerance for floating-point zoom)
+    const n = info.relations.length;
+    out.push({ key, text: `${key === selected ? `${c.name} · ` : ''}${n}`, at: c.label, offset: bubbleRadius(n) + 3 });
+  }
+  const c = selected && !places.has(selected) ? countryOf(selected) : null;
+  if (c) out.push({ key: selected, text: c.name, at: c.label, offset: 6 });
+  return out;
 }
 
 /** Same fill, opacity and night flag as before: lets geo-gl.js skip setFeatureState calls that would change nothing. */

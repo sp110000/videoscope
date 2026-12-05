@@ -2,25 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { baseStyle, countriesGeoJSON, DEFAULT_ENGINE, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, readEngine, sameLook, writeEngine } from '../docs/js/globe-gl.js';
+import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, readEngine, sameLook, unwrap, writeEngine } from '../docs/js/globe-gl.js';
 import { decodeCountries } from '../docs/js/geo.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
-const COLORS = { sphere: '#0b1a2e', land: '#1b2a3c', border: 'rgba(150,190,230,0.28)', grid: 'rgba(120,160,210,0.13)' };
+const COLORS = { sphere: '#0b1a2e', land: '#1b2a3c', border: 'rgba(150,190,230,0.28)', grid: 'rgba(120,160,210,0.13)', arcDossier: '#e9c46a', arcChannel: '#e76f51', point: '#ffb703', text: '#e8f1ff' };
 const countries = async () => decodeCountries(JSON.parse(await readFile(path.join(root, 'docs/data/countries-110m.json'), 'utf8')));
 
-test('motor del globo: el clásico por defecto; la elección se guarda validada y tolera almacenamiento bloqueado', () => {
+test('motor del globo: «Automático» por defecto; la elección se guarda validada y tolera almacenamiento bloqueado', () => {
   const s = memory();
-  assert.equal(DEFAULT_ENGINE, 'classic');
+  assert.equal(DEFAULT_ENGINE, 'auto');
+  assert.equal(readEngine(s), 'auto');
+  for (const v of ['gl', 'classic', 'auto']) { assert.equal(writeEngine(v, s), v); assert.equal(readEngine(s), v); }
+  // Whoever chose the classic engine in 0.32.0 keeps it.
+  s.setItem('videoscope:globe-engine', 'classic');
   assert.equal(readEngine(s), 'classic');
-  assert.equal(writeEngine('gl', s), 'gl');
-  assert.equal(readEngine(s), 'gl');
   s.setItem('videoscope:globe-engine', 'https://evil.example');
-  assert.equal(readEngine(s), 'classic');
-  assert.equal(writeEngine('<b>', s), 'classic');
+  assert.equal(readEngine(s), 'auto');
+  assert.equal(writeEngine('<b>', s), 'auto');
   const blocked = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
-  assert.equal(readEngine(blocked), 'classic');
+  assert.equal(readEngine(blocked), 'auto');
   assert.equal(writeEngine('gl', blocked), 'gl');
 });
 
@@ -82,13 +84,19 @@ test('motor del globo: el zoom de MapLibre que muestra el globo del tamaño del 
 test('motor del globo: nuestro estilo sólo usa datos en memoria (sin teselas, fuentes, iconos ni servicios de terceros)', async () => {
   const style = baseStyle({ countries: await countries(), graticule: [[[0, -90], [0, 90]]], colors: COLORS, projection: 'mercator' });
   assert.equal(style.projection.type, 'mercator');
-  assert.deepEqual(Object.keys(style.sources).sort(), ['countries', 'graticule']);
+  assert.deepEqual(Object.keys(style.sources).sort(), ['arcs', 'countries', 'graticule', 'places', 'points']);
   for (const s of Object.values(style.sources)) { assert.equal(s.type, 'geojson'); assert.equal(typeof s.data, 'object'); }
   assert.equal(style.sources.countries.promoteId, 'key');
   assert.equal(style.glyphs, undefined);
   assert.equal(style.sprite, undefined);
   assert.doesNotMatch(JSON.stringify(style), /https?:|blob:|data:/);
-  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'hover-line', 'selected-line']);
+  // Same order as the classic canvas: countries, then connections, points and place bubbles on top.
+  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'hover-line', 'selected-line', 'arcs-dossier', 'arcs-channel', 'points', 'places']);
+  // Dashes of the channel connections in pixels, as on the canvas (MapLibre counts them in line widths).
+  const dashed = style.layers.find(l => l.id === 'arcs-channel').paint;
+  assert.deepEqual(dashed['line-dasharray'].map(d => d * dashed['line-width']), [5, 4]);
+  assert.equal(style.layers.find(l => l.id === 'arcs-dossier').paint['line-dasharray'], undefined);
+  assert.equal(style.layers.some(l => l.type === 'symbol'), false, 'sin textos de MapLibre: no hacen falta glifos');
   assert.equal(baseStyle({ countries: [], graticule: [], colors: COLORS }).projection.type, 'globe');
 });
 
@@ -98,4 +106,51 @@ test('motor del globo: sólo se actualiza el estado de un país cuando su aspect
   assert.equal(sameLook(a, { ...a, night: true }), false);
   assert.equal(sameLook(a, { ...a, fill: '#f4a261' }), false);
   assert.equal(sameLook(undefined, a), false);
+});
+
+test('motor del globo: conexiones como círculos máximos continuos, también a través del antimeridiano', () => {
+  assert.deepEqual(unwrap([[170, 0], [179, 1], [-179, 2], [-170, 3]]), [[170, 0], [179, 1], [181, 2], [190, 3]]);
+  assert.deepEqual(unwrap([[-170, 0], [175, 1]]), [[-170, 0], [-185, 1]]);
+  const places = { 'geo:country:JP': { label: [138, 36] }, 'geo:country:US': { label: [-98, 39] }, 'geo:country:CO': { label: [-73, 4] } };
+  const fc = arcsGeoJSON([{ from: 'geo:country:JP', to: 'geo:country:US', kind: 'expediente' }, { from: 'geo:country:CO', to: 'geo:country:XX', kind: 'canal' },
+    { from: 'geo:country:CO', to: 'geo:country:US', kind: 'canal' }], k => places[k]);
+  assert.equal(fc.features.length, 2, 'una conexión con un lugar desconocido no se dibuja');
+  const [pacific, americas] = fc.features;
+  assert.equal(pacific.properties.kind, 'expediente');
+  assert.equal(americas.properties.kind, 'canal');
+  const line = pacific.geometry.coordinates;
+  assert.equal(line.length, 49);
+  assert.deepEqual(line[0], [138, 36]);
+  // Japan → United States crosses the Pacific: no jump of 360° between consecutive points, and it ends at 262° (= 98° W).
+  for (let i = 1; i < line.length; i += 1) assert.ok(Math.abs(line[i][0] - line[i - 1][0]) < 10);
+  assert.ok(Math.abs(line.at(-1)[0] - 262) < 1e-6 && Math.abs(line.at(-1)[1] - 39) < 1e-6);
+});
+
+test('motor del globo: puntos de ubicación declarada sólo con coordenadas válidas', () => {
+  const fc = pointsGeoJSON([
+    { relation: 'ubicacion-declarada', value: { longitude: -74.1, latitude: 4.6 } },
+    { relation: 'ubicacion-declarada', value: { longitude: Number.NaN, latitude: 4 } },
+    { relation: 'ubicacion-declarada', value: null },
+    { relation: 'mencion', value: { longitude: 2, latitude: 48 } }
+  ]);
+  assert.deepEqual(fc.features.map(f => f.geometry.coordinates), [[-74.1, 4.6]]);
+});
+
+test('motor del globo: burbujas y etiquetas de lugares como en el globo clásico', () => {
+  const countries = { 'geo:country:CO': { name: 'Colombia', label: [-73, 4] }, 'geo:country:PE': { name: 'Perú', label: [-75, -10] }, 'geo:country:CL': { name: 'Chile', label: [-71, -35] } };
+  const countryOf = k => countries[k];
+  const places = new Map([['geo:country:CO', { relations: [1, 2, 3, 4], dossier: 2 }], ['geo:country:PE', { relations: [1], dossier: 0 }], ['geo:area:XXX', { relations: [1], dossier: 0 }]]);
+  assert.equal(bubbleRadius(1), 6);
+  assert.equal(bubbleRadius(4), 8);
+  assert.equal(bubbleRadius(100), 14);
+  const fc = placesGeoJSON(places, countryOf);
+  assert.deepEqual(fc.features.map(f => f.properties), [{ key: 'geo:country:CO', n: 4, r: 8, dossier: true }, { key: 'geo:country:PE', n: 1, r: 6, dossier: false }]);
+  assert.deepEqual(fc.features[0].geometry.coordinates, [-73, 4]);
+  // Home view: only the selected place has a label, with its name.
+  assert.deepEqual(placeLabels({ places, selected: 'geo:country:PE', zoomFactor: 1, countryOf }), [{ key: 'geo:country:PE', text: 'Perú · 1', at: [-75, -10], offset: 9 }]);
+  // From 1.4× the home view, every bubble has its number.
+  assert.deepEqual(placeLabels({ places, selected: '', zoomFactor: 1.4, countryOf }).map(l => l.text), ['4', '1']);
+  assert.deepEqual(placeLabels({ places, selected: '', zoomFactor: 1.39, countryOf }), []);
+  // A selected country without relations shows its name next to its label point.
+  assert.deepEqual(placeLabels({ places, selected: 'geo:country:CL', zoomFactor: 1, countryOf }), [{ key: 'geo:country:CL', text: 'Chile', at: [-71, -35], offset: 6 }]);
 });

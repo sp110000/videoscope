@@ -2,19 +2,41 @@ import { test, expect } from '@playwright/test';
 import { auditView } from '../helpers/a11y.js';
 import { centrePixel, globeSurface, openGeoDrawer, surfacePixel } from '../helpers/geo.js';
 
-// MapLibre engine of the Globe and the Map 2D (0.32.0). The research marked [PRUEBA] is synthetic and exists only in
-// this test; the borders and the relief are the real Natural Earth data of this site.
+// MapLibre engine of the Globe and the Map 2D (0.32.0; main engine through «Automático» since 0.33.0). The records
+// marked [PRUEBA] are synthetic and exist only in this test; the borders and the relief are the real Natural Earth data.
 const T = '2026-12-01T10:00:00Z';
 const SEED = { format: 'videoscope-workspace', version: 1, exportedAt: T, records: [
   { id: 'prueba-cafe', type: 'research', title: '[PRUEBA] Café de origen', status: 'abierta', terms: [], examples: [], channels: [], evidence: [],
     places: [{ key: 'geo:country:CO', relation: 'tema', note: '[PRUEBA] Trata del café de Colombia', at: T, by: 'usuario' }], createdAt: T, updatedAt: T }
 ] };
+// Two places in the dossier (a connection between them) and two places only mentioned in a text (signals).
+const SEED2 = { format: 'videoscope-workspace', version: 1, exportedAt: T, records: [
+  { id: 'prueba-cafe', type: 'research', title: '[PRUEBA] Café de origen', status: 'abierta', terms: [], examples: [], channels: [], evidence: [],
+    places: [{ key: 'geo:country:CO', relation: 'tema', note: '[PRUEBA] Café de Colombia', at: T, by: 'usuario' }, { key: 'geo:country:BR', relation: 'tema', note: '[PRUEBA] Café de Brasil', at: T, by: 'usuario' }], createdAt: T, updatedAt: T },
+  { id: 'prueba-andina', type: 'research', title: '[PRUEBA] Cocina andina', status: 'abierta', terms: [], examples: [], channels: [], evidence: [],
+    opportunity: '[PRUEBA] Comparar recetas de Perú y Bolivia.', createdAt: T, updatedAt: T }
+] };
 const near = (px, [r, g, b], tol = 18) => Math.abs(px[0] - r) <= tol && Math.abs(px[1] - g) <= tol && Math.abs(px[2] - b) <= tol;
+const withEngine = (page, engine) => page.addInitScript(e => localStorage.setItem('videoscope:globe-engine', e), engine);
 
-async function seed(page) {
+/** Pixels of the globe or map within `tol` of a colour, counted on a screenshot of the MapLibre canvas. */
+async function countColour(page, [r, g, b], tol = 12) {
+  const png = await page.locator('#geo-gl canvas.maplibregl-canvas').screenshot();
+  return page.evaluate(async ([b64, rgb, t]) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - rgb[0]) <= t && Math.abs(d[i + 1] - rgb[1]) <= t && Math.abs(d[i + 2] - rgb[2]) <= t) n += 1;
+    return n;
+  }, [png.toString('base64'), [r, g, b], tol]);
+}
+
+async function seed(page, data = SEED) {
   page.on('dialog', d => d.accept());
   await page.goto('/#workspace');
-  await page.setInputFiles('#backup-file', { name: 'prueba.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SEED)) });
+  await page.setInputFiles('#backup-file', { name: 'prueba.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
   await page.check('#backup-replace-confirm');
   await page.click('#backup-import');
   await expect(page.locator('#backup-status')).toContainText('Respaldo restaurado');
@@ -29,14 +51,14 @@ test('motor MapLibre: se elige en «Vista», se recuerda y dibuja nuestra base s
   await seed(page);
   await page.goto('/#globe');
   await expect(page.locator('#geo-status')).toContainText('Listo');
-  // Default: the classic engine, and MapLibre is not even downloaded.
+  // With the classic engine chosen (this project), MapLibre is not even downloaded.
   await openGeoDrawer(page);
   await expect(page.locator('#geo-engine')).toHaveValue('classic');
   await expect(page.locator('#geo-engine-note')).toContainText('sin WebGL');
   expect(requests.some(u => u.includes('/vendor/maplibre/'))).toBe(false);
 
   await page.selectOption('#geo-engine', 'gl');
-  await expect(page.locator('#geo-engine-note')).toContainText('Aún no dibuja las conexiones, los puntos ni las burbujas');
+  await expect(page.locator('#geo-engine-note')).toContainText('MapLibre (WebGL) siempre que el navegador tenga WebGL');
   const surface = await globeSurface(page);
   await expect(surface).toBeVisible();
   await expect(page.locator('#geo')).toHaveAttribute('data-engine', 'gl');
@@ -53,13 +75,18 @@ test('motor MapLibre: se elige en «Vista», se recuerda y dibuja nuestra base s
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
   await expect(page.locator('#geo-gl')).toHaveAttribute('data-focus', 'geo:country:CO');
-  await expect.poll(async () => near(await centrePixel(page), [244, 162, 97])).toBe(true);
+  // (Left of the centre: the centre is Colombia's bubble.)
+  const width = (await surface.boundingBox()).width;
+  await expect.poll(async () => near(await surfacePixel(page, 0.5 - 30 / width, 0.5), [244, 162, 97])).toBe(true);
+  await expect(page.locator('.geo-gl-label')).toHaveText(['Colombia · 1']);
   // Without the selection, Colombia keeps the dossier colour (the research associated with it).
   await page.locator('#geo-panel').getByRole('button', { name: /Cerrar/ }).click();
   await surface.focus();
   await page.keyboard.press('Escape');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Elige un lugar');
+  // Dossier colour, for the country and for its bubble.
   await expect.poll(async () => near(await centrePixel(page), [42, 157, 143])).toBe(true);
+  await expect.poll(async () => near(await surfacePixel(page, 0.5 - 30 / width, 0.5), [42, 157, 143])).toBe(true);
 
   // A click on the country selects it; a click outside the globe clears the selection, as on the classic globe.
   const box = await surface.boundingBox();
@@ -100,6 +127,115 @@ test('motor MapLibre: se elige en «Vista», se recuerda y dibuja nuestra base s
   await expect(page.locator('#geo-canvas')).toHaveCSS('visibility', 'visible');
   expect(await page.evaluate(() => localStorage.getItem('videoscope:globe-engine'))).toBe('classic');
   expect(errors).toEqual([]);
+});
+
+test('motor MapLibre: conexiones, burbujas y números como en el globo clásico, y las capas los quitan', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await withEngine(page, 'gl');
+  await seed(page, SEED2);
+  await page.goto('/#globe');
+  const surface = await globeSurface(page);
+  await expect(page.locator('#geo-status')).toContainText('Listo: 177 países y territorios. 4 con relaciones.');
+  // Home view: no numbers yet (as on the classic globe, they appear from 1.4×); the Colombia–Brazil connection is drawn.
+  await expect(page.locator('.geo-gl-label')).toHaveCount(0);
+  await expect.poll(() => countColour(page, [233, 196, 106])).toBeGreaterThan(30);
+  // Layers: without «Conexiones entre lugares» the connection disappears; it comes back with it.
+  await openGeoDrawer(page);
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  await page.locator('#geo-layers').getByLabel('Conexiones entre lugares').uncheck();
+  await page.locator('#geo-drawer-toggle').click();
+  await expect.poll(() => countColour(page, [233, 196, 106])).toBe(0);
+  await openGeoDrawer(page);
+  await page.locator('#geo-layers').getByLabel('Conexiones entre lugares').check();
+  await expect.poll(() => countColour(page, [233, 196, 106])).toBeGreaterThan(30);
+  await page.locator('#geo-drawer-toggle').click();
+  // Zoomed in: the number of relations next to each bubble.
+  await page.click('#geo-zoom-in');
+  await expect(page.locator('.geo-gl-label')).toHaveText(['1', '1', '1', '1']);
+  // The bubble of a place with signals only, at its label point, over the selected country.
+  await page.fill('#geo-search', 'peru');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-gl')).toHaveAttribute('data-focus', 'geo:country:PE');
+  const label = page.locator('.geo-gl-label', { hasText: 'Perú · 1' });
+  await expect(label).toHaveCount(1);
+  await page.waitForTimeout(900); // focus animation (650 ms)
+  const [l, s] = [await label.boundingBox(), await surface.boundingBox()];
+  // The label starts 3 px right of a bubble of radius 6 (one relation): its centre is 9 px to the left.
+  await expect.poll(async () => near(await surfacePixel(page, (l.x - 9 - s.x) / s.width, (l.y + l.height / 2 - s.y) / s.height), [123, 129, 190])).toBe(true);
+});
+
+test('motor «Automático» (predeterminado): MapLibre si el navegador dibuja WebGL con aceleración', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } }); // no saved choice
+  const page = await context.newPage();
+  const requests = [];
+  page.on('request', r => requests.push(r.url()));
+  await page.goto('/#globe');
+  await expect(await globeSurface(page)).toBeVisible();
+  await openGeoDrawer(page);
+  await expect(page.locator('#geo-engine')).toHaveValue('auto');
+  await expect(page.locator('#geo-engine-note')).toContainText('Ahora: MapLibre.');
+  expect(await page.evaluate(() => localStorage.getItem('videoscope:globe-engine'))).toBeNull();
+  expect(requests.filter(u => !u.startsWith('http://127.0.0.1:4173/'))).toEqual([]);
+  await context.close();
+});
+
+test('motor «Automático» sin WebGL acelerado: el clásico, sin alarma ni descargas, y MapLibre se puede forzar', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  // This browser answers as one that would draw WebGL by software.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, opts, ...rest) { return /webgl/i.test(type) && opts?.failIfMajorPerformanceCaveat ? null : original.call(this, type, opts, ...rest); };
+  });
+  const requests = [];
+  page.on('request', r => requests.push(r.url()));
+  await page.goto('/#globe');
+  await expect(page.locator('#geo-status')).toContainText('Listo: 177 países y territorios');
+  await expect(page.locator('#geo-status')).not.toHaveClass(/error/);
+  await expect(page.locator('#geo-canvas')).toHaveCSS('visibility', 'visible');
+  await expect(page.locator('#geo-gl')).toBeHidden();
+  expect(requests.some(u => u.includes('/vendor/maplibre/'))).toBe(false);
+  await openGeoDrawer(page);
+  await expect(page.locator('#geo-engine-note')).toContainText('Automático: se usa el clásico. Este navegador no dibuja WebGL con aceleración');
+  await expect(page.locator('#geo-engine-note')).not.toHaveClass(/error/);
+  // Chosen explicitly, MapLibre works even without acceleration.
+  await page.selectOption('#geo-engine', 'gl');
+  await expect(page.locator('#geo-gl')).toHaveAttribute('data-ready', '', { timeout: 20000 });
+  await expect(page.locator('#geo')).toHaveAttribute('data-engine', 'gl');
+  await context.close();
+});
+
+test('cambiar de motor conserva la vista: el país del centro sigue siendo el mismo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await withEngine(page, 'gl');
+  await page.goto('/#globe');
+  const gl = await globeSurface(page);
+  await page.fill('#geo-search', 'japon');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-gl')).toHaveAttribute('data-focus', 'geo:country:JP');
+  await page.waitForTimeout(900);
+  await gl.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Elige un lugar');
+  // To the classic engine: Intro selects the country at the centre, Japan.
+  await openGeoDrawer(page);
+  await page.selectOption('#geo-engine', 'classic');
+  await expect(page.locator('#geo-canvas')).toHaveCSS('visibility', 'visible');
+  await page.locator('#geo-canvas').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#geo-status')).toContainText('Seleccionado: Japón');
+  await page.keyboard.press('Escape');
+  // And back to MapLibre, from the classic view.
+  await openGeoDrawer(page);
+  await page.selectOption('#geo-engine', 'gl');
+  await expect(page.locator('#geo')).toHaveAttribute('data-engine', 'gl');
+  await gl.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#geo-status')).toContainText('Seleccionado: Japón');
+  // Announced like the classic canvas.
+  await expect(gl).toHaveAttribute('role', 'application');
+  await expect(gl).toHaveAttribute('aria-roledescription', 'globo interactivo');
 });
 
 test('motor MapLibre sin WebGL: vuelve solo al globo clásico, lo explica y todo sigue funcionando', async ({ page }) => {

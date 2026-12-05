@@ -89,7 +89,7 @@ test('señales de monetización: lo que se puede y no se puede saber, cada seña
 });
 
 test('señales de monetización en Pixel 5 sin desbordes ni objetivos pequeños', async ({ browser }) => {
-  const context = await browser.newContext({ ...devices['Pixel 5'] });
+  const context = await browser.newContext({ ...devices['Pixel 5'], storageState: test.info().project.use.storageState }); // engine of this project
   const page = await context.newPage();
   const calls = [];
   await setup(page, calls);

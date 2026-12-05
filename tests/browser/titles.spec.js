@@ -98,7 +98,7 @@ test('estructura de títulos: método visible, por canal, términos, título pro
 });
 
 test('estructura de títulos en móvil: tablas desplazables sin desbordar la página', async ({ browser }) => {
-  const context = await browser.newContext({ ...devices['Pixel 5'] });
+  const context = await browser.newContext({ ...devices['Pixel 5'], storageState: test.info().project.use.storageState }); // engine of this project
   const page = await context.newPage();
   await mockYouTube(page, []);
   await addReferences(page);
