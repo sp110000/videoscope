@@ -11,7 +11,8 @@ export const CERTAINTY = {
   alta: 'Alta (dato oficial)',
   media: 'Media (calculada con fronteras simplificadas 1:110m)',
   baja: 'Baja (mención en un texto)',
-  'muy-baja': 'Muy baja (nombre ambiguo en un texto)'
+  'muy-baja': 'Muy baja (nombre ambiguo en un texto)',
+  atribuida: 'Atribuida por GDELT al medio (no verificada)'
 };
 
 export const GEO_RELATIONS = {
@@ -29,6 +30,8 @@ export const GEO_RELATIONS = {
     note: 'search.list con regionCode: lo que YouTube muestra a espectadores de ese país. No indica tema, origen ni lugar de grabación.' },
   audiencia: { label: 'Audiencia de tu canal por país', provenance: 'authorized', certainty: 'alta', persisted: false,
     note: 'YouTube Analytics API, dimensión country, con tu autorización OAuth: país del espectador según YouTube. «ZZ» (no identificado) no se asigna a ningún lugar.' },
+  'prensa-pais': { label: 'Noticia de un medio del país', provenance: 'press', certainty: 'atribuida', persisted: false,
+    note: 'GDELT DOC 2.0: artículo publicado por un medio al que GDELT asigna este país. Es el país del medio, no el lugar del que trata la noticia. Sólo titular y enlace, en memoria.' },
   'pais-fuente': { label: 'País declarado de una fuente', provenance: 'observation', certainty: 'declarada', persisted: true,
     note: 'País que escribiste para la fuente en el directorio. Describe la fuente, no cada noticia.' }
 };
@@ -37,7 +40,8 @@ export const PROVENANCE_GROUPS = {
   propia: { label: 'Propia (tus asociaciones y fuentes)', provenance: ['plan', 'observation'] },
   oficial: { label: 'Oficial de YouTube (en vivo)', provenance: ['official'] },
   autorizada: { label: 'Autorizada (OAuth)', provenance: ['authorized'] },
-  calculo: { label: 'Cálculo propio (menciones)', provenance: ['calculation'] }
+  calculo: { label: 'Cálculo propio (menciones)', provenance: ['calculation'] },
+  prensa: { label: 'Prensa del país (GDELT, en vivo)', provenance: ['press'] }
 };
 
 /** Object types that can carry place associations (record.places). */
@@ -122,7 +126,7 @@ export function relationProblems(r) {
 
 /**
  * Collects every geographic relation with evidence from local records and in-memory API observations.
- * observations = { videos, channels, regionResults, audience } (see geo-observations.js).
+ * observations = { videos, channels, regionResults, audience, news } (see geo-observations.js).
  */
 export function collectRelations({ records = [], observations = {}, gazetteer, countries = [] }) {
   const relations = [], rejected = [], unresolved = [];
@@ -170,6 +174,10 @@ export function collectRelations({ records = [], observations = {}, gazetteer, c
   for (const rr of observations.regionResults || []) {
     for (const v of rr.items || []) push(make('resultados-region', `geo:country:${rr.regionCode}`, { ref: `yt:video:${v.id}`, kind: 'video', type: 'video', title: v.title || v.id },
       { source: 'YouTube Data API · search.list (regionCode)', evidence: `Resultado para «${rr.query}» con regionCode=${rr.regionCode}`, at: rr.fetchedAt }));
+  }
+  for (const n of observations.news || []) {
+    for (const a of n.items || []) push(make('prensa-pais', `geo:country:${n.regionCode}`, { ref: `news:${a.url}`, kind: 'news', type: 'news', title: `${a.title} (${a.domain})` },
+      { source: 'GDELT Project · API DOC 2.0 (sourcecountry)', evidence: `Medio ${a.domain}${a.language ? ` · ${a.language}` : ''}${n.topic ? ` · tema «${n.topic}»` : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));
   }
   for (const report of observations.audience || []) collectAudience(report, { ref: `memoria:${report.id}`, kind: 'report', type: 'analytics-import', title: `${report.title} (sin guardar)` }, gazetteer, push, unresolved);
   return { relations, rejected, unresolved };

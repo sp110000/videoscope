@@ -2,6 +2,14 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.27.0] — 2026-12-05 — Publicada en `main` (caché v46)
+
+- **Noticias del país (GDELT):** el panel de cada país tiene la sección «Qué se cuenta allí», con titulares de medios de ese país según la API DOC 2.0 del GDELT Project (gratis, sin cuenta ni clave). Se puede filtrar por tema y por periodo (24 h, 3 días o 7 días). La primera consulta se hace al pulsar; «Cargar noticias al elegir un país» las carga solas al elegir cada país.
+- **En el grafo:** cada titular es una señal del país de tipo «Noticia de un medio del país», con fuente, fecha y certeza «atribuida por GDELT al medio». Es el país del medio, no el lugar del que trata la noticia. Las señales viven sólo en memoria. «Usar como evidencia» guarda el titular y su enlace en una investigación (a favor, en contra o de contexto), a través de la capa de acciones y con registro en la auditoría.
+- **Límites:** GDELT acepta una consulta cada 5 segundos por conexión. VideoScope espacía las consultas, reintenta una vez y explica el límite (incluido el caso de una VPN o una red compartida). Las respuestas se guardan 15 minutos en memoria para no repetir la misma consulta.
+- **Seguridad y privacidad:** la política de seguridad del sitio permite ahora `https://api.gdeltproject.org`. La política de privacidad explica qué se envía a GDELT: país, periodo, tema y la IP de tu conexión; nunca tu clave ni tus datos locales.
+- Probado con respuestas sintéticas de GDELT (pruebas unitarias y de navegador). Desde el entorno de desarrollo, GDELT respondió con datos reales de medios colombianos, pero aún no se ha validado su frescura con uso real.
+
 ## [0.26.0] — 2026-12-05 — Publicada en `main` (caché v45)
 
 - **Barra flotante del globo y del mapa más compacta** (pantallas anchas): unas 2 filas en lugar de 4 a 1280 px. Los botones y campos son más pequeños (siguen midiendo al menos 24 px), los nombres «Buscar lugar» y «Región» quedan sólo para lectores de pantalla y se quitan los enlaces Grafo y Centro de mando de la barra, que ya están en la fila de pantallas. El botón de la pantalla abierta queda resaltado sin animación.

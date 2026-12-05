@@ -10,6 +10,7 @@ import { describePopular, fetchMostPopular, searchYouTube } from './youtube.js';
 import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf } from './geo-state.js';
 import { selectPlace } from './geo-render.js';
 import { requireAccess } from './geo-access.js';
+import { newsBlock } from './geo-news-ui.js';
 
 // ---------- list (navigation without the map) ----------
 export function renderList() {
@@ -382,6 +383,9 @@ export function renderPanel() {
   signalGroups(seenSec, ['resultados-region', 'disponibilidad'], 'Aún no hay consultas para este país.');
   seenSec.append(popularBlock(key), youtubeBlock(key));
 
+  const pressSec = section('press', 'Qué se cuenta allí', 'Titulares de medios de este país según GDELT. Es el país del medio, no el lugar del que trata cada noticia.');
+  pressSec.append(newsBlock(key, renderPanel));
+
   const compSec = section('competition', 'Quién compite allí', 'Canales cuyo propietario declara este país. Es el país del canal, no el de su audiencia.');
   signalGroups(compSec, ['pais-canal'], 'Ningún canal observado declara este país. En Canales, «Actualizar ahora» carga el país declarado de tus referencias.');
 
@@ -392,7 +396,7 @@ export function renderPanel() {
   const list = el('ul', undefined, 'geo-dossier');
   for (const [r, rec] of dossier.sort((a, b) => ['research', 'hypothesis', 'decision'].indexOf(a[1].type) - ['research', 'hypothesis', 'decision'].indexOf(b[1].type))) list.append(dossierItem(r, rec));
   knowSec.append(list);
-  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia'].includes(r.relation));
+  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia', 'prensa-pais'].includes(r.relation));
   knowSec.append(el('h4', `Otras señales relacionadas (${other.length})`));
   signalGroups(knowSec, ['mencion', 'ubicacion-declarada', 'pais-fuente'], 'Sin otras señales con las capas y filtros actuales.');
 
