@@ -10,7 +10,8 @@ Sistema operativo de inteligencia y crecimiento para creadores de video. Es una 
   - operan VideoScope por lugares, con expedientes, señales con fuente, fecha y certeza, y conexiones;
   - permiten crear hipótesis, decisiones y proyectos desde un país;
   - incluyen navegación sin mapa;
-  - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md)).
+  - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md));
+  - vista opcional «Calles» con el mapa de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargada sólo al pedirla.
 - **Descubrir y Canales:**
   - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;
   - canales de referencia con notas;

@@ -80,6 +80,21 @@ Por qué la opción propia:
 
 Límites asumidos: no hay teselas, relieve, ciudades ni fronteras subnacionales. Si se necesitan, la ruta es MapLibre con estilo y glifos autoalojados.
 
+## Vista «Calles» (0.31.0)
+Mapa de calles de OpenStreetMap, opcional. El Globo 3D y el Mapa 2D propios no cambian y siguen sin WebGL ni terceros.
+
+- **Ruta:** `#streets` es la vista `map` con `data-basemap="streets"` (alias en `views.js`). Comparte la barra, los paneles, el panel del país y la selección; el canvas propio queda oculto debajo y vuelve con «Mapa 2D».
+- **Biblioteca:** MapLibre GL JS 6.21.0 (BSD-3) copiada sin cambios en `docs/vendor/maplibre/`, con huellas SHA-256 comprobadas por las pruebas ([README](docs/vendor/maplibre/README.md)). Se importa sólo al cargar el mapa de calles; el Service Worker la guarda tras el primer uso, no al instalar.
+- **CSP:** sólo se añadieron `https://tiles.openfreemap.org` y `https://tiles.versatiles.org` a `connect-src`. El worker de MapLibre 6 es un módulo del mismo sitio, así que no hace falta `blob:` ni `worker-src`. Comprobado en Chromium con los estilos reales de ambos proveedores: ninguna violación de CSP. No se ha comprobado en Firefox ni Safari.
+- **Proveedores** (`streets.js`), gratuitos, sin clave ni cuenta, con sus propios estilos:
+  - **OpenFreeMap** (predeterminado): código MIT, esquema OpenMapTiles, estilos «liberty» (claro, parecido a OpenStreetMap) y «dark». Declara no tener límite de uso; se sostiene con donaciones y no garantiza disponibilidad.
+  - **VersaTiles** (alternativo): código MIT, esquema Shortbread, estilos CC0 «colorful» y «colorful-dark». Servidor de demostración sin garantía. Su estilo pide proyección de globo; «Calles» lo muestra plano.
+- **Privacidad:** nada se pide al proveedor hasta pulsar «Cargar mapa de calles» (o haber elegido «Cargar sin preguntar»). El proveedor recibe la IP y la zona que se mira.
+- **Créditos:** escritos por VideoScope (no se inserta el HTML de atribución del proveedor), siempre visibles abajo, con el enlace «Reportar un error del mapa» a openstreetmap.org/fixthemap.
+- **Fallos:** sin WebGL, sin conexión, error del proveedor o 30 s sin respuesta: se explica, se ofrece el otro proveedor y la vuelta al Mapa 2D.
+- **Encuadre:** al elegir un país, el mapa se ajusta a su recuadro de Natural Earth, dejando sitio al panel. Los países que cruzan el antimeridiano se centran en su punto de etiqueta.
+- **Límites:** un clic en el mapa de calles no selecciona un país (las fronteras 1:110m no coinciden con el detalle de calle). No hay tráfico: no existe una fuente mundial abierta y gratuita. La autonomía sin terceros (archivo PMTiles propio) es la fase 3.
+
 ## Datos geográficos
 `docs/data/countries-110m.json` contiene 177 unidades y se genera con `scripts/build-geo.mjs` (sólo para desarrollo):
 - **Origen:** Natural Earth 1:110m Admin 0 Countries, versión v5.1.2 (la página de descarga la anuncia como 5.1.1). SHA-256 del GeoJSON de origen: `6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f`.

@@ -13,7 +13,7 @@ test('la Tierra es la vista de inicio y ocupa casi toda la pantalla; ninguna vis
   await expect(page.locator('#view-title')).toHaveText('Globo 3D');
   const links = page.locator('.sidebar nav a');
   // The menu keeps the Earth (globe and map); every other screen opens from the globe's panel buttons.
-  expect(await links.evaluateAll(as => as.map(a => a.getAttribute('href')))).toEqual(['#globe', '#map']);
+  expect(await links.evaluateAll(as => as.map(a => a.getAttribute('href')))).toEqual(['#globe', '#map', '#streets']);
   await expect(links.first()).toHaveAttribute('href', '#globe');
   await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox())?.height || 0).toBeGreaterThan(900 * 0.55);
   // Every existing view still opens, and an unknown anchor falls back to the Earth.

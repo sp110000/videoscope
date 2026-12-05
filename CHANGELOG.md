@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.31.0] — 2026-12-05 — Publicada en `main` (caché v53)
+
+- **Nueva vista «Calles»:** mapa de calles, edificios, ríos y lugares de OpenStreetMap, junto a «Globo 3D» y «Mapa 2D» (menú y barra). Comparte la barra, los paneles, el panel del país y la selección: al elegir un país, el mapa lo encuadra dejando sitio al panel. Los botones +, − y ⟲ actúan sobre el mapa de calles. El Globo 3D y el Mapa 2D propios no cambian.
+- **Sin coste, sin clave y bajo demanda:** el mapa viene de OpenFreeMap (predeterminado) o VersaTiles (alternativo), ambos gratuitos y de código abierto, con estilo claro (parecido a OpenStreetMap) u oscuro, elegibles en «☰ Capas, vista y lugares». Nada se pide al proveedor hasta pulsar «Cargar mapa de calles»; la opción «Cargar sin preguntar en este dispositivo» lo evita en adelante. Un aviso explica que el proveedor recibe la IP y la zona que se mira.
+- **MapLibre GL JS 6.21.0 (BSD-3) servido desde este sitio**, copiado sin cambios y verificado con huellas SHA-256 en las pruebas. Se descarga sólo al usar «Calles» y queda guardado para la próxima vez. La política de seguridad sólo añade los dos proveedores: el programa del mapa no necesita `blob:` ni otros permisos.
+- **Créditos y errores del mapa:** créditos de OpenStreetMap y del proveedor siempre visibles abajo, escritos por VideoScope, con «Reportar un error del mapa» (openstreetmap.org/fixthemap). Si el proveedor falla, no hay WebGL o no hay conexión, la vista lo explica, ofrece el otro proveedor y la vuelta al Mapa 2D. Cambiar de proveedor o estilo conserva la zona que mirabas.
+- **Límites:** un clic en el mapa de calles no selecciona un país; no hay datos de tráfico (no existe una fuente mundial abierta y gratuita). Probado con respuestas sintéticas de los proveedores (pruebas unitarias y de navegador, también en móvil y con auditoría de accesibilidad) y, a mano, con OpenFreeMap y VersaTiles reales en Chromium. No se ha probado en Firefox ni Safari.
+- Ayuda, privacidad y GEO.md actualizados.
+
 ## [0.30.2] — 2026-12-05 — Publicada en `main` (caché v52)
 
 - **Corregido «can't access property "toLocaleString", cmp.ratio is undefined» al investigar las subidas de un canal:** la etiqueta de «Comparación en el canal» se preparaba para todos los casos a la vez, y un video sin proporción (publicado hace muy poco, sin duración o con pocos videos para comparar) detenía toda la lista. Ahora esos videos muestran «Muy reciente para comparar», «Sin datos suficientes» o «Sin datos para comparar», y los demás su proporción. Prueba de navegador nueva con un video de hoy y otro sin duración, que fallaba antes de la corrección.

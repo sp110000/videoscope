@@ -1,7 +1,8 @@
 // Geographic interface: Globe 3D and Map 2D over the same objects, actions and selection as the rest of
 // VideoScope. Loaded on demand (dynamic import) when one of those views opens; nothing else depends on it.
 // Rendering: Canvas 2D (orthographic and equirectangular projections), no WebGL, no tiles, no third-party
-// requests. See GEO.md for the technology evaluation and the data-integrity rules.
+// requests. The optional «Calles» view (geo-streets.js) is the exception: a street map of OpenStreetMap, loaded only
+// when asked. See GEO.md for the technology evaluation and the data-integrity rules.
 // Split into geo-state.js (state and helpers), geo-render.js (canvas) and geo-panel.js (panel and list).
 import { listAllRecords } from './db.js';
 import { buildGraph, isPlaceKey } from './ontology.js';
@@ -14,6 +15,7 @@ import { shading, loadRelief, requestDraw, resize, focusPlace, selectPlace, bind
 import { renderList, renderPanel } from './geo-panel.js';
 import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
+import { initStreets, setStreets, streetsActive, streetsReset, streetsZoom } from './geo-streets.js';
 
 
 // ---------- data ----------
@@ -96,9 +98,10 @@ export function buildControls() {
   const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) { if (hit.key !== S.selected) selectPlace(hit.key); } else status(`No se encontró «${search.value}».`, true); };
   search.addEventListener('change', go);
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-  $('geo-zoom-in').addEventListener('click', () => setZoom(S.zoom * 1.4));
-  $('geo-zoom-out').addEventListener('click', () => setZoom(S.zoom / 1.4));
-  $('geo-reset').addEventListener('click', resetView);
+  // In «Calles» the same buttons act on the street map.
+  $('geo-zoom-in').addEventListener('click', () => (streetsActive() ? streetsZoom(1) : setZoom(S.zoom * 1.4)));
+  $('geo-zoom-out').addEventListener('click', () => (streetsActive() ? streetsZoom(-1) : setZoom(S.zoom / 1.4)));
+  $('geo-reset').addEventListener('click', () => (streetsActive() ? streetsReset() : resetView()));
   const rotate = $('geo-rotate');
   S.autoRotate = rotate.checked = !reduceMotion() && rotate.checked;
   rotate.addEventListener('change', () => { S.autoRotate = rotate.checked; requestDraw(); });
@@ -142,10 +145,12 @@ export function renderUnresolved() {
 export function setImmersive() { document.body.classList.toggle('geo-immersive', !S.noMap); }
 
 export function onView(view) {
+  setStreets(view === 'map' && document.body.dataset.basemap === 'streets');
   if (!['globe', 'map'].includes(view)) return;
   if (S.mode !== view) { S.mode = view; S.zoom = 1; S.panX = 0; S.panY = 0; }
   $('geo-canvas').setAttribute('aria-roledescription', view === 'globe' ? 'globo interactivo' : 'mapa interactivo');
-  for (const a of document.querySelectorAll('[data-geo-mode]')) a.setAttribute('aria-current', String(a.dataset.geoMode === view));
+  const mode = streetsActive() ? 'streets' : view;
+  for (const a of document.querySelectorAll('[data-geo-mode]')) a.setAttribute('aria-current', String(a.dataset.geoMode === mode));
   resize();
   if (S.selected) focusPlace(S.selected);
   renderPanel();
@@ -187,6 +192,7 @@ export async function initGeo() {
   for (const event of ['videoscope:objects-changed', 'videoscope:records-replaced', 'videoscope:geo-observations']) window.addEventListener(event, () => refreshData().then(renderUnresolved).catch(console.error));
   window.addEventListener('videoscope:view-changed', e => onView(e.detail.view));
   window.addEventListener('videoscope:selection-changed', e => onExternalSelection(e.detail));
+  initStreets();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) requestDraw(); });
   await refreshData();
   renderUnresolved();
