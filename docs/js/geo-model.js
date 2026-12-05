@@ -32,6 +32,8 @@ export const GEO_RELATIONS = {
     note: 'YouTube Analytics API, dimensión country, con tu autorización OAuth: país del espectador según YouTube. «ZZ» (no identificado) no se asigna a ningún lugar.' },
   'prensa-pais': { label: 'Noticia de un medio del país', provenance: 'press', certainty: 'atribuida', persisted: false,
     note: 'GDELT DOC 2.0: artículo publicado por un medio al que GDELT asigna este país. Es el país del medio, no el lugar del que trata la noticia. Sólo titular y enlace, en memoria.' },
+  'prensa-menciona': { label: 'Noticia que menciona el país', provenance: 'press', certainty: 'baja', persisted: false,
+    note: 'Lote de 15 minutos de GDELT (GKG 2.1): GDELT detectó automáticamente un lugar de este país en el texto del artículo. Puede ser un lugar secundario o un error de detección; no es el país del medio. Sólo titular y enlace, en memoria.' },
   'pais-fuente': { label: 'País declarado de una fuente', provenance: 'observation', certainty: 'declarada', persisted: true,
     note: 'País que escribiste para la fuente en el directorio. Describe la fuente, no cada noticia.' }
 };
@@ -176,8 +178,13 @@ export function collectRelations({ records = [], observations = {}, gazetteer, c
       { source: 'YouTube Data API · search.list (regionCode)', evidence: `Resultado para «${rr.query}» con regionCode=${rr.regionCode}`, at: rr.fetchedAt }));
   }
   for (const n of observations.news || []) {
-    for (const a of n.items || []) push(make('prensa-pais', `geo:country:${n.regionCode}`, { ref: `news:${a.url}`, kind: 'news', type: 'news', title: `${a.title} (${a.domain})` },
-      { source: 'GDELT Project · API DOC 2.0 (sourcecountry)', evidence: `Medio ${a.domain}${a.language ? ` · ${a.language}` : ''}${n.topic ? ` · tema «${n.topic}»` : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));
+    for (const a of n.items || []) {
+      const subject = { ref: `news:${a.url}`, kind: 'news', type: 'news', title: `${a.title} (${a.domain})` };
+      if (n.kind === 'mencion') push(make('prensa-menciona', `geo:country:${n.regionCode}`, subject,
+        { source: 'GDELT Project · lote de 15 minutos (GKG 2.1, lugares detectados)', evidence: `Lugar detectado: ${(a.placeNames || []).join('; ') || 'sin nombre'} · medio ${a.domain}`, at: a.seenAt || n.fetchedAt, value: a.url }));
+      else push(make('prensa-pais', `geo:country:${n.regionCode}`, subject,
+        { source: 'GDELT Project · API DOC 2.0 (sourcecountry)', evidence: `Medio ${a.domain}${a.language ? ` · ${a.language}` : ''}${n.topic ? ` · tema «${n.topic}»` : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));
+    }
   }
   for (const report of observations.audience || []) collectAudience(report, { ref: `memoria:${report.id}`, kind: 'report', type: 'analytics-import', title: `${report.title} (sin guardar)` }, gazetteer, push, unresolved);
   return { relations, rejected, unresolved };

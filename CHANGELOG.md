@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.28.0] — 2026-12-05 — Publicada en `main` (caché v48)
+
+- **Respaldo de noticias sin límite de consultas:** en «Qué se cuenta allí», el bloque «Respaldo: último lote de 15 minutos» descarga, al pulsar, el último archivo GKG 2.1 que GDELT publica cada 15 minutos, de fuentes en inglés y de fuentes traducidas desde 65 idiomas (unos 7 MB). El navegador lo descomprime y muestra los artículos que nombran un lugar del país, con titular en el idioma original, medio, idioma, hora y lugar detectado. Una descarga sirve para todos los países durante 15 minutos. Si el último lote aún no está disponible, usa el anterior.
+- **En el grafo:** estas noticias son señales «Noticia que menciona el país», de certeza baja (detección automática de lugares de GDELT). Se distinguen de «Noticia de un medio del país» (API DOC). «Usar como evidencia» funciona igual.
+- Cuando la consulta normal falla, el panel remite al respaldo.
+- La política de seguridad permite `https://data.gdeltproject.org`. Privacidad y ayuda actualizadas.
+- Los archivos de fuentes traducidas se sirven por HTTPS con alrededor de una hora de retraso respecto a la lista (medido el 05/12/2026): el respaldo retrocede de 15 en 15 minutos, hasta 2 horas, hasta el último disponible.
+- Probado con lotes sintéticos (pruebas unitarias y de navegador) y de punta a punta en un navegador con los archivos reales de GDELT: 472 artículos en inglés y 938 traducidos, descargados y leídos en 1,2 s; 45 nombran Colombia.
+
 ## [0.27.1] — 2026-12-05 — Publicada en `main` (caché v47)
 
 - **Noticias del país:** cuando GDELT limita una conexión responde «429» sin la cabecera CORS, y el navegador lo ve como un fallo de red; antes VideoScope decía «No se pudo conectar con GDELT». Ahora también reintenta una vez en ese caso y explica la causa probable: el límite de una consulta cada 5 segundos por dirección IP, que con una VPN o una red compartida incluye las consultas de otras personas.

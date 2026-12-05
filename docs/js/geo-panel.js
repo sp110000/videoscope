@@ -396,7 +396,7 @@ export function renderPanel() {
   const list = el('ul', undefined, 'geo-dossier');
   for (const [r, rec] of dossier.sort((a, b) => ['research', 'hypothesis', 'decision'].indexOf(a[1].type) - ['research', 'hypothesis', 'decision'].indexOf(b[1].type))) list.append(dossierItem(r, rec));
   knowSec.append(list);
-  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia', 'prensa-pais'].includes(r.relation));
+  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia', 'prensa-pais', 'prensa-menciona'].includes(r.relation));
   knowSec.append(el('h4', `Otras señales relacionadas (${other.length})`));
   signalGroups(knowSec, ['mencion', 'ubicacion-declarada', 'pais-fuente'], 'Sin otras señales con las capas y filtros actuales.');
 

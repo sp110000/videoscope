@@ -6,6 +6,8 @@ const VIDEO = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL = /^UC[A-Za-z0-9_-]{22}$/;
 const store = { videos: new Map(), channels: new Map(), regionResults: [], audience: [], news: [] };
 const MAX_NEWS_QUERIES = 20;
+// Mentions of countries in GDELT's latest 15-minute batch: one set for the whole globe, replaced on each load.
+let newsMentions = [];
 
 const changed = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('videoscope:geo-observations')); };
 const codes = list => (Array.isArray(list) ? list.filter(c => CODE.test(c)).slice(0, 300) : undefined);
@@ -65,21 +67,31 @@ export function observeAudience(reports) {
 export function clearAudience() { store.audience = []; changed(); }
 
 /** Headlines of media of a country (GDELT), memory only: [{ url, title, domain, language, seenAt }]. */
-export function observeNews({ regionCode, topic = '', items, fetchedAt = new Date().toISOString() }) {
+export function observeNews({ regionCode, topic = '', items, fetchedAt = new Date().toISOString(), kind = 'pais' }) {
   if (!CODE.test(regionCode || '')) return;
   const list = (items || []).filter(i => /^https?:\/\//.test(i?.url || '') && i.title).slice(0, 75)
-    .map(i => ({ url: String(i.url).slice(0, 2000), title: String(i.title).slice(0, 300), domain: String(i.domain || '').slice(0, 120), language: String(i.language || '').slice(0, 40), seenAt: i.seenAt || '' }));
+    .map(i => ({ url: String(i.url).slice(0, 2000), title: String(i.title).slice(0, 300), domain: String(i.domain || '').slice(0, 120), language: String(i.language || '').slice(0, 40), seenAt: i.seenAt || '',
+      placeNames: Array.isArray(i.placeNames) ? i.placeNames.slice(0, 5).map(n => String(n).slice(0, 120)) : [] }));
   const t = String(topic || '').slice(0, 100);
-  store.news = [{ regionCode, topic: t, items: list, fetchedAt }, ...store.news.filter(n => !(n.regionCode === regionCode && n.topic === t))].slice(0, MAX_NEWS_QUERIES);
+  const k = kind === 'mencion' ? 'mencion' : 'pais';
+  store.news = [{ regionCode, topic: t, kind: k, items: list, fetchedAt }, ...store.news.filter(n => !(n.regionCode === regionCode && n.topic === t && n.kind === k))].slice(0, MAX_NEWS_QUERIES);
   changed();
 }
-export const newsFor = (regionCode, topic = '') => store.news.find(n => n.regionCode === regionCode && n.topic === String(topic || '').slice(0, 100)) || null;
+export const newsFor = (regionCode, topic = '', kind = 'pais') => (kind === 'mencion' ? newsMentions.find(n => n.regionCode === regionCode) || null
+  : store.news.find(n => n.regionCode === regionCode && n.topic === String(topic || '').slice(0, 100) && n.kind === kind) || null);
+/** entries: [{ regionCode, items }] for every country named in the batch; one change event. */
+export function observeNewsMentions(entries, fetchedAt = new Date().toISOString()) {
+  newsMentions = (entries || []).filter(e => CODE.test(e?.regionCode || '')).map(e => ({ regionCode: e.regionCode, topic: '', kind: 'mencion', fetchedAt,
+    items: (e.items || []).filter(i => /^https?:\/\//.test(i?.url || '') && i.title).slice(0, 200).map(i => ({ url: String(i.url).slice(0, 2000), title: String(i.title).slice(0, 300),
+      domain: String(i.domain || '').slice(0, 120), language: String(i.language || '').slice(0, 40), seenAt: i.seenAt || '', placeNames: (i.placeNames || []).slice(0, 5).map(n => String(n).slice(0, 120)) })) }));
+  changed();
+}
 
 export function geoObservations() {
-  return { videos: [...store.videos.values()], channels: [...store.channels.values()], regionResults: [...store.regionResults], audience: [...store.audience], news: [...store.news] };
+  return { videos: [...store.videos.values()], channels: [...store.channels.values()], regionResults: [...store.regionResults], audience: [...store.audience], news: [...store.news, ...newsMentions] };
 }
 
 export function clearObservations() {
-  store.videos.clear(); store.channels.clear(); store.regionResults = []; store.audience = []; store.news = [];
+  store.videos.clear(); store.channels.clear(); store.regionResults = []; store.audience = []; store.news = []; newsMentions = [];
   changed();
 }
