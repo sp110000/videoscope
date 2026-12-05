@@ -237,3 +237,26 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index
 /* Restore confirmation checkbox: a 24 px target (it took the full width of the card and 22 px of height). */
 #backup-replace-confirm{flex:none;width:24px;height:24px;min-height:24px}
 @media(min-width:900px){body.geo-immersive:is([data-view=globe],[data-view=map]):has(#geo[data-panel-open]) .geo-view-panel{width:max(360px,min(620px,calc(100vw - 760px)))}}
+/* Compact floating toolbar on wide screens: two short rows; the screen buttons scroll sideways in one row. */
+@media(min-width:900px){
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar{right:auto;width:min(800px,calc(100% - 24px));gap:6px 8px;padding:6px 8px;align-items:center}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .form-label{font-size:0;min-width:0;flex:1 1 150px;gap:0}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar :is(input:not([type=checkbox]),select){font-size:12px;min-height:28px;padding:3px 8px}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .check{font-size:12px}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar :is(.button,.geo-modes a,.geo-panel-buttons button){font-size:12px;min-height:28px;padding:3px 9px;white-space:nowrap}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-modes{padding:2px}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-panel-buttons{flex:1 1 auto;gap:4px}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .check input{width:18px;height:18px;min-height:18px}
+}
+@media(min-width:900px){
+/* Grafo and Centro de mando are already in the screen buttons: the Earth bar keeps only Globo 3D / Mapa 2D. */
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-modes a:not([data-geo-mode]){display:none}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .geo-panel-buttons button{font-size:11.5px;padding:3px 6px}
+}
+@media(min-width:900px){
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar{width:min(920px,calc(100% - 24px))}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .form-label{flex:1 1 110px}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .geo-panel-buttons{flex:1 1 100%}
+}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .geo-panel-buttons button{transition:none}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-toolbar .geo-panel-buttons [aria-expanded=true]{background:#1f4f7a;color:#eef6ff;border-color:#1f4f7a}

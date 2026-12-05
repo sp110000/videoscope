@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.26.0] — 2026-12-05 — Publicada en `main` (caché v45)
+
+- **Barra flotante del globo y del mapa más compacta** (pantallas anchas): unas 2 filas en lugar de 4 a 1280 px. Los botones y campos son más pequeños (siguen midiendo al menos 24 px), los nombres «Buscar lugar» y «Región» quedan sólo para lectores de pantalla y se quitan los enlaces Grafo y Centro de mando de la barra, que ya están en la fila de pantallas. El botón de la pantalla abierta queda resaltado sin animación.
+
 ## [0.25.0] — 2026-12-05 — Publicada en `main` (caché v44)
 
 - **Paneles sobre el globo completos:** el panel empieza bajo la barra flotante aunque ésta ocupe 2 o 3 filas (se mide de nuevo cada vez que cambia de tamaño) y su altura máxima deja ver el final; el desplazamiento queda dentro del panel. Lo mismo para la tarjeta «Acceso a YouTube».
