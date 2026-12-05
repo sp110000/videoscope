@@ -310,6 +310,9 @@ for (const engine of ['classic', 'gl']) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('#geo-hover')).toHaveText('Colombia · sin relaciones con los filtros actuales · división: Meta');
     if (engine === 'gl') await expect(page.locator('.geo-gl-division').first()).toBeVisible();
+    // The country panel does not cover the zoom buttons (needed to get down to the streets).
+    const panel = await page.locator('#geo-panel').boundingBox(), zoom = await page.locator('.geo-zoom').boundingBox();
+    expect(zoom.x + zoom.width).toBeLessThanOrEqual(panel.x);
     // The layer can be turned off in «☰ Capas».
     await openGeoDrawer(page);
     await page.locator('#geo-drawer details.geo-filters > summary').click();

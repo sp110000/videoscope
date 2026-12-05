@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.34.1] — 2026-12-05 — Publicada en `main` (caché v57)
+
+- **Los botones + − ⟲ ya no quedan debajo del panel del país.** En pantallas anchas, con un país elegido, el panel tapaba los botones de zoom y costaba acercarse hasta las calles. Ahora se colocan a la izquierda del panel, y vuelven a su sitio al cerrarlo. La prueba de las divisiones lo comprueba en los dos motores (falla sin el arreglo).
+
 ## [0.34.0] — 2026-12-05 — Publicada en `main` (caché v56)
 
 - **Calles como capa del Globo 3D y del Mapa 2D (paso 3, motor MapLibre):**

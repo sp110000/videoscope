@@ -194,6 +194,7 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-drawer:not(.open){
 body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-drawer .geo-filter-grid{grid-template-columns:1fr}
 body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-panel{position:absolute;z-index:4;top:var(--geo-top,96px);right:12px;bottom:40px;width:min(400px,42%);max-height:none}
 body.geo-immersive:is([data-view=globe],[data-view=map]) #geo:not([data-panel-open]) .geo-panel{display:none}
+body.geo-immersive:is([data-view=globe],[data-view=map]) #geo[data-panel-open] .geo-zoom{right:calc(min(400px,42%) + 24px)}
 }
 .geo-view-options{display:grid;gap:4px;margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.geo-view-options legend{padding:0 4px;font-size:10px;font-weight:800;color:var(--muted)}
 @media(min-width:900px){
