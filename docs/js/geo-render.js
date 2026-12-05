@@ -1,6 +1,7 @@
 // Canvas drawing of the globe and the map: projection, relief, countries, arcs, labels, input and camera.
 // When the MapLibre engine is on (geo-gl.js sets S.gl), requestDraw, focusPlace and the colour rules here drive it instead.
-import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint } from './geo.js';
+import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint, labelFits, withoutOverlap, bubbleBox } from './geo.js';
+import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js';
 import { audienceInCountry } from './geo-model.js';
 import { geoObservations } from './geo-observations.js';
 import { select } from './selection.js';
@@ -49,13 +50,16 @@ export function countryLook(c) {
   };
 }
 
-/** Tooltip over the globe or the map for the country under the pointer (x, y relative to the stage). */
-export function hoverTip(c, x, y, width) {
+/**
+ * Tooltip over the globe or the map for the country under the pointer (x, y relative to the stage), and the division
+ * (department, state, province…) under it when the selected country shows them.
+ */
+export function hoverTip(c, x, y, width, division = null) {
   const tip = $('geo-hover');
   if (!tip) return;
   if (!c) { tip.hidden = true; return; }
   const info = S.places.get(c.key);
-  tip.textContent = `${c.name}${info ? ` · ${info.dossier} en expediente · ${info.signals} señales` : ' · sin relaciones con los filtros actuales'}`;
+  tip.textContent = `${c.name}${info ? ` · ${info.dossier} en expediente · ${info.signals} señales` : ' · sin relaciones con los filtros actuales'}${division ? ` · división: ${division.name}` : ''}`;
   tip.style.left = `${Math.min(width - 220, x + 12)}px`; tip.style.top = `${y + 12}px`; tip.hidden = false;
 }
 
@@ -175,6 +179,7 @@ export function drawReliefGlobe(ctx, proj) {
 export function draw() {
   const { ctx, w, h } = S;
   if (!ctx || !w) return;
+  wantDivisions(requestDraw);
   ctx.setTransform(S.backing, 0, 0, S.backing, 0, 0);
   ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, w, h);
   const proj = projection();
@@ -211,6 +216,8 @@ export function draw() {
     if (c.key === S.selected) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffd166'; ctx.stroke(path); }
   }
   ctx.globalAlpha = 1;
+  const divisions = currentDivisions();
+  if (divisions) drawDivisions(ctx, divisions, proj);
 
   if (S.layers.has('conexiones')) {
     ctx.lineWidth = 1.6;
@@ -244,6 +251,33 @@ export function draw() {
     const c = countryOf(S.selected), [x, y, cos] = proj.project(c.label[0], c.label[1]);
     if (proj.kind !== 'globe' || cos > 0) { ctx.fillStyle = COLORS.text; ctx.fillText(c.name, x + 6, y); }
   }
+}
+
+/** Departments, states or provinces of the selected country: dashed outlines, and the names that fit inside. */
+function drawDivisions(ctx, list, proj) {
+  ctx.save();
+  ctx.lineWidth = 0.8; ctx.strokeStyle = COLORS.division; ctx.setLineDash([3, 2]);
+  for (const d of list) { const path = countryPath(d, proj); if (path) ctx.stroke(path); }
+  ctx.setLineDash([]);
+  ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  ctx.fillStyle = COLORS.text; ctx.shadowColor = COLORS.bg; ctx.shadowBlur = 3;
+  const labels = [];
+  for (const d of list) {
+    const [x, y, cos] = proj.project(d.label[0], d.label[1]);
+    if (proj.kind === 'globe' && cos < 0.1) continue;
+    const [x0] = proj.project(d.bbox[0], d.label[1]), [x1] = proj.project(d.bbox[2], d.label[1]), px = Math.abs(x1 - x0);
+    if (labelFits(px, d.name)) labels.push({ x, y, text: d.name, px });
+  }
+  // Larger divisions first; none over a place bubble or the selected country's name.
+  const obstacles = [];
+  for (const key of new Set([...S.places.keys(), S.selected].filter(Boolean))) {
+    const c = countryOf(key), info = S.places.get(key);
+    if (!c) continue;
+    const [x, y] = proj.project(c.label[0], c.label[1]), n = info?.relations.length || 0;
+    obstacles.push(bubbleBox(x, y, info ? 4 + Math.min(10, Math.sqrt(n) * 2) : 0, key === S.selected ? `${c.name} · ${n}` : String(n)));
+  }
+  for (const l of withoutOverlap(labels.sort((a, b) => b.px - a.px), 4, obstacles)) ctx.fillText(l.text, l.x, l.y);
+  ctx.restore();
 }
 
 export function tick(t) {
@@ -335,6 +369,12 @@ export function placeAtEvent(clientX, clientY) {
   const p = projection().invert(clientX - rect.left, clientY - rect.top);
   return p ? countryAt(p, S.countries) : null;
 }
+/** Division of the selected country under the pointer, when the layer shows them. */
+function divisionAtEvent(clientX, clientY) {
+  const rect = S.canvas.getBoundingClientRect();
+  const p = projection().invert(clientX - rect.left, clientY - rect.top);
+  return p ? divisionAt(p) : null;
+}
 
 // ---------- interaction ----------
 export function bindCanvas() {
@@ -366,7 +406,7 @@ export function bindCanvas() {
     const c = placeAtEvent(e.clientX, e.clientY), key = c?.key || '';
     if (key !== S.hover) { S.hover = key; requestDraw(); }
     const rect = S.canvas.getBoundingClientRect();
-    hoverTip(c, e.clientX - rect.left, e.clientY - rect.top, rect.width);
+    hoverTip(c, e.clientX - rect.left, e.clientY - rect.top, rect.width, key && key === S.selected ? divisionAtEvent(e.clientX, e.clientY) : null);
   });
   const end = e => {
     S.pointers.delete(e.pointerId);

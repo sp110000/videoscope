@@ -42,3 +42,13 @@ export async function surfacePixel(page, fx = 0.5, fy = 0.5) {
   }, [png.toString('base64'), fx, fy]);
 }
 export const centrePixel = page => surfacePixel(page);
+
+/**
+ * Where «Calles» draws (0.34.0): its own street map with the classic engine; the MapLibre engine's map otherwise, with
+ * the streets under our layers. `box` carries data-focus, `canvas` is the map's canvas.
+ */
+export async function streetsMap(page) {
+  return (await globeEngine(page)) === 'classic'
+    ? { box: page.locator('#geo-streets'), canvas: page.locator('#geo-streets-map canvas') }
+    : { box: page.locator('#geo-gl'), canvas: page.locator('#geo-gl canvas.maplibregl-canvas') };
+}

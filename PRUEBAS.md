@@ -62,6 +62,10 @@ Las pruebas automáticas (`npm run test:web` y Playwright) usan datos sintético
     - Elige otro país en la búsqueda. ✅ El mapa se mueve a ese país.
     - En «☰ Capas, vista y lugares» cambia a VersaTiles y al estilo oscuro. ✅ Conserva la zona que mirabas.
     - Vuelve a «Mapa 2D». ✅ Reaparece el mapa propio de Natural Earth.
+    - **Capa de calles en el globo (motor MapLibre):** vuelve al «Globo 3D» y, en «☰ Capas, vista y lugares» › Capas, marca «Calles de OpenStreetMap». ✅ Las calles aparecen sobre el globo, debajo de tus burbujas y conexiones. Abajo, los créditos de OpenStreetMap.
+    - Con un país elegido (Colombia), acércate con + hasta ver calles. ✅ Las fronteras de los países se desvanecen; el país elegido sigue marcado.
+    - Pulsa «Calles». ✅ Es el Mapa 2D con la misma capa, sin volver a preguntar ni cambiar de mapa.
+    - Desmarca la capa. ✅ Vuelve el globo de siempre con los créditos de Natural Earth. Recarga. ✅ La capa vuelve a estar apagada.
 13. **Motor del globo: Automático (MapLibre) y Clásico**
     - En «☰ Capas, vista y lugares» › Vista, mira «Motor del Globo y del Mapa 2D». ✅ Pone «Automático (recomendado)» y la nota acaba en «Ahora: MapLibre.». Si tu navegador no dibuja WebGL con aceleración, la nota dice que se usa el clásico y por qué.
     - Mira el globo con los lugares de los pasos anteriores. ✅ Hay burbujas en los países con relaciones: verde azulado si están en el expediente, violeta si sólo hay señales. Hay conexiones entre los lugares que comparten un objeto.
@@ -71,7 +75,8 @@ Las pruebas automáticas (`npm run test:web` y Playwright) usan datos sintético
     - Activa «Relieve» y «Noche y día». ✅ El relieve encaja con las fronteras (los Andes en Colombia).
     - Con el teclado, llega al globo con Tab y usa las flechas, + y −, Intro y Escape. ✅ Funcionan como en el clásico.
     - Pasa a «Mapa 2D». ✅ Mismo motor, en proyección de Mercator, con el país elegido.
-    - Cambia a «Clásico». ✅ Ves lo mismo en el mismo sitio; el centro del globo se ve algo más pequeño. Recarga. ✅ Sigue el clásico. Vuelve a «Automático».
+    - Elige Colombia. ✅ Aparecen sus departamentos con línea discontinua y sus nombres donde caben. Al pasar el ratón por el centro del país, la etiqueta dice «división: Meta». En «☰ Capas», desmarca «Departamentos, estados y provincias del país elegido». ✅ Desaparecen.
+    - Cambia a «Clásico». ✅ Ves lo mismo en el mismo sitio (también los departamentos); el centro del globo se ve algo más pequeño. En «☰ Capas», «Calles de OpenStreetMap» aparece desactivada y explica que con el clásico se usa la vista «Calles». Recarga. ✅ Sigue el clásico. Vuelve a «Automático».
 14. **Botones de la barra:** con el globo abierto, cada botón abre su panel a la izquierda. ✅ «Ver en el grafo» abre el grafo sin salir del globo.
 
 ## E. Comprobar la ontología

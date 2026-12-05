@@ -16,7 +16,7 @@ import { shading, loadRelief, requestDraw, resize, focusPlace, selectPlace, bind
 import { renderList, renderPanel } from './geo-panel.js';
 import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
-import { initStreets, setStreets, streetsActive, streetsReset, streetsZoom } from './geo-streets.js';
+import { initStreets, setStreets, streetsActive, streetsReset, streetsView, streetsZoom } from './geo-streets.js';
 import { glProblem, initGl, syncGl } from './geo-gl.js';
 
 
@@ -101,7 +101,8 @@ export function buildControls() {
   const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) { if (hit.key !== S.selected) selectPlace(hit.key); } else status(`No se encontró «${search.value}».`, true); };
   search.addEventListener('change', go);
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-  // In «Calles» the same buttons act on the street map; with the MapLibre engine, on its globe or map.
+  // In «Calles» with the classic engine the same buttons act on its own street map; with the MapLibre engine, on its
+  // globe or map (with or without streets).
   $('geo-zoom-in').addEventListener('click', () => (streetsActive() ? streetsZoom(1) : S.gl ? S.gl.zoom(1) : setZoom(S.zoom * 1.4)));
   $('geo-zoom-out').addEventListener('click', () => (streetsActive() ? streetsZoom(-1) : S.gl ? S.gl.zoom(-1) : setZoom(S.zoom / 1.4)));
   $('geo-reset').addEventListener('click', () => (streetsActive() ? streetsReset() : S.gl ? S.gl.reset() : resetView()));
@@ -153,7 +154,7 @@ export function onView(view) {
   if (S.mode !== view) { S.mode = view; S.zoom = 1; S.panX = 0; S.panY = 0; }
   syncGl();
   $('geo-canvas').setAttribute('aria-roledescription', view === 'globe' ? 'globo interactivo' : 'mapa interactivo');
-  const mode = streetsActive() ? 'streets' : view;
+  const mode = streetsView() ? 'streets' : view;
   for (const a of document.querySelectorAll('[data-geo-mode]')) a.setAttribute('aria-current', String(a.dataset.geoMode === mode));
   resize();
   if (S.selected) focusPlace(S.selected);

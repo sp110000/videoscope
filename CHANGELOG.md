@@ -2,6 +2,47 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.34.0] — 2026-12-05 — Publicada en `main` (caché v56)
+
+- **Calles como capa del Globo 3D y del Mapa 2D (paso 3, motor MapLibre):**
+  - en «☰ Capas, vista y lugares» › Capas, «Calles de OpenStreetMap» pone el mapa de calles del proveedor elegido (OpenFreeMap o VersaTiles, gratuitos y sin clave) **debajo** de tus lugares;
+  - se ve sobre el globo y, al acercar, hasta el nivel de calle (zoom 18), y también en el Mapa 2D;
+  - al acercar, los países se aclaran, las fronteras 1:110m se desvanecen y el país elegido sigue marcado;
+  - burbujas, conexiones, puntos, textos, selección, búsqueda y teclado siguen funcionando encima.
+- **«Calles» deja de ser otro mapa:** con el motor MapLibre es un atajo al Mapa 2D con esa capa puesta. Si ya aceptaste el aviso (o marcaste la capa), entra sin volver a preguntar. Con el motor clásico (sin WebGL) la capa aparece desactivada con una nota, y «Calles» sigue mostrando el mapa aparte de 0.31.0: no se quitó nada.
+- **Privacidad de la capa:**
+  - apagada por defecto y no se recuerda al recargar;
+  - nada se pide al proveedor hasta marcarla, y su nota avisa de que el proveedor recibe tu IP y la zona que miras;
+  - los créditos de OpenStreetMap y «Reportar un error del mapa» aparecen mientras está puesta.
+- **Seguridad de la capa:** del estilo del proveedor sólo se usan fuentes, glifos e iconos servidos por su propio host, con nombres propios (`osm:`) que no pueden sustituir las capas de VideoScope. La política de seguridad no cambia. Si el proveedor falla, la capa se apaga sola y lo explica.
+- **Nueva capa «Departamentos, estados y provincias del país elegido»** (encendida, en los dos motores):
+  - al elegir un país se dibujan sus divisiones de primer nivel con línea discontinua y sus nombres donde caben, sin taparse entre sí ni tapar las burbujas;
+  - al pasar el ratón, la etiqueta dice en qué división estás (p. ej. «división: Meta»);
+  - **datos:** Natural Earth 1:10m Admin 1 v5.1.2 (dominio público), simplificados a unos 1 km con `scripts/build-regions.mjs`, un archivo por país (177 países, 4134 divisiones; Colombia pesa 12 KB comprimido), servidos por este sitio;
+  - se descargan sólo al elegir un país y el Service Worker los guarda para usarlos sin conexión;
+  - son dibujo y orientación: no son lugares de la ontología y no se les asocia nada.
+- **Pruebas:**
+  - unitarias:
+    - filtro del estilo del proveedor;
+    - opacidades al acercar;
+    - los 177 archivos de divisiones;
+    - divisiones con sus ciudades (Medellín → Antioquia, Múnich → Bayern, Los Ángeles → California);
+    - datos dañados descartados;
+    - textos sin solaparse.
+  - de navegador:
+    - la capa de calles en el globo con un proveedor simulado (píxeles, créditos, nombre accesible, «Calles» sin volver a preguntar);
+    - su estado desactivado en el clásico;
+    - las divisiones en los dos motores (sólo se piden al propio sitio y al elegir un país).
+  - Pasan 222 unitarias y 142 de navegador.
+  - Además se comprobó a mano con OpenFreeMap real en Chromium: calles sobre el globo y a nivel de calle en Antioquia, sin contactar otros hosts.
+- **Límites:**
+  - con la capa puesta y a partir del zoom 7, un clic no selecciona país (la búsqueda, la lista y el teclado sí);
+  - el relieve propio se oculta mientras se ven las calles;
+  - las divisiones tienen una precisión de alrededor de 1 km;
+  - el relieve detallado (modelo de elevación) aún no existe;
+  - probado sólo en Chromium.
+- Ayuda, privacidad, GEO.md, SECURITY.md, README y PRUEBAS.md (pasos 12 y 13) actualizados.
+
 ## [0.33.0] — 2026-12-05 — Publicada en `main` (caché v55)
 
 - **El motor MapLibre pasa a ser el principal, con el clásico de respaldo.** En «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D» hay tres opciones:

@@ -1,4 +1,4 @@
-# Inteligencia geográfica de VideoScope (0.6.0, revisada 2026-12-04)
+# Inteligencia geográfica de VideoScope (0.6.0, revisada 2026-12-05)
 
 El globo y el mapa son otra forma de operar VideoScope, no una aplicación aparte:
 - usan los mismos objetos de la ontología ([ONTOLOGY.md](ONTOLOGY.md));
@@ -78,7 +78,7 @@ Por qué la opción propia:
 2. No añade dependencias ni hosts a la CSP.
 3. Pesa menos que cualquiera de las alternativas.
 
-Límites asumidos: no hay teselas, relieve, ciudades ni fronteras subnacionales. Si se necesitan, la ruta es MapLibre con estilo y glifos autoalojados.
+Límites asumidos entonces: no hay teselas, relieve, ciudades ni fronteras subnacionales (desde 0.34.0 hay divisiones de primer nivel y calles opcionales; ver «Calles y departamentos»). Si se necesitan, la ruta es MapLibre con estilo y glifos autoalojados.
 
 Desde 0.32.0 esa ruta empezó: MapLibre es un segundo motor (ver «Motor MapLibre»). Desde 0.33.0 es el principal cuando el navegador dibuja WebGL con aceleración («Automático»). El motor propio sigue como respaldo automático y como opción, sin cambios.
 
@@ -96,6 +96,7 @@ Mapa de calles de OpenStreetMap, opcional. El Globo 3D y el Mapa 2D no dependen 
 - **Fallos:** sin WebGL, sin conexión, error del proveedor o 30 s sin respuesta: se explica, se ofrece el otro proveedor y la vuelta al Mapa 2D.
 - **Encuadre:** al elegir un país, el mapa se ajusta a su recuadro de Natural Earth, dejando sitio al panel. Los países que cruzan el antimeridiano se centran en su punto de etiqueta.
 - **Límites:** un clic en el mapa de calles no selecciona un país (las fronteras 1:110m no coinciden con el detalle de calle). No hay tráfico: no existe una fuente mundial abierta y gratuita. La autonomía sin terceros (archivo PMTiles propio) es la fase 3.
+- **Desde 0.34.0, con el motor MapLibre, «Calles» ya no es otro mapa:** es un atajo al Mapa 2D del mismo motor con la capa «Calles de OpenStreetMap» encendida (ver la sección siguiente). El mapa aparte de esta sección sólo se usa con el motor clásico, que no tiene WebGL.
 
 ## Motor MapLibre del Globo y del Mapa 2D (0.32.0; principal desde 0.33.0)
 Motor de dibujo con WebGL, para poder añadir más adelante calles y relieve detallado sobre el globo (paso 3). Se elige en «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D». No se ha quitado nada: el motor clásico (canvas, sin WebGL) sigue entero, como respaldo y como opción.
@@ -142,6 +143,49 @@ Motor de dibujo con WebGL, para poder añadir más adelante calles y relieve det
   - el lienzo de MapLibre se anuncia como el clásico: `role="application"`, «globo interactivo» o «mapa interactivo», con las instrucciones en su nombre y el estado como descripción;
   - flechas para desplazar (las gestiona MapLibre), + y −, Inicio, Intro (seleccionar el país del centro) y Escape (quitar la selección).
 - **Probado en:** Chromium sin GPU (SwiftShader), escritorio y móvil emulado. Ese Chromium da contexto WebGL aun con `failIfMajorPerformanceCaveat`, así que allí «Automático» usa MapLibre; el caso sin aceleración se prueba simulándolo. No se ha probado en Firefox ni Safari ni en móviles reales, y su rendimiento no se ha medido.
+
+## Calles y departamentos sobre el Globo y el Mapa 2D (0.34.0)
+Paso 3 del plan: las calles y las divisiones del país dejan de ser un mapa aparte y se dibujan como capas encima del globo y del mapa, con el motor MapLibre. No se ha quitado nada: la vista «Calles» y el motor clásico siguen.
+
+### Capa «Calles de OpenStreetMap» (sólo motor MapLibre)
+- **Dónde:** «☰ Capas, vista y lugares» › Capas › «Calles de OpenStreetMap (proveedor)». Apagada por defecto. Con el motor clásico aparece desactivada, con la nota «Necesita el motor MapLibre (WebGL). Con el motor clásico, usa la vista «Calles»».
+- **Qué hace:** descarga el estilo del proveedor elegido (OpenFreeMap o VersaTiles, los mismos de «Calles», gratuitos y sin clave) y añade sus fuentes y capas **debajo** de las nuestras: fronteras, selección, conexiones, burbujas, puntos y textos de VideoScope siguen encima. Se ve sobre el globo 3D y, al acercar, hasta el nivel de calle (zoom máximo 18), y también en el Mapa 2D.
+- **Transición:** al acercar, el relleno de los países pasa de opaco (zoom 3) a casi transparente (zoom 9), las fronteras 1:110m se desvanecen hacia el zoom 7 y el contorno del país elegido se aclara. El océano, la retícula y el relieve propios se ocultan mientras la capa está puesta (el estilo del proveedor ya tiene su suelo y su agua).
+- **Filtro del estilo** (`providerStyle` en `globe-gl.js`):
+  - sólo se aceptan fuentes vectoriales, ráster o de relieve cuyas teselas estén en el mismo host del proveedor;
+  - sólo capas de fondo o de esas fuentes;
+  - glifos e iconos sólo del mismo host;
+  - todo se renombra con el prefijo `osm:` para no chocar con lo propio;
+  - un estilo que no tenga esa forma se rechaza.
+  
+  Así la CSP no cambia: sigue permitiendo sólo `tiles.openfreemap.org` y `tiles.versatiles.org`.
+- **Consentimiento y privacidad:**
+  - nada se pide al proveedor hasta marcar la capa (o abrir «Calles» y aceptar el aviso);
+  - la nota de la capa dice que el proveedor recibe la IP y la zona que se mira;
+  - la petición del estilo va sin credenciales y con 30 s de límite;
+  - marcar la capa cuenta como aceptar el aviso de «Calles».
+- **Créditos:** mientras la capa está puesta, el pie muestra OpenStreetMap, el proveedor y «Reportar un error del mapa», escritos por VideoScope. Al quitarla, vuelven los de Natural Earth.
+- **Accesibilidad:** el lienzo se anuncia como «Mapa de calles de OpenStreetMap (proveedor) sobre el Globo/Mapa 2D, con tus lugares», con las mismas teclas. Con la capa puesta, + y − cambian un nivel entero de zoom.
+- **Fallos:**
+  - sin conexión, error del proveedor o 30 s sin respuesta: la capa se apaga sola y el estado lo explica, con la sugerencia de probar el otro proveedor;
+  - los errores de teselas se avisan como mucho una vez cada 30 s.
+- **Vista «Calles» con este motor:** es el Mapa 2D con la capa puesta. Si ya se aceptó el aviso (o «Cargar sin preguntar», o la capa ya estaba marcada), entra directamente; si no, muestra el aviso de siempre. Si el motor MapLibre falla, «Calles» vuelve al mapa aparte de 0.31.0.
+- **Límites:**
+  - a partir del zoom 7, con la capa puesta, un clic no selecciona país, porque las fronteras 1:110m no coinciden con el detalle de calle; la búsqueda, la lista y el teclado sí;
+  - la calidad y la disponibilidad dependen del proveedor (servicios gratuitos sin garantía);
+  - el relieve detallado (modelo de elevación) aún no existe: es el siguiente paso.
+
+### Capa «Departamentos, estados y provincias» (los dos motores)
+- **Dónde:** «☰ Capas» › «Departamentos, estados y provincias del país elegido». Encendida por defecto.
+- **Qué hace:** al elegir un país, dibuja sus divisiones de primer nivel (departamentos de Colombia, estados de EE. UU., provincias, regiones…) con línea discontinua fina y sus nombres donde caben sin solaparse entre sí, con las burbujas ni con el nombre del país. Al pasar el ratón por el país elegido, la etiqueta añade «· división: nombre».
+- **Datos:** Natural Earth 1:10m Admin 1 – States, Provinces, v5.1.2 (dominio público, «Made with Natural Earth»). SHA-256 del GeoJSON de origen: `22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5`.
+  - `scripts/build-regions.mjs` (sólo desarrollo, sin dependencias) los simplifica con Douglas–Peucker (tolerancia 0,01°, unos 1 km), cuantiza a milésimas de grado y codifica en diferencias.
+  - Sale un archivo por país en `docs/data/regions/` (177 países, 4134 divisiones, 3,1 MB en total; 1,1 MB comprimidos) más `index.json`.
+  - Colombia ocupa 30 KB (12 KB comprimidos); Rusia, el mayor, 267 KB.
+- **Nombres:** el campo `name` de Natural Earth (nombre local habitual, p. ej. «Bayern», «Antioquia»), no `name_es`: en esta versión algunos nombres en español son erróneos (Prizren aparece como «Municipio de Plužine», Tolima como «del Tolima»). Tampoco se usa el tipo de división, que está desactualizado (Amazonas, en Colombia, figura como «Comisaría»).
+- **Bajo demanda y sin terceros:** se descarga `index.json` y el archivo del país sólo al elegir un país con la capa encendida. Ambos son del propio sitio. Quedan en memoria y el Service Worker los guarda al usarlos, así que funcionan sin conexión los países ya vistos. Si falla la descarga, el estado lo dice y no se reintenta en bucle.
+- **Sólo dibujo y orientación:** las divisiones no son lugares de la ontología, no se les asocia nada y no cambian ninguna relación. Las fronteras son *de facto*, como las de los países.
+- **Precisión:** del orden de 1 km. Sirven para orientarse, no para decidir si un punto concreto cae a un lado u otro de un límite.
 
 ## Datos geográficos
 `docs/data/countries-110m.json` contiene 177 unidades y se genera con `scripts/build-geo.mjs` (sólo para desarrollo):
@@ -199,6 +243,17 @@ Técnicas aplicadas:
   - en pantalla: la conexión aparece y desaparece con su capa, la burbuja tiene el color de las señales y los números salen al acercar;
   - «Automático» con y sin aceleración, y el paso de la vista entre motores;
   - respaldo sin WebGL o sin el programa, móvil y accesibilidad.
+- Calles y departamentos (0.34.0):
+  - `tests/globe-gl.test.js`:
+    - filtro del estilo del proveedor (hosts, capas, prefijo `osm:`) y opacidades al acercar;
+    - los 177 archivos de divisiones existen y pesan menos de 400 KB;
+    - decodificación y punto en división (Medellín → Antioquia, Cali → Valle del Cauca, Múnich → Bayern, Los Ángeles → California);
+    - textos sin solaparse.
+  - `tests/browser/streets.spec.js`:
+    - con MapLibre, la capa pinta las calles (proveedor simulado) sobre el globo, cambia créditos y nombre accesible, y «Calles» entra sin volver a preguntar;
+    - con el clásico, la capa aparece desactivada con su nota.
+  - `tests/browser/globe-gl.spec.js` comprueba en los dos motores que las divisiones se piden sólo al elegir un país, sólo al propio sitio, que la etiqueta dice «división: Meta» en el centro de Colombia y que la capa las quita.
+  - Además se comprobó a mano con OpenFreeMap real en Chromium: calles sobre el globo y a nivel de calle en Antioquia, sin otros hosts.
 
 ## Límites conocidos
 - La resolución 1:110m omite microestados e islas pequeñas: las coordenadas que caen ahí no se asignan a ningún país.

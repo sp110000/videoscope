@@ -8,9 +8,9 @@ export const button = (text, onClick, className = 'button secondary') => { const
 export const fmt = iso => (iso ? String(iso).slice(0, 16).replace('T', ' ') : '—');
 export const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 export const STANCES = { favor: 'A favor', contra: 'En contra', neutral: 'Contexto' };
-export const LAYERS_EXTRA = { conexiones: 'Conexiones entre lugares', puntos: 'Puntos de ubicación declarada' };
+export const LAYERS_EXTRA = { conexiones: 'Conexiones entre lugares', puntos: 'Puntos de ubicación declarada', divisiones: 'Departamentos, estados y provincias del país elegido' };
 export const COLORS = { bg: '#050b14', sphere: '#0b1a2e', land: '#1b2a3c', border: 'rgba(150,190,230,0.28)', dossier: '#2a9d8f', signal: '#4b5a92', selected: '#f4a261', grid: 'rgba(120,160,210,0.13)',
-  arcDossier: '#e9c46a', arcChannel: '#e76f51', point: '#ffb703', text: '#e8f1ff' };
+  arcDossier: '#e9c46a', arcChannel: '#e76f51', point: '#ffb703', text: '#e8f1ff', division: 'rgba(232,241,255,0.55)' };
 
 export const S = {
   initialized: false, countries: [], byKey: new Map(), gazetteer: null, records: [], graph: null,

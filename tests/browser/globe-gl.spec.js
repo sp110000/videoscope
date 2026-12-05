@@ -288,3 +288,36 @@ test('motor MapLibre en móvil: cabe, se maneja con los botones y pasa la audito
   await expect(page.locator('#geo-gl')).toHaveAttribute('data-projection', 'mercator');
   expect(await auditView(page)).toEqual([]);
 });
+
+// Departments, states and provinces (Natural Earth 1:10m Admin 1, served by this site): the same in both engines.
+for (const engine of ['classic', 'gl']) {
+  test(`departamentos, estados y provincias del país elegido (motor ${engine === 'gl' ? 'MapLibre' : 'clásico'}): de este sitio y sólo al elegir un país`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await withEngine(page, engine);
+    const requests = [];
+    page.on('request', r => requests.push(new URL(r.url())));
+    await page.goto('/#globe');
+    const surface = await globeSurface(page);
+    await expect(page.locator('#geo-status')).toContainText('Listo');
+    expect(requests.some(u => u.pathname.includes('/data/regions/'))).toBe(false);
+    await page.fill('#geo-search', 'colombia');
+    await page.press('#geo-search', 'Enter');
+    await expect.poll(() => requests.filter(u => u.pathname.includes('/data/regions/')).map(u => u.pathname.split('/').pop())).toEqual(['index.json', 'CO.json']);
+    expect(requests.every(u => u.hostname === '127.0.0.1')).toBe(true);
+    await page.waitForTimeout(900); // focus animation
+    // Colombia's label point, now in the centre, is in Meta.
+    const box = await surface.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('#geo-hover')).toHaveText('Colombia · sin relaciones con los filtros actuales · división: Meta');
+    if (engine === 'gl') await expect(page.locator('.geo-gl-division').first()).toBeVisible();
+    // The layer can be turned off in «☰ Capas».
+    await openGeoDrawer(page);
+    await page.locator('#geo-drawer details.geo-filters > summary').click();
+    await page.locator('#geo-layers').getByLabel('Departamentos, estados y provincias del país elegido').uncheck();
+    await page.locator('#geo-drawer-toggle').click();
+    await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 3);
+    await expect(page.locator('#geo-hover')).toHaveText('Colombia · sin relaciones con los filtros actuales');
+    if (engine === 'gl') await expect(page.locator('.geo-gl-division')).toHaveCount(0);
+    expect(await auditView(page)).toEqual([]);
+  });
+}

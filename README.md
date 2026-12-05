@@ -11,7 +11,8 @@ Sistema operativo de inteligencia y crecimiento para creadores de video. Es una 
   - permiten crear hipótesis, decisiones y proyectos desde un país;
   - incluyen navegación sin mapa;
   - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md));
-  - vista opcional «Calles» con el mapa de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargada sólo al pedirla;
+  - calles de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargadas sólo al pedirlas: con el motor MapLibre, como capa del propio globo y del Mapa 2D hasta el nivel de calle («Calles» es un atajo a esa capa); con el clásico, en la vista «Calles»;
+  - departamentos, estados y provincias del país elegido (Natural Earth 1:10m, dominio público, servidos por este sitio), en los dos motores;
   - motor MapLibre (WebGL) con la misma base propia y sin terceros, predeterminado («Automático») cuando el navegador dibuja WebGL con aceleración; el motor clásico (canvas, sin WebGL) sigue como respaldo automático y como opción.
 - **Descubrir y Canales:**
   - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;

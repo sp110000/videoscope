@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, readEngine, sameLook, unwrap, writeEngine } from '../docs/js/globe-gl.js';
-import { decodeCountries } from '../docs/js/geo.js';
+import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, divisionsGeoJSON, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, streetsPaint, unwrap, writeEngine } from '../docs/js/globe-gl.js';
+import { decodeCountries, decodeDivisions, labelFits, pointInCountry, withoutOverlap } from '../docs/js/geo.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
-const COLORS = { sphere: '#0b1a2e', land: '#1b2a3c', border: 'rgba(150,190,230,0.28)', grid: 'rgba(120,160,210,0.13)', arcDossier: '#e9c46a', arcChannel: '#e76f51', point: '#ffb703', text: '#e8f1ff' };
+const COLORS = { sphere: '#0b1a2e', land: '#1b2a3c', border: 'rgba(150,190,230,0.28)', grid: 'rgba(120,160,210,0.13)', arcDossier: '#e9c46a', arcChannel: '#e76f51', point: '#ffb703', text: '#e8f1ff', division: 'rgba(232,241,255,0.55)' };
 const countries = async () => decodeCountries(JSON.parse(await readFile(path.join(root, 'docs/data/countries-110m.json'), 'utf8')));
 
 test('motor del globo: «Automático» por defecto; la elección se guarda validada y tolera almacenamiento bloqueado', () => {
@@ -84,18 +84,20 @@ test('motor del globo: el zoom de MapLibre que muestra el globo del tamaño del 
 test('motor del globo: nuestro estilo sólo usa datos en memoria (sin teselas, fuentes, iconos ni servicios de terceros)', async () => {
   const style = baseStyle({ countries: await countries(), graticule: [[[0, -90], [0, 90]]], colors: COLORS, projection: 'mercator' });
   assert.equal(style.projection.type, 'mercator');
-  assert.deepEqual(Object.keys(style.sources).sort(), ['arcs', 'countries', 'graticule', 'places', 'points']);
+  assert.deepEqual(Object.keys(style.sources).sort(), ['arcs', 'countries', 'divisions', 'graticule', 'places', 'points']);
   for (const s of Object.values(style.sources)) { assert.equal(s.type, 'geojson'); assert.equal(typeof s.data, 'object'); }
   assert.equal(style.sources.countries.promoteId, 'key');
   assert.equal(style.glyphs, undefined);
   assert.equal(style.sprite, undefined);
   assert.doesNotMatch(JSON.stringify(style), /https?:|blob:|data:/);
   // Same order as the classic canvas: countries, then connections, points and place bubbles on top.
-  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'hover-line', 'selected-line', 'arcs-dossier', 'arcs-channel', 'points', 'places']);
+  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'divisions-line', 'hover-line', 'selected-line', 'arcs-dossier', 'arcs-channel', 'points', 'places']);
   // Dashes of the channel connections in pixels, as on the canvas (MapLibre counts them in line widths).
   const dashed = style.layers.find(l => l.id === 'arcs-channel').paint;
   assert.deepEqual(dashed['line-dasharray'].map(d => d * dashed['line-width']), [5, 4]);
   assert.equal(style.layers.find(l => l.id === 'arcs-dossier').paint['line-dasharray'], undefined);
+  const divisions = style.layers.find(l => l.id === 'divisions-line').paint;
+  assert.deepEqual(divisions['line-dasharray'].map(d => Math.round(d * divisions['line-width'] * 1000) / 1000), [3, 2]);
   assert.equal(style.layers.some(l => l.type === 'symbol'), false, 'sin textos de MapLibre: no hacen falta glifos');
   assert.equal(baseStyle({ countries: [], graticule: [], colors: COLORS }).projection.type, 'globe');
 });
@@ -153,4 +155,111 @@ test('motor del globo: burbujas y etiquetas de lugares como en el globo clásico
   assert.deepEqual(placeLabels({ places, selected: '', zoomFactor: 1.39, countryOf }), []);
   // A selected country without relations shows its name next to its label point.
   assert.deepEqual(placeLabels({ places, selected: 'geo:country:CL', zoomFactor: 1, countryOf }), [{ key: 'geo:country:CL', text: 'Chile', at: [-71, -35], offset: 6 }]);
+});
+
+const divisionsOf = async file => decodeDivisions(JSON.parse(await readFile(path.join(root, `docs/data/regions/${file}.json`), 'utf8')));
+
+test('divisiones: Natural Earth 1:10m para los 177 países, con procedencia, y un archivo pequeño por país', async () => {
+  const index = JSON.parse(await readFile(path.join(root, 'docs/data/regions/index.json'), 'utf8'));
+  assert.equal(index.format, 'videoscope-regions-index');
+  assert.match(index.source.name, /Natural Earth 1:10m .*Admin 1/);
+  assert.match(index.source.sha256, /^[0-9a-f]{64}$/);
+  assert.match(index.source.license, /Dominio público/);
+  const all = await countries();
+  assert.deepEqual(Object.keys(index.countries).sort(), all.map(c => c.code || c.a3).sort());
+  const { stat } = await import('node:fs/promises');
+  for (const file of Object.keys(index.countries)) assert.ok((await stat(path.join(root, `docs/data/regions/${file}.json`))).size < 400_000, file);
+});
+
+test('divisiones: se decodifican con su nombre y contienen sus ciudades (Medellín en Antioquia, Múnich en Baviera)', async () => {
+  const co = await divisionsOf('CO');
+  assert.ok(co.length >= 33);
+  const at = (list, point) => list.filter(d => pointInCountry(point, d)).map(d => d.name);
+  assert.deepEqual(at(co, [-75.57, 6.25]), ['Antioquia']);
+  assert.deepEqual(at(co, [-76.53, 3.42]), ['Valle del Cauca']);
+  assert.deepEqual(at(await divisionsOf('DE'), [11.58, 48.14]), ['Bayern']);
+  assert.deepEqual(at(await divisionsOf('US'), [-118.24, 34.05]), ['California']);
+  const antioquia = co.find(d => d.name === 'Antioquia');
+  assert.equal(antioquia.code, 'CO-ANT');
+  assert.ok(pointInCountry(antioquia.label, antioquia));
+  assert.throws(() => decodeDivisions({ format: 'otro' }), /formato/);
+  // Damaged entries are left out, and a bad label point falls back to the middle of the shape.
+  const square = [0, 0, 1000, 0, 0, 1000, -1000, 0];
+  const odd = decodeDivisions({ format: 'videoscope-regions', scale: 1000, regions: [
+    { name: 'Buena', label: [null, null], polygons: [[square]] },
+    { name: 'Texto', label: [0.5, 0.5], polygons: [[[0, 0, 'x', 0, 0, 1000]]] },
+    { name: 'Corta', label: [0, 0], polygons: [[[0, 0, 1000]]] },
+    { name: 'Vacía', polygons: [] }
+  ] });
+  assert.deepEqual(odd.map(d => [d.name, d.label]), [['Buena', [0.5, 0.5]]]);
+  // As GeoJSON for MapLibre: closed rings.
+  const fc = divisionsGeoJSON([antioquia]);
+  const ring = fc.features[0].geometry.coordinates[0][0];
+  assert.deepEqual(ring[0], ring.at(-1));
+  assert.equal(fc.features[0].properties.name, 'Antioquia');
+  assert.deepEqual(divisionsGeoJSON(null).features, []);
+});
+
+test('divisiones: un nombre sólo se escribe si cabe en su forma', () => {
+  assert.equal(labelFits(100, 'Antioquia'), true);
+  assert.equal(labelFits(60, 'Antioquia'), false);
+  assert.equal(labelFits(200, 'Mecklenburg-Vorpommern'), true);
+  // Names that would overlap one already written are left out (the first ones win).
+  const kept = withoutOverlap([{ x: 100, y: 100, text: 'Casanare' }, { x: 110, y: 104, text: 'Boyacá' }, { x: 100, y: 130, text: 'Meta' }]);
+  assert.deepEqual(kept.map(l => l.text), ['Casanare', 'Meta']);
+});
+
+test('calles sobre el globo: del estilo del proveedor sólo entra lo servido por su propio host, con prefijo «osm:»', () => {
+  const host = 'https://tiles.example.test';
+  const style = {
+    version: 8,
+    glyphs: `${host}/fonts/{fontstack}/{range}.pbf`,
+    sprite: [{ id: 'base', url: `${host}/sprites/base` }, { id: 'ajeno', url: 'https://otro.example.test/sprite' }],
+    sources: {
+      calles: { type: 'vector', url: `${host}/planet` },
+      sombra: { type: 'raster', tiles: [`${host}/ne2/{z}/{x}/{y}.png`] },
+      mezcla: { type: 'raster', tiles: [`${host}/a/{z}/{x}/{y}.png`, 'https://otro.example.test/b/{z}/{x}/{y}.png'] },
+      imitador: { type: 'vector', url: 'https://tiles.example.test.otro.example.test/planet' },
+      datos: { type: 'geojson', data: `${host}/x.geojson` },
+      vacia: { type: 'vector' }
+    },
+    layers: [
+      { id: 'fondo', type: 'background', paint: { 'background-color': '#f8f4f0' } },
+      { id: 'vias', type: 'line', source: 'calles', 'source-layer': 'transportation' },
+      { id: 'relieve', type: 'raster', source: 'sombra' },
+      { id: 'mal', type: 'raster', source: 'mezcla' },
+      { id: 'falso', type: 'line', source: 'imitador', 'source-layer': 'x' },
+      { id: 'geo', type: 'fill', source: 'datos' },
+      { type: 'line', source: 'calles' }
+    ]
+  };
+  const out = providerStyle(style, host);
+  assert.deepEqual(Object.keys(out.sources), ['osm:calles', 'osm:sombra']);
+  assert.deepEqual(out.layers.map(l => [l.id, l.source]), [['osm:fondo', undefined], ['osm:vias', 'osm:calles'], ['osm:relieve', 'osm:sombra']]);
+  assert.equal(out.layers[1]['source-layer'], 'transportation');
+  assert.equal(out.glyphs, style.glyphs);
+  assert.deepEqual(out.sprite, [style.sprite[0]]);
+  assert.equal(providerStyle({ ...style, sprite: 'https://otro.example.test/sprite', glyphs: 'https://otro.example.test/{fontstack}/{range}.pbf' }, host).sprite, null);
+  assert.equal(providerStyle({ ...style, glyphs: 'https://otro.example.test/{fontstack}/{range}.pbf' }, host).glyphs, null);
+  assert.equal(style.layers[1].id, 'vias', 'el estilo recibido no se modifica');
+  for (const bad of [null, {}, { version: 7, sources: {}, layers: [] }, { version: 8, sources: {}, layers: 'x' }]) assert.throws(() => providerStyle(bad, host), /formato esperado/);
+  assert.throws(() => providerStyle({ version: 8, sources: { x: { type: 'vector', url: 'https://otro.example.test/x' } }, layers: [{ id: 'a', type: 'line', source: 'x' }] }, host), /capas/);
+});
+
+test('calles sobre el globo: los países se aclaran y las fronteras 1:110m se desvanecen al acercar; sin la capa, nada cambia', () => {
+  const off = streetsPaint(false), on = streetsPaint(true);
+  assert.deepEqual(Object.keys(on), ['countries-fill', 'borders', 'selected-line', 'divisions-line']);
+  assert.equal(off['selected-line']['line-opacity'], 1);
+  assert.equal(off['divisions-line']['line-opacity'], 1);
+  const stops = e => e.slice(3).filter((_, i) => i % 2 === 0);
+  for (const [layer, prop] of [['countries-fill', 'fill-opacity'], ['borders', 'line-opacity'], ['selected-line', 'line-opacity'], ['divisions-line', 'line-opacity']]) {
+    const e = on[layer][prop];
+    assert.deepEqual(e.slice(0, 3), ['interpolate', ['linear'], ['zoom']], `${layer}: el zoom manda`);
+    const z = stops(e);
+    assert.deepEqual(z, [...z].sort((a, b) => a - b), `${layer}: paradas en orden`);
+  }
+  assert.deepEqual(stops(on['countries-fill']['fill-opacity']), [3, 6, 9]);
+  assert.equal(on.borders['line-opacity'].at(-1), 0, 'las fronteras 1:110m desaparecen a nivel de calle');
+  assert.equal(on['selected-line']['line-opacity'].at(-1), 0.45, 'el país elegido sigue marcado');
+  assert.deepEqual(baseStyle({ countries: [], graticule: [], colors: COLORS }).layers.find(l => l.id === 'countries-fill').paint['fill-opacity'], off['countries-fill']['fill-opacity']);
 });

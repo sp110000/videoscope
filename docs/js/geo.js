@@ -27,15 +27,62 @@ export function parsePlaceKey(key) {
 }
 export const placeKeyOf = c => (c.code ? `geo:country:${c.code}` : `geo:area:${c.a3}`);
 
-export function decodeRing(encoded) {
+/** Decodes a delta-encoded ring of integers (hundredths of a degree for the countries, thousandths for the regions). */
+export function decodeRing(encoded, scale = 100) {
   const ring = [];
   let x = 0, y = 0;
   for (let i = 0; i + 1 < encoded.length; i += 2) {
     x = i === 0 ? encoded[0] : x + encoded[i];
     y = i === 0 ? encoded[1] : y + encoded[i + 1];
-    ring.push([x / 100, y / 100]);
+    ring.push([x / scale, y / scale]);
   }
   return ring;
+}
+
+/** [west, south, east, north] of the outer rings. */
+function bboxOf(polygons) {
+  let minX = 180, minY = 90, maxX = -180, maxY = -90;
+  for (const poly of polygons) for (const [x, y] of poly[0]) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  return [minX, minY, maxX, maxY];
+}
+
+/**
+ * Decodes one file of docs/data/regions: the first-level divisions of a country (departments, states, provinces…) from
+ * Natural Earth 1:10m Admin 1 (public domain), with their names as Natural Earth gives them.
+ */
+export function decodeDivisions(json) {
+  if (json?.format !== 'videoscope-regions' || !Array.isArray(json.regions) || !(json.scale > 0)) throw new Error('Los datos de las divisiones no tienen el formato esperado.');
+  const numbers = ring => Array.isArray(ring) && ring.length >= 6 && ring.every(Number.isFinite);
+  const valid = r => Array.isArray(r?.polygons) && r.polygons.length && r.polygons.every(poly => Array.isArray(poly) && poly.length && poly.every(numbers));
+  return json.regions.filter(valid).map(r => {
+    const polygons = r.polygons.map(poly => poly.map(ring => decodeRing(ring, json.scale)));
+    const bbox = bboxOf(polygons);
+    const [lon, lat] = Array.isArray(r.label) ? r.label : [];
+    const label = Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 ? [lon, lat] : [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
+    return { code: typeof r.code === 'string' ? r.code : null, name: String(r.name || ''), label, polygons, bbox };
+  });
+}
+
+/** Whether a name fits inside a shape `px` pixels wide (12 px system font, with a margin): labels that would not fit are left out. */
+export const labelFits = (px, name) => px >= String(name).length * 6.5 + 10;
+
+/** Box of a place bubble of radius r at (x, y) with its text (if any) to its right, as both engines draw them. */
+export const bubbleBox = (x, y, r, text = '') => [x - r - 2, y - r - 2, x + r + 5 + String(text).length * 6.5, y + r + 2];
+
+/**
+ * Keeps the labels that do not overlap a label kept before them, in the given order (put the most important first).
+ * Each label is { x, y, text }, centred on (x, y) in pixels, in the 12 px system font. `obstacles` are boxes
+ * [x0, y0, x1, y1] the labels must not cover either (place bubbles and their texts).
+ */
+export function withoutOverlap(labels, pad = 4, obstacles = []) {
+  const placed = [...obstacles];
+  return labels.filter(l => {
+    const w = String(l.text).length * 6.5 + pad, h = 14 + pad;
+    const box = [l.x - w / 2, l.y - h / 2, l.x + w / 2, l.y + h / 2];
+    if (placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return false;
+    placed.push(box);
+    return true;
+  });
 }
 
 let regionNames = null;
@@ -51,9 +98,8 @@ function intlRegionName(code) {
 export function decodeCountries(json) {
   if (json?.format !== 'videoscope-geo' || !Array.isArray(json.countries)) throw new Error('Los datos geográficos no tienen el formato esperado.');
   return json.countries.map(c => {
-    const polygons = c.polygons.map(poly => poly.map(decodeRing));
-    let minX = 180, minY = 90, maxX = -180, maxY = -90;
-    for (const poly of polygons) for (const [x, y] of poly[0]) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    const polygons = c.polygons.map(poly => poly.map(ring => decodeRing(ring)));
+    const [minX, minY, maxX, maxY] = bboxOf(polygons);
     const display = (c.code && intlRegionName(c.code)) || c.name;
     const alt = [...new Set([...(c.alt || []), ...(ALIASES[c.code] || [])])];
     return { code: c.code, a3: c.a3, key: placeKeyOf(c), name: display, neName: c.name, en: c.en, alt, continent: c.continent, region: c.region, subregion: c.subregion,

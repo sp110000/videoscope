@@ -280,4 +280,4 @@ body[data-basemap=streets] #geo-canvas{visibility:hidden}
 .geo-gl .maplibregl-canvas:focus-visible{outline:3px solid #78a9f5;outline-offset:-3px}
 .geo-engine-note.error{color:var(--red)}
 /* Labels of the MapLibre engine: HTML over the map, like the classic canvas text (12 px system font). */
-.geo-gl-label{color:#e8f1ff;font:12px system-ui,sans-serif;line-height:1;white-space:nowrap;pointer-events:none;text-shadow:0 0 3px #050b14,0 0 2px #050b14,0 0 1px #050b14}
+.geo-gl-label,.geo-gl-division{color:#e8f1ff;font:12px system-ui,sans-serif;line-height:1;white-space:nowrap;pointer-events:none;text-shadow:0 0 3px #050b14,0 0 2px #050b14,0 0 1px #050b14}

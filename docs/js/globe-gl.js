@@ -70,9 +70,49 @@ export const MERCATOR_CORNERS = [[-180, MERCATOR_MAX_LAT], [180, MERCATOR_MAX_LA
  * same rules as the classic canvas), borders, hover and selection outlines, then connections, points and place bubbles
  * (their data is set by geo-gl.js). Text labels are HTML (geo-gl.js), so no glyphs are needed. `colors` is COLORS.
  */
+const state = (name, fallback) => ['coalesce', ['feature-state', name], fallback];
+
+/**
+ * Paint of our layers that changes when the street map is under them: plain countries become transparent and the
+ * others a tint that fades as you zoom in, so the streets show; the 1:110m borders fade out before street level.
+ */
+export function streetsPaint(on) {
+  const alpha = ['to-number', state('alpha', 1)], plain = ['to-boolean', state('plain', false)];
+  const tint = k => ['case', plain, 0, ['*', alpha, k]];
+  const dim = ['to-number', state('dim', 1)];
+  return {
+    'countries-fill': { 'fill-opacity': on ? ['interpolate', ['linear'], ['zoom'], 3, tint(0.85), 6, tint(0.4), 9, tint(0.15)] : alpha },
+    borders: { 'line-opacity': on ? ['interpolate', ['linear'], ['zoom'], 4, dim, 7, 0] : dim },
+    'selected-line': { 'line-opacity': on ? ['interpolate', ['linear'], ['zoom'], 6, 1, 9, 0.45] : 1 },
+    'divisions-line': { 'line-opacity': on ? ['interpolate', ['linear'], ['zoom'], 7, 1, 10, 0.3] : 1 }
+  };
+}
+
+/**
+ * The parts of a street provider's style (OpenFreeMap or VersaTiles, streets.js) that geo-gl.js adds under our layers.
+ * Sources and layers get the prefix «osm:» so they never clash with ours. Only sources, glyphs and sprites served from
+ * the provider's own host are kept (the page's CSP allows nothing else anyway). Throws if the style is not usable.
+ */
+export function providerStyle(style, host) {
+  if (style?.version !== 8 || !style.sources || typeof style.sources !== 'object' || !Array.isArray(style.layers)) throw new Error('El estilo del proveedor no tiene el formato esperado.');
+  const onHost = u => typeof u === 'string' && u.startsWith(`${host}/`);
+  const sources = {};
+  for (const [id, src] of Object.entries(style.sources)) {
+    if (!src || !['vector', 'raster', 'raster-dem'].includes(src.type)) continue;
+    const urls = [src.url, ...(Array.isArray(src.tiles) ? src.tiles : [])].filter(Boolean);
+    if (urls.length && urls.every(onHost)) sources[`osm:${id}`] = { ...src };
+  }
+  const layers = style.layers.filter(l => l && typeof l.id === 'string' && (l.type === 'background' || (l.source && sources[`osm:${l.source}`])))
+    .map(l => ({ ...l, id: `osm:${l.id}`, ...(l.source ? { source: `osm:${l.source}` } : {}) }));
+  if (!layers.length) throw new Error('El estilo del proveedor no tiene capas que se puedan usar.');
+  const sprite = typeof style.sprite === 'string' ? (onHost(style.sprite) ? style.sprite : null)
+    : Array.isArray(style.sprite) ? style.sprite.filter(x => x && typeof x.id === 'string' && onHost(x.url)) : null;
+  return { sources, layers, glyphs: onHost(style.glyphs) ? style.glyphs : null, sprite };
+}
+
 export function baseStyle({ countries, graticule, colors, projection = 'globe' }) {
-  const state = (name, fallback) => ['coalesce', ['feature-state', name], fallback];
   const none = ['==', ['get', 'key'], ''];
+  const paint = streetsPaint(false);
   return {
     version: 8,
     name: 'VideoScope · Natural Earth',
@@ -84,18 +124,21 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
       graticule: { type: 'geojson', data: linesGeoJSON(graticule) },
       arcs: { type: 'geojson', data: collection([]) },
       points: { type: 'geojson', data: collection([]) },
-      places: { type: 'geojson', data: collection([]) }
+      places: { type: 'geojson', data: collection([]) },
+      divisions: { type: 'geojson', data: collection([]) }
     },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': colors.sphere } },
       { id: 'graticule', type: 'line', source: 'graticule', paint: { 'line-color': colors.grid, 'line-width': 1 } },
       { id: 'countries-fill', type: 'fill', source: 'countries',
-        paint: { 'fill-color': ['to-color', state('fill', colors.land)], 'fill-opacity': ['to-number', state('alpha', 1)], 'fill-antialias': false } },
+        paint: { 'fill-color': ['to-color', state('fill', colors.land)], ...paint['countries-fill'], 'fill-antialias': false } },
       { id: 'countries-night', type: 'fill', source: 'countries',
         paint: { 'fill-color': 'rgba(2,6,20,0.5)', 'fill-opacity': ['case', ['to-boolean', state('night', false)], 1, 0], 'fill-antialias': false } },
-      { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': colors.border, 'line-width': 0.6, 'line-opacity': ['to-number', state('dim', 1)] } },
+      { id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': colors.border, 'line-width': 0.6, ...paint.borders } },
+      // Departments, states or provinces of the selected country: dashed (3 px, 2 px), as on the classic canvas.
+      { id: 'divisions-line', type: 'line', source: 'divisions', paint: { 'line-color': colors.division, 'line-width': 0.8, 'line-dasharray': [3 / 0.8, 2 / 0.8], ...paint['divisions-line'] } },
       { id: 'hover-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffffff', 'line-width': 1.5 } },
-      { id: 'selected-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffd166', 'line-width': 2 } },
+      { id: 'selected-line', type: 'line', source: 'countries', filter: none, paint: { 'line-color': '#ffd166', 'line-width': 2, ...paint['selected-line'] } },
       // Connections: solid for an object associated with both places, dashed (5 px, 4 px) for channel → video.
       { id: 'arcs-dossier', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'expediente'], paint: { 'line-color': colors.arcDossier, 'line-width': 1.6 } },
       { id: 'arcs-channel', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'canal'], paint: { 'line-color': colors.arcChannel, 'line-width': 1.6, 'line-dasharray': [5 / 1.6, 4 / 1.6] } },
@@ -166,5 +209,13 @@ export function placeLabels({ places, selected, zoomFactor, countryOf }) {
   return out;
 }
 
+/** First-level divisions of a country (decodeDivisions in geo.js) as GeoJSON, for their outlines. */
+export function divisionsGeoJSON(list) {
+  return collection((list || []).map(d => ({
+    type: 'Feature', properties: { name: d.name },
+    geometry: { type: 'MultiPolygon', coordinates: d.polygons.map(poly => poly.map(closed)) }
+  })));
+}
+
 /** Same fill, opacity and night flag as before: lets geo-gl.js skip setFeatureState calls that would change nothing. */
-export const sameLook = (a, b) => !!a && !!b && a.fill === b.fill && a.alpha === b.alpha && a.dim === b.dim && a.night === b.night;
+export const sameLook = (a, b) => !!a && !!b && a.fill === b.fill && a.alpha === b.alpha && a.dim === b.dim && a.night === b.night && a.plain === b.plain;

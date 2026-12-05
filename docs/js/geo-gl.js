@@ -5,11 +5,16 @@
 // text labels are HTML, so no glyphs are needed.
 // «Automático» uses MapLibre only when the browser draws WebGL with acceleration; any failure falls back to the classic.
 // While this engine shows, it sets S.gl, and geo-render's requestDraw / focusPlace and geo-ui's buttons go through it.
-import { $, el, S, COLORS, status, reduceMotion, countryOf, reliefOn, INITIAL } from './geo-state.js';
-import { countryAt, isNightAt, subsolarPoint } from './geo.js';
+// Streets (0.34.0): the OpenStreetMap map of the provider chosen in streets.js can go under our layers, from the layer
+// «Calles de OpenStreetMap» in «☰ Capas» (globe or map) or from the «Calles» view (geo-streets.js asks first). Nothing is
+// requested from the provider until one of them is turned on.
+import { $, el, S, COLORS, status, reduceMotion, countryOf, nameOf, reliefOn, INITIAL } from './geo-state.js';
+import { countryAt, isNightAt, subsolarPoint, labelFits, withoutOverlap, bubbleBox } from './geo.js';
+import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js';
 import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
-import { library, stylesheet, startError } from './maplibre-loader.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels } from './globe-gl.js';
+import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
+import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -24,11 +29,15 @@ const NOTE = {
   classic: 'El de siempre: VideoScope lo dibuja en un lienzo, sin WebGL. Es más ligero; su Mapa 2D usa la proyección equirrectangular.'
 };
 const G = { engine: readEngine(), lib: null, map: null, ready: false, loading: false, failed: '', looks: new Map(), selected: null, hover: null, projection: '', frame: 0, spin: 0, lastT: 0, pausedUntil: 0, relief: null, timer: 0,
-  data: {}, labels: new Map(), handover: false };
+  data: {}, labels: new Map(), divisionLabels: new Map(), handover: false };
 
 const wanted = () => G.engine !== 'classic' && !G.failed;
 const strict = () => G.engine === 'auto'; // «Automático» refuses WebGL drawn by software
-const shown = () => wanted() && ['globe', 'map'].includes(document.body.dataset.view) && document.body.dataset.basemap !== 'streets' && !S.noMap;
+// (Also in «Calles», which is the Mapa 2D with streets when this engine is in use.)
+const shown = () => wanted() && ['globe', 'map'].includes(document.body.dataset.view) && !S.noMap;
+/** This engine is chosen and has not failed: it can draw the Globe, the Mapa 2D and their streets. */
+export const glUsable = wanted;
+const engineChanged = () => window.dispatchEvent(new CustomEvent('videoscope:globe-engine'));
 
 function box() {
   let b = $('geo-gl');
@@ -65,10 +74,12 @@ function paint() {
   G.frame = 0;
   const map = G.map;
   if (!map || !G.ready || !S.gl) return;
+  wantDivisions(refresh);
   setProjection();
   const sun = S.dayNight ? (S.sun = subsolarPoint(new Date())) : null;
   for (const c of S.countries) {
-    const look = { ...countryLook(c), night: !!sun && isNightAt(c.label, sun) };
+    const base = countryLook(c);
+    const look = { ...base, night: !!sun && isNightAt(c.label, sun), plain: base.fill === COLORS.land }; // plain: clear over streets
     if (sameLook(G.looks.get(c.key), look)) continue;
     G.looks.set(c.key, look);
     map.setFeatureState({ source: 'countries', id: c.key }, look);
@@ -76,6 +87,7 @@ function paint() {
   const sel = S.selected || '', hov = S.hover && S.hover !== S.selected ? S.hover : '';
   if (sel !== G.selected) { G.selected = sel; map.setFilter('selected-line', ['==', ['get', 'key'], sel]); }
   if (hov !== G.hover) { G.hover = hov; map.setFilter('hover-line', ['==', ['get', 'key'], hov]); }
+  syncStreets();
   syncRelief();
   syncData();
   syncLabels();
@@ -88,6 +100,8 @@ function syncData() {
   if (d.arcs !== S.arcs) { d.arcs = S.arcs; map.getSource('arcs').setData(arcsGeoJSON(S.arcs, countryOf)); }
   if (d.filtered !== S.filtered) { d.filtered = S.filtered; map.getSource('points').setData(pointsGeoJSON(S.filtered)); }
   if (d.places !== S.places) { d.places = S.places; map.getSource('places').setData(placesGeoJSON(S.places, countryOf)); }
+  const divisions = currentDivisions();
+  if (d.divisions !== divisions) { d.divisions = divisions; map.getSource('divisions').setData(divisionsGeoJSON(divisions)); }
   const shown = on => (on ? 'visible' : 'none');
   for (const id of ['arcs-dossier', 'arcs-channel']) map.setLayoutProperty(id, 'visibility', shown(S.layers.has('conexiones')));
   map.setLayoutProperty('points', 'visibility', shown(S.layers.has('puntos')));
@@ -116,6 +130,34 @@ function syncLabels() {
     }
   }
   for (const [key, m] of G.labels) if (!keep.has(key)) { m.remove(); G.labels.delete(key); }
+  syncDivisionLabels();
+}
+
+// Names of the selected country's divisions, centred on their label points, only where they fit (as on the canvas).
+function syncDivisionLabels() {
+  const map = G.map, keep = new Set(), labels = [];
+  (currentDivisions() || []).forEach((d, i) => {
+    const px = Math.abs(map.project([d.bbox[2], d.label[1]]).x - map.project([d.bbox[0], d.label[1]]).x);
+    if (!labelFits(px, d.name)) return;
+    const { x, y } = map.project(d.label);
+    labels.push({ x, y, text: d.name, px, d, id: `${S.selected}:${i}` });
+  });
+  // Larger divisions first; none over a place bubble or the selected country's name.
+  const obstacles = [];
+  for (const key of new Set([...S.places.keys(), S.selected].filter(Boolean))) {
+    const c = countryOf(key), info = S.places.get(key);
+    if (!c) continue;
+    const { x, y } = map.project(c.label), n = info?.relations.length || 0;
+    obstacles.push(bubbleBox(x, y, info ? bubbleRadius(n) : 0, key === S.selected ? `${c.name} · ${n}` : String(n)));
+  }
+  for (const { d, id } of withoutOverlap(labels.sort((a, b) => b.px - a.px), 4, obstacles)) {
+    keep.add(id);
+    if (G.divisionLabels.has(id)) continue;
+    const span = el('span', d.name, 'geo-gl-division');
+    span.setAttribute('aria-hidden', 'true');
+    G.divisionLabels.set(id, new G.lib.Marker({ element: span, anchor: 'center', opacityWhenCovered: '0' }).setLngLat(d.label).addTo(map));
+  }
+  for (const [id, m] of G.divisionLabels) if (!keep.has(id)) { m.remove(); G.divisionLabels.delete(id); }
 }
 
 // ---------- handing the view over between engines, so switching does not jump ----------
@@ -147,18 +189,24 @@ function focus(key) {
   box().dataset.focus = key;
 }
 
-function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * Math.log2(1.4), duration: reduceMotion() ? 0 : 250 }); }
+// Each step is the classic engine's (× 1.4); with streets, a whole level (× 2), to reach street level in a few clicks.
+function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * (ST.applied ? 1 : Math.log2(1.4)), duration: reduceMotion() ? 0 : 250 }); }
 function reset() { G.map?.jumpTo(home()); delete box().dataset.focus; }
 function center([lon, lat]) { G.map?.easeTo({ center: [lon, Math.max(-60, Math.min(60, lat))], duration: reduceMotion() ? 0 : 650 }); }
 
 const API = { refresh, focus, zoom, reset, center };
+
+function labelCanvas() {
+  const p = STREET_PROVIDERS[readPrefs().provider];
+  G.map.getCanvas().setAttribute('aria-label', ST.applied ? `Mapa de calles de OpenStreetMap (${p.label}) sobre el ${S.mode === 'globe' ? 'Globo' : 'Mapa 2D'}, con tus lugares. ${TITLE[S.mode].replace(/^[^.]*\. /, '')}` : TITLE[S.mode]);
+}
 
 function setProjection() {
   if (G.projection === S.mode) return;
   G.projection = S.mode;
   G.map.setProjection({ type: S.mode === 'globe' ? 'globe' : 'mercator' });
   G.map.jumpTo(home());
-  G.map.getCanvas().setAttribute('aria-label', TITLE[S.mode]);
+  labelCanvas();
   G.map.getCanvas().setAttribute('aria-roledescription', ROLE[S.mode]);
   box().dataset.projection = S.mode === 'globe' ? 'globe' : 'mercator';
 }
@@ -172,7 +220,7 @@ function reliefCanvas() {
   return c;
 }
 function syncRelief() {
-  const map = G.map, on = reliefOn();
+  const map = G.map, on = reliefOn() && !ST.applied; // the street map has its own ground
   if (on && !map.getSource('relief')) {
     G.relief ||= reliefCanvas();
     map.addSource('relief', { type: 'canvas', canvas: G.relief, coordinates: MERCATOR_CORNERS, animate: false });
@@ -194,6 +242,95 @@ function spin(t) {
   G.spin = requestAnimationFrame(spin);
 }
 
+// ---------- streets: the provider's map under our layers ----------
+const STREETS_MAX_ZOOM = 18;
+const ST = { layer: false, view: false, applied: '', loading: '', gen: 0, ids: [], sources: [], styles: new Map(), warnAt: 0 };
+const NE_CREDIT = ['Fronteras, divisiones y relieve: Natural Earth (dominio público)', 'https://www.naturalearthdata.com/'];
+
+/** The layer «Calles de OpenStreetMap» of «☰ Capas» is on. */
+export const glStreetsLayer = () => ST.layer;
+/** Asks for the streets from the «Calles» view (kind 'view') or from the layer (kind 'layer'). */
+export function glStreets(kind, on) {
+  if (ST[kind] === on) return;
+  ST[kind] = on;
+  if (kind === 'layer') { syncStreetsOption(); window.dispatchEvent(new CustomEvent('videoscope:streets-layer')); }
+  refresh();
+}
+
+function syncStreets() {
+  const prefs = readPrefs(), url = ST.layer || ST.view ? styleUrl(prefs.provider, prefs.style) : '';
+  if (url === ST.applied || (url && url === ST.loading)) return;
+  if (!url) { ST.gen += 1; ST.loading = ''; removeStreets(); return; }
+  loadStreets(url, prefs);
+}
+
+async function loadStreets(url, prefs) {
+  const gen = ++ST.gen, p = STREET_PROVIDERS[prefs.provider];
+  ST.loading = url;
+  try {
+    if (navigator.onLine === false) throw new Error('Sin conexión: el mapa de calles necesita internet. El Globo 3D y el Mapa 2D funcionan sin conexión.');
+    let style = ST.styles.get(url); // kept for this visit: going back to «Calles» asks nothing again
+    if (!style) {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
+      let r;
+      try { r = await fetch(url, { signal: stop.signal, credentials: 'omit' }); }
+      catch { throw new Error(`${p.label} no respondió. Prueba de nuevo o con el otro proveedor.`); }
+      finally { clearTimeout(timer); }
+      if (!r.ok) throw new Error(`No se pudo cargar el mapa de calles de ${p.label} (error ${r.status}). Prueba de nuevo, con el otro proveedor o vuelve al Mapa 2D.`);
+      style = providerStyle(await r.json(), p.host);
+      ST.styles.set(url, style);
+    }
+    if (gen !== ST.gen || !G.map || !G.ready) return;
+    removeStreets();
+    addStreets(style);
+    ST.applied = url;
+    labelCanvas();
+    if (S.gl) setMapCredits('gl', [...p.credits, FIX_THE_MAP, NE_CREDIT]);
+    status(`Mapa de calles de ${p.label}, estilo «${STREET_STYLES[prefs.style]}». Datos de OpenStreetMap.${S.selected ? ` Seleccionado: ${nameOf(S.selected)}.` : ''}`);
+  } catch (err) {
+    if (gen !== ST.gen) return;
+    const message = /^(Sin conexión|No se pudo|.* no respondió)/.test(err.message) ? err.message : `No se pudo usar el mapa de calles de ${p.label}: ${err.message}`;
+    ST.layer = false; ST.view = false;
+    status(message, true);
+    syncStreetsOption();
+    window.dispatchEvent(new CustomEvent('videoscope:streets-layer'));
+    window.dispatchEvent(new CustomEvent('videoscope:streets-failed', { detail: { message } }));
+  } finally {
+    if (gen === ST.gen) ST.loading = '';
+  }
+}
+
+function addStreets(style) {
+  const map = G.map;
+  if (style.glyphs) map.setGlyphs(style.glyphs);
+  if (typeof style.sprite === 'string') map.setSprite(style.sprite);
+  else for (const s of style.sprite || []) if (!(map.getSprite() || []).some(x => x.id === s.id)) map.addSprite(s.id, s.url);
+  for (const [id, src] of Object.entries(style.sources)) { map.addSource(id, src); ST.sources.push(id); }
+  // The provider's ground, water and roads under our countries; its names over them, under our outlines and bubbles.
+  for (const l of style.layers) { map.addLayer(l, l.type === 'symbol' ? 'hover-line' : 'graticule'); ST.ids.push(l.id); }
+  streetsLook(true);
+  map.setMaxZoom(STREETS_MAX_ZOOM);
+}
+
+function removeStreets() {
+  const map = G.map;
+  if (map) {
+    for (const id of ST.ids) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of ST.sources) if (map.getSource(id)) map.removeSource(id);
+  }
+  ST.ids = []; ST.sources = [];
+  if (!ST.applied) return;
+  ST.applied = '';
+  setMapCredits('gl', null);
+  if (map && G.ready) { streetsLook(false); map.setMaxZoom(MAX_ZOOM); labelCanvas(); }
+}
+
+function streetsLook(on) {
+  const map = G.map;
+  for (const id of ['ocean', 'graticule']) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+  for (const [id, props] of Object.entries(streetsPaint(on))) for (const [prop, value] of Object.entries(props)) map.setPaintProperty(id, prop, value);
+}
+
 // ---------- lifecycle ----------
 function webgl() {
   try {
@@ -207,6 +344,7 @@ function webgl() {
 function activate() {
   S.gl = API;
   $('geo').dataset.engine = 'gl';
+  if (ST.applied) setMapCredits('gl', [...STREET_PROVIDERS[readPrefs().provider].credits, FIX_THE_MAP, NE_CREDIT]);
   setProjection(); // now, not on the next frame: a focus that follows (onView) must not be undone by it
   if (G.handover) { G.handover = false; if (S.selected) focus(S.selected); else fromClassic(); }
   refresh();
@@ -215,6 +353,7 @@ function deactivate() {
   const was = !!S.gl;
   S.gl = null;
   delete $('geo').dataset.engine;
+  setMapCredits('gl', null);
   stopSpin();
   hoverTip(null);
   if (was) requestDraw(); // the classic canvas draws again
@@ -224,15 +363,17 @@ function fail(message) {
   clearTimeout(G.timer);
   G.failed = message;
   if (S.gl) { try { toClassic(); } catch { /* keep the classic view as it was */ } }
-  for (const m of G.labels.values()) m.remove();
-  G.labels.clear();
+  for (const m of [...G.labels.values(), ...G.divisionLabels.values()]) m.remove();
+  G.labels.clear(); G.divisionLabels.clear();
   if (G.map) { try { G.map.remove(); } catch { /* already gone */ } }
   G.map = null; G.ready = false; G.loading = false;
+  ST.gen += 1; ST.applied = ''; ST.loading = ''; ST.ids = []; ST.sources = [];
   const b = box(); b.hidden = true; b.replaceChildren(); delete b.dataset.ready;
   deactivate();
   // «Automático» falls back quietly (the note in «Vista» says why); MapLibre chosen explicitly says it in the status.
   if (glProblem()) status(glProblem(), true);
   syncOptions();
+  engineChanged(); // «Calles» falls back to its own map
 }
 
 /** Why the MapLibre engine chosen explicitly is not showing (for the «Listo» status of geo-ui), or ''. */
@@ -241,11 +382,15 @@ export const glProblem = () => (G.failed && G.engine === 'gl' ? `${G.failed} Se 
 function bind(map) {
   const keyAt = point => map.queryRenderedFeatures(point, { layers: ['countries-fill'] })[0]?.properties?.key || '';
   map.keyboard.disableRotation(); map.touchZoomRotate.disableRotation();
-  map.on('click', e => { const key = keyAt(e.point); selectPlace(key, { focus: !!key }); });
+  map.on('click', e => {
+    // At street level the 1:110m borders no longer match the streets: a click there does not pick a country.
+    if (ST.applied && map.getZoom() >= 7) return;
+    const key = keyAt(e.point); selectPlace(key, { focus: !!key });
+  });
   map.on('mousemove', e => {
     const key = keyAt(e.point);
     if (key !== S.hover) { S.hover = key; refresh(); }
-    hoverTip(countryOf(key), e.point.x, e.point.y, map.getCanvas().clientWidth);
+    hoverTip(countryOf(key), e.point.x, e.point.y, map.getCanvas().clientWidth, key && key === S.selected ? divisionAt([e.lngLat.lng, e.lngLat.lat]) : null);
   });
   map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
@@ -292,10 +437,17 @@ async function start() {
   G.timer = setTimeout(() => { if (G.map === map && !G.ready) fail('MapLibre no terminó de cargar en 20 segundos.'); }, LOAD_TIMEOUT_MS);
   map.on('error', e => { if (G.map === map && !G.ready) fail(startError(e?.error || e)); });
   map.on('webglcontextlost', () => { if (G.map === map) fail('El navegador retiró el contexto WebGL del mapa.'); });
+  // Once shown, a missing street tile leaves a gap: say it, at most every 30 seconds.
+  map.on('error', e => {
+    if (G.map !== map || !G.ready || !String(e?.sourceId || '').startsWith('osm:') || Date.now() - ST.warnAt < 30000) return;
+    ST.warnAt = Date.now();
+    const code = e?.error?.status ? ` (error ${e.error.status})` : '';
+    status(`Algunas partes del mapa de calles no se pudieron descargar de ${STREET_PROVIDERS[readPrefs().provider].label}${code}.`, true);
+  });
   map.on('load', () => {
     if (G.map !== map) return;
     clearTimeout(G.timer);
-    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null; G.data = {};
+    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null; G.data = {}; ST.applied = ''; ST.loading = '';
     G.projection = mode; // paint() switches it if the view changed while loading
     b.dataset.projection = mode === 'globe' ? 'globe' : 'mercator';
     b.dataset.ready = '';
@@ -324,6 +476,7 @@ function syncOptions() {
     ? (G.engine === 'auto' ? `Automático: se usa el clásico. ${G.failed}` : `No se pudo usar MapLibre: ${G.failed} Se muestra el clásico.`)
     : `${NOTE[G.engine]}${now}`;
   note.classList.toggle('error', !!G.failed && G.engine === 'gl');
+  syncStreetsOption();
 }
 function buildOptions() {
   if ($('geo-engine')) return;
@@ -337,10 +490,34 @@ function buildOptions() {
     G.engine = writeEngine(s.value); G.failed = '';
     if (!wasGl) G.handover = true; // and MapLibre from the classic one
     syncGl();
+    syncStreetsOption();
+    engineChanged();
   });
   const l = el('label', 'Motor del Globo y del Mapa 2D', 'form-label'); l.append(s);
   const note = el('p', '', 'source-note geo-engine-note'); note.id = 'geo-engine-note';
   fs.append(l, note);
+  // The street layer, with the other layers. Off on every visit: turning it on is what asks the provider.
+  const layers = $('geo-layers');
+  if (layers) {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'geo-streets-layer' });
+    box.addEventListener('change', () => glStreets('layer', box.checked));
+    const label = el('label', undefined, 'check'); label.append(box, ' ', el('span', '', 'geo-streets-layer-text'));
+    const hint = el('p', '', 'source-note'); hint.id = 'geo-streets-layer-note';
+    layers.append(label, hint);
+  }
+  syncStreetsOption();
+}
+
+function syncStreetsOption() {
+  const box = $('geo-streets-layer'), hint = $('geo-streets-layer-note');
+  if (!box) return;
+  const p = STREET_PROVIDERS[readPrefs().provider];
+  box.checked = ST.layer;
+  box.disabled = !wanted();
+  box.parentElement.querySelector('.geo-streets-layer-text').textContent = `Calles de OpenStreetMap (${p.label})`;
+  hint.textContent = wanted()
+    ? `Sobre el globo y el mapa, hasta el nivel de calle. Al activarla se descargan de ${p.label}, que recibe tu IP y la zona que miras. Gratis y sin clave.`
+    : 'Necesita el motor MapLibre (WebGL). Con el motor clásico, usa la vista «Calles».';
 }
 
 export function initGl() { buildOptions(); syncOptions(); }

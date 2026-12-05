@@ -33,6 +33,22 @@ export function stagePadding() {
   return { top: top * k, right: right * k, bottom: 40 * k, left: left * k };
 }
 
+// Credits of the street map in the stage's attribution line, written here (never the provider's HTML). Two owners can
+// show a street map: the «Calles» view's own map (geo-streets.js) and the MapLibre engine (geo-gl.js).
+const credits = { original: null, by: new Map() };
+const link = (text, href) => { const a = document.createElement('a'); a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
+/** Shows `parts` ([[text, url], …]) for `owner`, or removes them (null); with none left, the original line comes back. */
+export function setMapCredits(owner, parts) {
+  const p = document.querySelector('#geo-stage .geo-attribution');
+  if (!p) return;
+  if (credits.original === null) credits.original = p.textContent;
+  if (parts) credits.by.set(owner, parts); else credits.by.delete(owner);
+  const shown = [...credits.by.values()].at(-1);
+  if (!shown) { p.textContent = credits.original; return; }
+  const links = shown.map(([t, h]) => link(t, h));
+  p.replaceChildren(...links.flatMap((a, i) => (i ? [' · ', a] : [a])));
+}
+
 /** Message for a MapLibre start-up error. */
 export const startError = err => (/webgl/i.test(String(err?.message))
   ? 'Este navegador no puede usar WebGL (no está disponible o está desactivado).'

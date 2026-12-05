@@ -1,16 +1,23 @@
-// «Calles»: the 2D map view with an OpenStreetMap street map instead of the Natural Earth canvas. Same toolbar, panels,
-// country panel and selection as the Globe and the Map; the canvas stays as it is and comes back on «Mapa 2D».
-// MapLibre GL JS is loaded from this site (docs/vendor/maplibre) only when the street map is requested. The provider's
-// style, tiles, fonts and icons come from the provider chosen in streets.js. If anything fails (no WebGL, no connection,
-// provider down), the view says so and the Globe and the Mapa 2D keep working.
+// «Calles»: the 2D map view with an OpenStreetMap street map. Same toolbar, panels, country panel and selection as the
+// Globe and the Map. Since 0.34.0 it is a shortcut: with the MapLibre engine (geo-gl.js) the streets are drawn on the
+// same map as the Mapa 2D, under our countries, divisions, connections and bubbles. With the classic engine (or if
+// MapLibre fails) this module draws its own street map instead, as before; the canvas comes back on «Mapa 2D».
+// Either way this module asks first (notice), keeps the provider and style choices, and explains failures.
+// MapLibre GL JS is loaded from this site (docs/vendor/maplibre) only when needed. The provider's style, tiles, fonts
+// and icons come from the provider chosen in streets.js. If anything fails (no WebGL, no connection, provider down),
+// the view says so and the Globe and the Mapa 2D keep working.
 import { $, el, button, S, reduceMotion, status, countryOf, nameOf } from './geo-state.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, writePrefs, styleUrl, cameraFor } from './streets.js';
-import { library, stylesheet, stagePadding, startError } from './maplibre-loader.js';
+import { library, stylesheet, stagePadding, startError, setMapCredits } from './maplibre-loader.js';
+import { glUsable, glStreets, glStreetsLayer } from './geo-gl.js';
 
 const LOAD_TIMEOUT_MS = 30000;
-const T = { lib: null, map: null, ready: false, loading: false, active: false, prefs: readPrefs(), focused: '', credit: null, tileWarnAt: 0, timer: 0, gen: 0, camera: null };
+const T = { lib: null, map: null, ready: false, loading: false, active: false, view: false, consent: false, prefs: readPrefs(), focused: '', tileWarnAt: 0, timer: 0, gen: 0, camera: null };
 
+/** This module's own street map is showing (classic engine): the toolbar's buttons act on it. */
 export const streetsActive = () => T.active;
+/** The «Calles» view is open (own map or MapLibre engine). */
+export const streetsView = () => T.view;
 const provider = () => STREET_PROVIDERS[T.prefs.provider];
 
 function box() {
@@ -19,16 +26,8 @@ function box() {
   return b;
 }
 
-// ---------- credits (written here, never the provider's HTML) ----------
-function link(text, href) { const a = el('a', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
-function showCredits(on) {
-  const p = document.querySelector('#geo-stage .geo-attribution');
-  if (!p) return;
-  if (T.credit === null) T.credit = p.textContent;
-  if (!on) { p.textContent = T.credit; return; }
-  const parts = [...provider().credits, FIX_THE_MAP].map(([t, h]) => link(t, h));
-  p.replaceChildren(...parts.flatMap((a, i) => (i ? [' · ', a] : [a])));
-}
+// ---------- credits (written by maplibre-loader.js, never the provider's HTML) ----------
+const showCredits = on => setMapCredits('streets', on ? [...provider().credits, FIX_THE_MAP] : null);
 
 // ---------- notice before loading (and after a failure) ----------
 function notice({ error = '', busy = false } = {}) {
@@ -84,6 +83,9 @@ function fail(message) {
 
 /** (Re)loads the street map with the current provider and style. A newer call wins over one still loading. */
 export async function start() {
+  // With the MapLibre engine the streets go on its map: the notice's button is the consent.
+  if (T.view && glUsable()) { T.consent = true; box().replaceChildren(); box().hidden = true; glStreets('view', true); return; }
+  T.consent = true;
   const gen = ++T.gen;
   const p = provider();
   clearTimeout(T.timer);
@@ -139,7 +141,8 @@ export async function start() {
 function syncOptions() {
   const fs = $('geo-streets-options');
   if (!fs) return;
-  fs.hidden = !T.active;
+  T.prefs = readPrefs();
+  fs.hidden = !T.view && !glStreetsLayer();
   $('geo-streets-provider').value = T.prefs.provider;
   $('geo-streets-style').value = T.prefs.style;
   $('geo-streets-auto-pref').checked = T.prefs.auto;
@@ -155,6 +158,7 @@ function buildOptions() {
     s.addEventListener('change', () => {
       T.prefs = writePrefs({ ...T.prefs, [prop]: s.value });
       if (T.map || T.loading) start(); else if (T.active) { showCredits(true); notice(); }
+      else S.gl?.refresh(); // the MapLibre engine reloads its streets with the new choice
     });
     const l = el('label', label, 'form-label'); l.append(s); return l;
   };
@@ -171,15 +175,26 @@ function buildOptions() {
 // ---------- lifecycle ----------
 /** Turns the street map on (view «Calles») or off (any other view). Called by geo-ui on every view change. */
 export function setStreets(on) {
-  T.active = on;
+  T.view = on;
+  const gl = on && glUsable();
+  T.active = on && !gl;
   buildOptions(); syncOptions();
-  showCredits(on);
   const b = box();
+  if (gl) {
+    // The MapLibre engine draws the streets: this module's own map (from the classic engine) is not needed.
+    if (T.map) { T.gen += 1; clearTimeout(T.timer); try { T.map.remove(); } catch { /* already gone */ } T.map = null; T.ready = false; T.loading = false; }
+    showCredits(false);
+    // Already accepted (here, with «Cargar sin preguntar» or by turning on the street layer): no notice.
+    if (T.consent || T.prefs.auto || glStreetsLayer()) { T.consent = true; b.replaceChildren(); b.hidden = true; glStreets('view', true); } else { glStreets('view', false); b.hidden = false; notice(); }
+    return;
+  }
+  glStreets('view', false);
+  showCredits(on);
   b.hidden = !on;
   if (!on) return;
   if (T.map) { T.map.resize(); if (T.ready && S.selected && S.selected !== T.focused) focus(S.selected); return; }
   if (T.loading) return;
-  if (T.prefs.auto) start(); else notice();
+  if (T.prefs.auto || T.consent) start(); else notice();
 }
 
 export function streetsZoom(step) { if (T.map && T.ready) step > 0 ? T.map.zoomIn() : T.map.zoomOut(); }
@@ -191,4 +206,9 @@ export function streetsReset() {
 export function initStreets() {
   // Registered after geo-ui's own listener: S.selected is already updated when this runs.
   window.addEventListener('videoscope:selection-changed', () => { if (T.active && S.selected && S.selected !== T.focused) focus(S.selected); });
+  // The MapLibre engine could not load the streets: in «Calles», explain it here and offer the other provider.
+  window.addEventListener('videoscope:streets-failed', e => { if (T.view && !T.active) { box().hidden = false; notice({ error: e.detail.message }); } });
+  // The engine changed (chosen, or MapLibre failed): «Calles» switches between the engine's map and its own.
+  window.addEventListener('videoscope:globe-engine', () => { if (T.view) setStreets(true); });
+  window.addEventListener('videoscope:streets-layer', () => { if (glStreetsLayer()) T.consent = true; syncOptions(); });
 }
