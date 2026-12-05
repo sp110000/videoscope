@@ -31,7 +31,7 @@ const FIELDS = {
   'news-source': ['id', 'type', 'title', 'url', 'category', 'country', 'language', 'projectId', 'projectName', 'active', 'createdAt', 'updatedAt'],
   research: ['id', 'type', 'title', 'terms', 'examples', 'channels', 'evidence', 'opportunity', 'proposal', 'status', 'goalId', 'places', 'createdAt', 'updatedAt'],
   decision: ['id', 'type', 'title', 'status', 'question', 'options', 'chosen', 'reason', 'uncertainties', 'owner', 'followUps', 'goalId', 'recommendationId', 'projectRef', 'decidedAt', 'finding', 'hypothesis', 'expected', 'researchId', 'evidenceRefs', 'workItemId', 'publishedVideoId', 'publishedAt', 'reviewDate', 'outcome', 'hypothesisId', 'places', 'createdAt', 'updatedAt'],
-  'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'script', 'checklist', 'decisionId', 'researchId', 'createdAt', 'updatedAt'],
+  'title-lab': ['id', 'type', 'title', 'promise', 'keyTerm', 'promiseConfirmed', 'variants', 'hypotheses', 'thumbnails', 'script', 'checklist', 'decisionId', 'researchId', 'studioTest', 'createdAt', 'updatedAt'],
   'channel-profile': ['id', 'type', 'title', 'channelId', 'stage', 'niche', 'audience', 'language', 'cadence', 'hoursPerWeek', 'formats', 'notes', 'createdAt', 'updatedAt'],
   'growth-goal': ['id', 'type', 'title', 'profileId', 'metric', 'target', 'baseline', 'startDate', 'deadline', 'status', 'resultNote', 'closedAt', 'createdAt', 'updatedAt'],
   recommendation: ['id', 'type', 'title', 'key', 'goalId', 'status', 'reason', 'evidence', 'inference', 'uncertainty', 'action', 'metric', 'reviewDate', 'taskId', 'decisionId', 'createdAt', 'updatedAt'],
@@ -109,6 +109,9 @@ const STRUCTURED = {
     workItemId: str(64), publishedVideoId: VIDEO, publishedAt: DATE, reviewDate: DATE, outcome: obj({ verdict: str(20), text: str(2000), reviewedAt: str(64) }) },
   'title-lab': { script: str(50000), checklist: v => v === undefined || (isObject(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, x]) => k.length <= 40 && typeof x === 'boolean')), decisionId: str(64), researchId: str(64), promise: str(1000), keyTerm: str(80), promiseConfirmed: bool, variants: list(100, { id: str(64), text: str(150), origin: str(10), note: str(300), result: str(300), chosen: bool }),
     hypotheses: list(100, { id: str(64), text: str(500), outcome: str(300) }),
+    studioTest: obj({ status: ONE_OF(['preparada', 'en curso', 'terminada']), variantIds: v => v === undefined || (Array.isArray(v) && v.length >= 2 && v.length <= 3 && v.every(x => typeof x === 'string' && x.length <= 64)),
+      videoId: VIDEO, startedAt: DATE, endedAt: DATE, outcome: ONE_OF(['', 'ganadora', 'preferida', 'diferencia mínima', 'sin conclusión']), winnerId: str(64),
+      shares: list(3, { variantId: str(64), share: NUM(0, 100) }), note: str(1000) }),
     thumbnails: list(6, { id: str(64), name: str(60), result: str(300), dataUrl: v => typeof v === 'string' && v.length <= 1600000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) }) }
 };
 const PLACES = list(30, { key: v => typeof v === 'string' && /^geo:(country:[A-Z]{2}|area:[A-Z0-9]{3})$/.test(v), relation: ONE_OF(['tema']), note: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 500, at: ISO, by: ONE_OF(['usuario', 'asistente-ia']) });

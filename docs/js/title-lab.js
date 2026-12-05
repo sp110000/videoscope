@@ -6,6 +6,7 @@ import { generateLocalText } from './local-ai.js';
 import { prepublicationChecklist, reviewScript } from './script-review.js';
 import { currentTitleProfile } from './references.js';
 import { compareTitle } from './title-structure.js';
+import { renderLearned, renderStudioTest } from './studio-test-ui.js';
 
 const TYPE = 'title-lab';
 const ORIGIN = 'title-lab';
@@ -115,7 +116,9 @@ async function renderNow() {
   sel.value = records.some(r => r.id === current) ? current : '';
   const r = records.find(x => x.id === sel.value);
   $('lab-detail').hidden = !r;
+  renderLearned($('lab-studio-learned'), records);
   if (!r) return;
+  renderStudioTest($('lab-studio-test'), r, { act, status });
   $('lab-promise').value = r.promise || '';
   $('lab-keyterm').value = r.keyTerm || '';
   $('lab-fulfils').value = r.promiseConfirmed === true ? 'yes' : r.promiseConfirmed === false ? 'no' : '';

@@ -87,6 +87,9 @@ const shortId = ctx => String(ctx.newId()).replace(/-/g, '').slice(0, 8);
 // Content lab ("title-lab"): the limits of backup.js (STRUCTURED['title-lab']).
 export const VARIANT_ORIGINS = ['propia', 'plantilla', 'ia'];
 export const MAX_THUMBNAIL_CHARS = 1_600_000;
+// YouTube Studio «Test & compare»: up to 3 titles and/or thumbnails, winner by watch time share (support.google.com/youtube/answer/16391400, 2026-12-05).
+export const STUDIO_TEST_MAX = 3;
+export const STUDIO_OUTCOMES = ['ganadora', 'preferida', 'diferencia mínima', 'sin conclusión'];
 const THUMBNAIL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const labOf = (p, ctx) => (ctx.get?.(p.id)?.type === 'title-lab' ? ctx.get(p.id) : null);
 const labCriterion = (p, ctx) => (!labOf(p, ctx) ? 'Crea o elige una ficha de publicación.' : null);
@@ -740,6 +743,73 @@ export const ACTION_TYPES = {
     ],
     apply: (p, ctx) => { const r = labOf(p, ctx), [field] = LAB_PARTS[p.part]; return { save: [{ ...r, [field]: r[field].filter(x => x.id !== p.itemId) }] }; },
     summary: (p, ctx) => { const r = labOf(p, ctx), [field, label] = LAB_PARTS[p.part], item = (r?.[field] || []).find(x => x.id === p.itemId); return `«${labLabel(p, ctx)}»: ${label}: ${clip(item?.text || item?.name, 120)}`; }
+  },
+  'lab.plan-studio-test': {
+    label: 'Preparar prueba de título en YouTube Studio', sensitive: false,
+    criteria: [
+      labCriterion,
+      p => (!Array.isArray(p.variantIds) || p.variantIds.length < 2 || p.variantIds.length > STUDIO_TEST_MAX || new Set(p.variantIds).size !== p.variantIds.length
+        ? `Elige entre 2 y ${STUDIO_TEST_MAX} variantes distintas: es lo que admite «Probar y comparar» de YouTube Studio.` : null),
+      (p, ctx) => (labOf(p, ctx) && (p.variantIds || []).some(id => !(labOf(p, ctx).variants || []).some(v => v.id === id)) ? 'Alguna variante ya no está en la ficha.' : null),
+      (p, ctx) => (labOf(p, ctx)?.studioTest?.status === 'terminada' ? 'La prueba de esta ficha ya terminó y su resultado se conserva. Crea otra ficha para otro video.' : null),
+      (p, ctx) => (labOf(p, ctx)?.studioTest?.status === 'en curso' ? 'La prueba ya está en curso en YouTube Studio: registra su resultado antes de cambiar las variantes.' : null)
+    ],
+    apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, studioTest: { status: 'preparada', variantIds: [...p.variantIds], videoId: '', startedAt: '', endedAt: '', outcome: '', winnerId: '', shares: [], note: '' } }] }; },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: prueba preparada con ${p.variantIds.length} variantes`
+  },
+  'lab.start-studio-test': {
+    label: 'Anotar el inicio de la prueba en YouTube Studio', sensitive: false,
+    criteria: [
+      labCriterion,
+      (p, ctx) => (labOf(p, ctx) && labOf(p, ctx).studioTest?.status !== 'preparada' ? 'Prepara primero la prueba con sus variantes.' : null),
+      p => (!VIDEO.test(String(p.videoId || '')) ? 'Indica el ID del video publicado (11 caracteres) en el que lanzaste la prueba.' : null),
+      (p, ctx) => (!DATE.test(String(p.startedAt || '')) || p.startedAt > ctx.today ? 'Indica la fecha en que empezó la prueba (no puede ser futura).' : null)
+    ],
+    apply: (p, ctx) => { const r = labOf(p, ctx); return { save: [{ ...r, studioTest: { ...r.studioTest, status: 'en curso', videoId: p.videoId, startedAt: p.startedAt } }] }; },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: prueba en curso en el video ${p.videoId} desde ${p.startedAt}`
+  },
+  'lab.record-studio-result': {
+    label: 'Registrar el resultado de YouTube Studio', sensitive: false,
+    criteria: [
+      labCriterion,
+      (p, ctx) => (labOf(p, ctx) && labOf(p, ctx).studioTest?.status !== 'en curso' ? 'Sólo se registra el resultado de una prueba en curso.' : null),
+      p => (!STUDIO_OUTCOMES.includes(p.outcome) ? 'Elige el resultado que muestra YouTube Studio.' : null),
+      (p, ctx) => {
+        const t = labOf(p, ctx)?.studioTest;
+        if (!t || !['ganadora', 'preferida'].includes(p.outcome)) return null;
+        return !t.variantIds.includes(p.winnerId) ? 'Indica qué variante ganó, entre las de la prueba.' : null;
+      },
+      (p, ctx) => {
+        const t = labOf(p, ctx)?.studioTest;
+        if (!t || p.shares === undefined || p.shares === null) return null;
+        const entries = Object.entries(p.shares || {});
+        if (entries.length !== t.variantIds.length || entries.some(([id, v]) => !t.variantIds.includes(id) || !Number.isFinite(v) || v < 0 || v > 100)) return 'Escribe el porcentaje de tiempo de visualización de cada variante (0 a 100).';
+        const sum = entries.reduce((a, [, v]) => a + v, 0);
+        if (Math.abs(sum - 100) > 1.5) return `Los porcentajes suman ${Math.round(sum * 10) / 10}: deben sumar 100 (cópialos tal como los muestra Studio).`;
+        if (p.winnerId && ['ganadora', 'preferida'].includes(p.outcome) && entries.some(([id, v]) => id !== p.winnerId && v > p.shares[p.winnerId])) return 'La variante ganadora debería tener la mayor cuota de tiempo de visualización: revisa los datos.';
+        return null;
+      },
+      (p, ctx) => {
+        const t = labOf(p, ctx)?.studioTest;
+        return t && (!DATE.test(String(p.endedAt || '')) || p.endedAt > ctx.today || p.endedAt < t.startedAt) ? 'Indica la fecha de fin: entre el inicio de la prueba y hoy.' : null;
+      }
+    ],
+    // The variants keep a readable result line (what Studio reported), and the winner becomes the chosen title.
+    apply: (p, ctx) => {
+      const r = labOf(p, ctx), t = r.studioTest;
+      const winner = ['ganadora', 'preferida'].includes(p.outcome) ? p.winnerId : '';
+      const shares = p.shares ? t.variantIds.map(id => ({ variantId: id, share: Number(p.shares[id]) })) : [];
+      const label = { ganadora: 'ganadora', preferida: 'preferida', 'diferencia mínima': 'diferencia mínima entre variantes', 'sin conclusión': 'sin conclusión' }[p.outcome];
+      const variants = r.variants.map(v => {
+        if (!t.variantIds.includes(v.id)) return winner ? { ...v, chosen: false } : v;
+        const share = shares.find(s => s.variantId === v.id);
+        const role = winner ? (v.id === winner ? label : 'no ganó') : label;
+        const result = clip(`Probar y comparar (YouTube Studio), ${t.startedAt}–${p.endedAt}: ${role}${share ? `, ${share.share} % del tiempo de visualización` : ''}.`, 300);
+        return { ...v, result, ...(winner ? { chosen: v.id === winner } : {}) };
+      });
+      return { save: [{ ...r, variants, studioTest: { ...t, status: 'terminada', outcome: p.outcome, winnerId: winner, shares, endedAt: p.endedAt, note: clip(p.note, 1000) } }] };
+    },
+    summary: (p, ctx) => `«${labLabel(p, ctx)}»: resultado de YouTube Studio: ${p.outcome}${p.winnerId ? ` («${clip((labOf(p, ctx)?.variants || []).find(v => v.id === p.winnerId)?.text, 100)}»)` : ''}`
   },
   'lab.set-check': {
     label: 'Marcar punto de la lista previa', sensitive: false,

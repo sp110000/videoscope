@@ -2,6 +2,13 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.18.0] — 2026-12-05 — Publicada en `main` (caché v37)
+
+- **Prueba de título en YouTube Studio** (Laboratorio): preparar 2 o 3 variantes (el máximo de «Probar y comparar», según la ayuda de YouTube consultada el 05/12/2026), anotar el video y la fecha de inicio y registrar el resultado que muestra Studio (ganadora, preferida, diferencia mínima o sin conclusión, con la cuota de tiempo de visualización de cada variante, que debe sumar 100).
+- La ganadora pasa a ser el título elegido y cada variante guarda su resultado. No se puede cambiar una prueba en curso ni rehacer una terminada.
+- **Lo aprendido de tus pruebas:** todas las pruebas terminadas, con lo que ganó y lo que no.
+- Acciones `lab.plan-studio-test`, `lab.start-studio-test` y `lab.record-studio-result`, auditadas e incluidas en el respaldo. VideoScope no ejecuta ni lee la prueba: guarda lo que el usuario copia de Studio.
+
 ## [0.17.0] — 2026-12-05 — Publicada en `main` (caché v36)
 
 Mejoras propuestas en `COMPETENCIA_VIDIQ.md`, con la API oficial de YouTube y cálculo local, sin servicios de terceros:

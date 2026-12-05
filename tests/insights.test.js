@@ -100,3 +100,38 @@ test('acción research.snapshot-views: valida, anota hasta 20 mediciones por eje
   const records = [...map.values()];
   assert.equal(validateBackup(JSON.parse(await createBackup(records, new Date(NOW).toISOString()))).length, records.length);
 });
+
+test('prueba de título en YouTube Studio: preparar, iniciar y registrar sólo lo que Studio informó', async () => {
+  const lab = { id: 'l1', type: 'title-lab', title: 'Episodio 1', variants: ['A', 'B', 'C', 'D'].map(x => ({ id: `v${x}`, text: `Título ${x}`, origin: 'propia', note: '', result: '', chosen: x === 'D' })),
+    hypotheses: [], thumbnails: [], script: '', checklist: {}, createdAt: daysAgo(3) };
+  const map = new Map([[lab.id, lab]]);
+  let n = 0;
+  const ctx = () => ({ actor: ACTORS.user, now: new Date(NOW).toISOString(), today: '2026-12-05', newId: () => `id${++n}`, get: id => map.get(id),
+    list: type => [...map.values()].filter(r => !type || r.type === type),
+    store: { save: async r => { map.set(r.id, r); }, remove: async () => {}, replaceAll: async () => {} } });
+  const run = (name, p) => runAction(name, { id: 'l1', ...p }, ctx());
+  await assert.rejects(run('lab.plan-studio-test', { variantIds: ['vA'] }), /entre 2 y 3/);
+  await assert.rejects(run('lab.plan-studio-test', { variantIds: ['vA', 'vB', 'vC', 'vD'] }), /entre 2 y 3/);
+  await assert.rejects(run('lab.plan-studio-test', { variantIds: ['vA', 'vX'] }), /ya no está/);
+  await assert.rejects(run('lab.start-studio-test', { videoId: vid(1), startedAt: '2026-12-01' }), /Prepara primero/);
+  await run('lab.plan-studio-test', { variantIds: ['vA', 'vB', 'vC'] });
+  await assert.rejects(run('lab.start-studio-test', { videoId: 'corto', startedAt: '2026-12-01' }), /ID del video/);
+  await assert.rejects(run('lab.start-studio-test', { videoId: vid(1), startedAt: '2026-12-09' }), /futura/);
+  await run('lab.start-studio-test', { videoId: vid(1), startedAt: '2026-12-01' });
+  await assert.rejects(run('lab.plan-studio-test', { variantIds: ['vA', 'vB'] }), /ya está en curso/);
+  await assert.rejects(run('lab.record-studio-result', { outcome: 'ganadora', winnerId: 'vD', endedAt: '2026-12-04' }), /qué variante ganó/);
+  await assert.rejects(run('lab.record-studio-result', { outcome: 'ganadora', winnerId: 'vB', endedAt: '2026-12-04', shares: { vA: 30, vB: 30, vC: 30 } }), /suman 90/);
+  await assert.rejects(run('lab.record-studio-result', { outcome: 'ganadora', winnerId: 'vB', endedAt: '2026-12-04', shares: { vA: 50, vB: 30, vC: 20 } }), /mayor cuota/);
+  await assert.rejects(run('lab.record-studio-result', { outcome: 'ganadora', winnerId: 'vB', endedAt: '2026-11-30', shares: { vA: 20, vB: 50, vC: 30 } }), /fecha de fin/);
+  await run('lab.record-studio-result', { outcome: 'ganadora', winnerId: 'vB', endedAt: '2026-12-04', shares: { vA: 20.5, vB: 49.5, vC: 30 } });
+  const r = map.get('l1');
+  assert.equal(r.studioTest.status, 'terminada');
+  assert.deepEqual(r.variants.filter(v => v.chosen).map(v => v.id), ['vB'], 'la ganadora pasa a ser el título elegido');
+  assert.match(r.variants.find(v => v.id === 'vB').result, /ganadora, 49\.5 % del tiempo de visualización/);
+  assert.match(r.variants.find(v => v.id === 'vA').result, /no ganó, 20\.5 %/);
+  assert.equal(r.variants.find(v => v.id === 'vD').result, '', 'una variante fuera de la prueba no recibe resultado');
+  await assert.rejects(run('lab.record-studio-result', { outcome: 'sin conclusión', endedAt: '2026-12-05' }), /prueba en curso/);
+  await assert.rejects(run('lab.plan-studio-test', { variantIds: ['vA', 'vB'] }), /ya terminó/);
+  const records = [...map.values()];
+  assert.equal(validateBackup(JSON.parse(await createBackup(records, new Date(NOW).toISOString()))).length, records.length);
+});

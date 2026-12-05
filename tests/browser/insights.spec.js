@@ -85,3 +85,46 @@ test('mejoras frente a vidIQ: demanda observada, ritmo de vistas, outliers, preg
   await expect(draft).toHaveValue(/Fuentes:\nhttps:\/\/example\.org\/receta/);
   expect(state.calls.filter(c => c === 'commentThreads')).toHaveLength(1);
 });
+
+test('prueba de título en YouTube Studio: preparar, anotar el inicio, registrar el resultado y verlo en lo aprendido', async ({ page }) => {
+  await page.goto('/#content');
+  await page.fill('#lab-title', 'Episodio prueba');
+  await page.click('#lab-form button[type=submit]');
+  const box = page.locator('#lab-studio-test');
+  await expect(box).toContainText('Añade al menos 2 variantes');
+  await expect(page.locator('#lab-studio-learned')).toContainText('Aún no hay pruebas terminadas');
+  for (const t of ['Masa madre en 7 días', 'Tu primera masa madre', 'El error que arruina tu pan']) {
+    await page.fill('#lab-variant', t);
+    await page.click('#lab-variant-form button[type=submit]');
+    await expect(page.locator('#lab-variants')).toContainText(t);
+  }
+  await box.getByLabel('Masa madre en 7 días').check();
+  await box.getByRole('button', { name: 'Preparar prueba' }).click();
+  await expect(page.locator('#lab-status')).toContainText('Elige entre 2 y 3 variantes');
+  await box.getByLabel('Tu primera masa madre').check();
+  await box.getByRole('button', { name: 'Preparar prueba' }).click();
+  await expect(box).toContainText('Preparada: lánzala en YouTube Studio');
+  await expect(box).toContainText('no por CTR');
+
+  await box.getByLabel('Video').fill('studio00001');
+  await box.getByLabel('Inicio').fill('2026-12-01');
+  await box.getByRole('button', { name: 'Anotar inicio de la prueba' }).click();
+  await expect(box).toContainText('En curso en YouTube Studio');
+  await expect(box.getByRole('link', { name: 'Ver el video studio00001 en YouTube' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=studio00001');
+
+  await box.locator('select').first().selectOption('ganadora');
+  await box.locator('select').nth(1).selectOption({ label: 'Tu primera masa madre' });
+  await box.getByLabel('Tiempo de visualización (%) de «Masa madre en 7 días»').fill('38');
+  await box.getByLabel('Tiempo de visualización (%) de «Tu primera masa madre»').fill('52');
+  await box.getByRole('button', { name: 'Registrar resultado' }).click();
+  await expect(page.locator('#lab-status')).toContainText('suman 90');
+  await box.getByLabel('Tiempo de visualización (%) de «Tu primera masa madre»').fill('62');
+  await box.getByLabel('Fin').fill('2026-12-04');
+  await box.getByRole('button', { name: 'Registrar resultado' }).click();
+  await expect(box).toContainText('Terminada. Resultado copiado de YouTube Studio.');
+  await expect(box).toContainText('★ Tu primera masa madre · 62 % del tiempo de visualización');
+  await expect(page.locator('#lab-variants')).toContainText('★ Tu primera masa madre');
+  await expect(page.locator('#lab-studio-learned')).toContainText('Episodio prueba: ganó «Tu primera masa madre» (62 %) frente a «Masa madre en 7 días» (38 %)');
+  await page.goto('/#growth');
+  await expect(page.locator('#audit-log, body')).toContainText('resultado de YouTube Studio: ganadora');
+});
