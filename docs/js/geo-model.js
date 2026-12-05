@@ -34,6 +34,10 @@ export const GEO_RELATIONS = {
     note: 'GDELT DOC 2.0: artículo publicado por un medio al que GDELT asigna este país. Es el país del medio, no el lugar del que trata la noticia. Sólo titular y enlace, en memoria.' },
   'prensa-menciona': { label: 'Noticia que menciona el país', provenance: 'press', certainty: 'baja', persisted: false,
     note: 'Lote de 15 minutos de GDELT (GKG 2.1): GDELT detectó automáticamente un lugar de este país en el texto del artículo. Puede ser un lugar secundario o un error de detección; no es el país del medio. Sólo titular y enlace, en memoria.' },
+  'red-social': { label: 'Publicación que nombra el país', provenance: 'social', certainty: 'baja', persisted: false,
+    note: 'Bluesky (búsqueda pública) o Mastodon (etiqueta pública de mastodon.social): la publicación contiene el nombre del país. Es lo que dice alguien, no una noticia verificada, ni indica dónde está su autor. Sólo extracto y enlace, en memoria.' },
+  'actualidad-wiki': { label: 'Acontecimiento de Wikipedia que nombra el país', provenance: 'reference', certainty: 'baja', persisted: false,
+    note: 'Portal «Current events» de la Wikipedia en inglés (CC BY-SA): resumen diario de acontecimientos con sus fuentes. El apartado nombra el país; no significa que ocurra allí. En memoria.' },
   'pais-fuente': { label: 'País declarado de una fuente', provenance: 'observation', certainty: 'declarada', persisted: true,
     note: 'País que escribiste para la fuente en el directorio. Describe la fuente, no cada noticia.' }
 };
@@ -43,7 +47,8 @@ export const PROVENANCE_GROUPS = {
   oficial: { label: 'Oficial de YouTube (en vivo)', provenance: ['official'] },
   autorizada: { label: 'Autorizada (OAuth)', provenance: ['authorized'] },
   calculo: { label: 'Cálculo propio (menciones)', provenance: ['calculation'] },
-  prensa: { label: 'Prensa del país (GDELT, en vivo)', provenance: ['press'] }
+  prensa: { label: 'Prensa y Wikipedia (en vivo)', provenance: ['press', 'reference'] },
+  redes: { label: 'Redes abiertas: Bluesky y Mastodon (en vivo)', provenance: ['social'] }
 };
 
 /** Object types that can carry place associations (record.places). */
@@ -180,7 +185,13 @@ export function collectRelations({ records = [], observations = {}, gazetteer, c
   for (const n of observations.news || []) {
     for (const a of n.items || []) {
       const subject = { ref: `news:${a.url}`, kind: 'news', type: 'news', title: `${a.title} (${a.domain})` };
-      if (n.kind === 'mencion') push(make('prensa-menciona', `geo:country:${n.regionCode}`, subject,
+      if (n.kind === 'sobre') push(make('prensa-menciona', `geo:country:${n.regionCode}`, subject,
+        { source: 'GDELT Project · API DOC 2.0 (texto que nombra el país, cualquier medio)', evidence: `El artículo nombra el país · medio ${a.domain}${a.language ? ` · ${a.language}` : ''}${n.topic ? ` · consulta «${n.topic}»` : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));
+      else if (n.kind === 'bluesky' || n.kind === 'mastodon') push(make('red-social', `geo:country:${n.regionCode}`, { ...subject, kind: 'post', type: 'post' },
+        { source: n.kind === 'bluesky' ? 'Bluesky · app.bsky.feed.searchPosts (búsqueda pública)' : 'Mastodon · mastodon.social (etiqueta pública)', evidence: `Publicación de ${a.domain} que contiene el nombre del país`, at: a.seenAt || n.fetchedAt, value: a.url }));
+      else if (n.kind === 'wikipedia') push(make('actualidad-wiki', `geo:country:${n.regionCode}`, { ...subject, kind: 'event', type: 'event' },
+        { source: 'Wikipedia (inglés) · Portal:Current events', evidence: `${a.author ? `${a.author}: ` : ''}nombra el país${a.link ? ' · con fuente citada' : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));
+      else if (n.kind === 'mencion') push(make('prensa-menciona', `geo:country:${n.regionCode}`, subject,
         { source: 'GDELT Project · lote de 15 minutos (GKG 2.1, lugares detectados)', evidence: `Lugar detectado: ${(a.placeNames || []).join('; ') || 'sin nombre'} · medio ${a.domain}`, at: a.seenAt || n.fetchedAt, value: a.url }));
       else push(make('prensa-pais', `geo:country:${n.regionCode}`, subject,
         { source: 'GDELT Project · API DOC 2.0 (sourcecountry)', evidence: `Medio ${a.domain}${a.language ? ` · ${a.language}` : ''}${n.topic ? ` · tema «${n.topic}»` : ''}`, at: a.seenAt || n.fetchedAt, value: a.url }));

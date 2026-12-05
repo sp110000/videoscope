@@ -5,7 +5,8 @@ const CODE = /^[A-Z]{2}$/;
 const VIDEO = /^[A-Za-z0-9_-]{11}$/;
 const CHANNEL = /^UC[A-Za-z0-9_-]{22}$/;
 const store = { videos: new Map(), channels: new Map(), regionResults: [], audience: [], news: [] };
-const MAX_NEWS_QUERIES = 20;
+const MAX_NEWS_QUERIES = 40;
+export const NEWS_KINDS = ['pais', 'sobre', 'bluesky', 'mastodon', 'wikipedia'];
 // Mentions of countries in GDELT's latest 15-minute batch: one set for the whole globe, replaced on each load.
 let newsMentions = [];
 
@@ -71,9 +72,10 @@ export function observeNews({ regionCode, topic = '', items, fetchedAt = new Dat
   if (!CODE.test(regionCode || '')) return;
   const list = (items || []).filter(i => /^https?:\/\//.test(i?.url || '') && i.title).slice(0, 75)
     .map(i => ({ url: String(i.url).slice(0, 2000), title: String(i.title).slice(0, 300), domain: String(i.domain || '').slice(0, 120), language: String(i.language || '').slice(0, 40), seenAt: i.seenAt || '',
-      placeNames: Array.isArray(i.placeNames) ? i.placeNames.slice(0, 5).map(n => String(n).slice(0, 120)) : [] }));
+      placeNames: Array.isArray(i.placeNames) ? i.placeNames.slice(0, 5).map(n => String(n).slice(0, 120)) : [],
+      author: String(i.author || '').slice(0, 160), link: /^https?:\/\//.test(i.link || '') ? String(i.link).slice(0, 2000) : '', linkTitle: String(i.linkTitle || '').slice(0, 200) }));
   const t = String(topic || '').slice(0, 100);
-  const k = kind === 'mencion' ? 'mencion' : 'pais';
+  const k = NEWS_KINDS.includes(kind) ? kind : 'pais';
   store.news = [{ regionCode, topic: t, kind: k, items: list, fetchedAt }, ...store.news.filter(n => !(n.regionCode === regionCode && n.topic === t && n.kind === k))].slice(0, MAX_NEWS_QUERIES);
   changed();
 }

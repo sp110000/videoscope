@@ -28,7 +28,11 @@ test('noticias: la consulta usa el país del medio y un tema sin operadores', ()
   const u = new URL(newsUrl('CO', { timespan: '3d', max: 500 }));
   assert.equal(u.origin + u.pathname, 'https://api.gdeltproject.org/api/v2/doc/doc');
   assert.equal(u.searchParams.get('timespan'), '3d');
-  assert.equal(u.searchParams.get('maxrecords'), '75');
+  assert.equal(u.searchParams.get('maxrecords'), '250');
+  assert.equal(new URL(newsUrl('CO')).searchParams.get('maxrecords'), '250', 'por defecto se piden 250');
+  assert.equal(buildNewsQuery('CO', '', { scope: 'sobre', name: 'Colombia' }), '"Colombia"');
+  assert.equal(buildNewsQuery('US', 'precio del café', { scope: 'sobre', name: 'United States' }), '"United States" "precio del café"');
+  assert.equal(buildNewsQuery('CO', '', { scope: 'sobre', name: '' }), '');
   assert.equal(u.searchParams.get('sort'), 'datedesc');
   assert.equal(new URL(newsUrl('CO', { timespan: '1y' })).searchParams.get('timespan'), '24h');
 });

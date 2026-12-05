@@ -22,17 +22,19 @@ test('noticias del país: consulta a GDELT al pulsar, señales en memoria y titu
   await page.evaluate(r => new Promise((resolve, reject) => { const req = indexedDB.open('videoscope-local'); req.onsuccess = () => { const tx = req.result.transaction('records', 'readwrite'); tx.objectStore('records').put(r); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }; }), research);
   await openColombia(page);
 
-  const box = page.locator('#geo-news');
+  const box = page.locator('#geo-news-pais');
   // Nothing is sent until the user asks (automatic loading is off by default).
-  await expect(box.getByRole('button', { name: 'Ver noticias de Colombia' })).toBeVisible();
+  await expect(box.getByRole('button', { name: 'Consultar Prensa del país (GDELT) para Colombia' })).toBeVisible();
   expect(queries).toHaveLength(0);
   await page.fill('#geo-news-topic', 'café');
-  await box.getByRole('button', { name: 'Ver noticias de Colombia' }).click();
+  await page.press('#geo-news-topic', 'Tab');
+  await page.locator('#geo-news-load-pais').click();
   await expect(box.getByRole('link', { name: '[PRUEBA] Titular ficticio 1' })).toHaveAttribute('href', 'https://medio-ficticio.example/nota-1');
-  await expect(box).toContainText('2 titular(es)');
+  await expect(box).toContainText('2 resultado(s)');
   await expect(box).toContainText('GDELT Project');
   expect(queries).toHaveLength(1);
   expect(queries[0].searchParams.get('query')).toBe('café sourcecountry:CO');
+  expect(queries[0].searchParams.get('maxrecords')).toBe('250');
 
   // The headlines are country signals of type «prensa-pais» (memory only).
   await page.locator('#geo-drawer-toggle').click();
@@ -49,8 +51,12 @@ test('noticias del país: consulta a GDELT al pulsar, señales en memoria y titu
   expect(saved.evidence[0]).toMatchObject({ stance: 'favor', ref: 'https://medio-ficticio.example/nota-1' });
   expect(saved.evidence[0].text).toContain('[PRUEBA] Titular ficticio 1');
 
-  // Automatic loading, once chosen, queries on selection; the cache avoids repeating the same query.
-  await page.locator('#geo-news-auto').check();
+  // «Sobre el país»: any medium of the world naming the country.
+  await page.selectOption('#geo-news-scope', 'sobre');
+  await page.locator('#geo-news-load-sobre').click();
+  // GDELT asks for 5 s between queries: the second one waits its turn.
+  await expect(page.locator('#geo-news-sobre').getByRole('link', { name: '[PRUEBA] Titular ficticio 2' })).toBeVisible({ timeout: 15000 });
+  expect(queries[1].searchParams.get('query')).toBe('"Colombia" café');
   expect(await auditView(page)).toEqual([]);
 });
 
@@ -58,11 +64,11 @@ test('noticias del país: si GDELT limita (429; la versión real llega sin CORS 
   let calls = 0;
   await page.route('https://api.gdeltproject.org/**', route => { calls += 1; return route.fulfill({ status: 429, contentType: 'text/plain', body: 'Please limit requests to one every 5 seconds' }); });
   await openColombia(page);
-  await page.locator('#geo-news').getByRole('button', { name: 'Ver noticias de Colombia' }).click();
-  await expect(page.locator('#geo-news-status')).toContainText(/GDELT (limitó|no entregó)/, { timeout: 20000 });
+  await page.locator('#geo-news-load-pais').click();
+  await expect(page.locator('#geo-news-status-pais')).toContainText(/GDELT (limitó|no entregó)/, { timeout: 20000 });
   expect(calls).toBe(2);
-  await expect(page.locator('#geo-news')).toContainText('usa el respaldo de abajo');
-  await expect(page.locator('#geo-news ol')).toHaveCount(0);
+  await expect(page.locator('#geo-news-pais')).toContainText('usa entonces el respaldo sin límite');
+  await expect(page.locator('#geo-news-pais ol')).toHaveCount(0);
 });
 
 // Synthetic 15-minute batch (GKG 2.1 rows in a ZIP), served for both streams.
@@ -88,11 +94,11 @@ test('noticias del país: respaldo con el lote de 15 minutos (menciones), sin l�
   await page.evaluate(r => new Promise((resolve, reject) => { const req = indexedDB.open('videoscope-local'); req.onsuccess = () => { const tx = req.result.transaction('records', 'readwrite'); tx.objectStore('records').put(r); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }; }), research);
   await openColombia(page);
   const box = page.locator('#geo-news-batch');
-  await box.getByRole('button', { name: /Ver noticias que mencionan el país/ }).click();
+  await box.getByRole('button', { name: 'Descargar y ver noticias que nombran el país' }).click();
   await expect(box.getByRole('link', { name: '[PRUEBA] Mención 1' })).toBeVisible();
   await expect(box).toContainText('lugar detectado: Medellín, Antioquia, Colombia');
   await expect(box.getByRole('link', { name: '[PRUEBA] Mención 2' })).toHaveCount(0);
-  await expect(box).toContainText('1 noticia(s) que mencionan Colombia');
+  await expect(box).toContainText('1 noticia(s) que nombran Colombia');
   expect(requested.filter(u => u.endsWith('.zip'))).toHaveLength(2);
   await box.getByRole('button', { name: 'Usar como evidencia' }).click();
   await expect(box.getByRole('button', { name: 'Guardada como evidencia' })).toBeVisible();
@@ -101,5 +107,53 @@ test('noticias del país: respaldo con el lote de 15 minutos (menciones), sin l�
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-news-batch').getByRole('link', { name: '[PRUEBA] Mención 2' })).toBeVisible();
   expect(requested.filter(u => u.endsWith('.zip'))).toHaveLength(2);
+  expect(await auditView(page)).toEqual([]);
+});
+
+// Bluesky, Mastodon and Wikipedia with synthetic responses; also the grouping by outlet and «Mostrar más».
+test('noticias del país: Bluesky, Mastodon y Wikipedia, agrupadas por fuente y como señales', async ({ page }) => {
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...article(i + 1), domain: i < 50 ? 'medio-a.example' : 'medio-b.example' }));
+  await page.route('https://api.gdeltproject.org/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ articles: many }) }));
+  await page.route('https://api.bsky.app/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ posts: [{ uri: 'at://did:plc:abc/app.bsky.feed.post/3kx1', author: { handle: 'autor.bsky.social', displayName: 'Autor ficticio' },
+    record: { text: '[PRUEBA] Publicación ficticia sobre Colombia', createdAt: '2026-12-05T10:00:00Z', langs: ['es'] }, embed: { external: { uri: 'https://medio-ficticio.example/enlace', title: 'Nota enlazada ficticia' } } }] }) }));
+  await page.route('https://mastodon.social/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ url: 'https://mastodon.social/@ficticio/1', visibility: 'public', created_at: '2026-12-05T09:00:00Z', language: 'es',
+    content: '<p>[PRUEBA] Toot <strong>ficticio</strong> <a href="https://mastodon.social/tags/colombia">#colombia</a><script>alert(1)</script></p>', account: { acct: 'ficticio', display_name: 'Cuenta ficticia' } }]) }));
+  const wiki = '<div class="current-events-content"><ul><li><a href="/wiki/Armed_conflicts">Armed conflicts and attacks</a><ul><li>[PRUEBA] Hecho ficticio en Colombia. <a rel="nofollow" class="external text" href="https://fuente-ficticia.example/a">(Fuente)</a></li><li>Otro hecho en Perú.</li></ul></li></ul></div>';
+  const wikiCalls = [];
+  await page.route('https://en.wikipedia.org/**', route => { const u = new URL(route.request().url()); wikiCalls.push(u.searchParams.get('page'));
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(wikiCalls.length === 1 ? { parse: { text: wiki } } : { error: { code: 'missingtitle', info: 'no existe' } }) }); });
+  await openColombia(page);
+
+  await page.locator('#geo-news-load-pais').click();
+  const gdelt = page.locator('#geo-news-pais');
+  await expect(gdelt).toContainText('60 elemento(s) de 2 fuentes distintas');
+  await expect(gdelt.locator('ol li')).toHaveCount(50);
+  await gdelt.getByRole('button', { name: 'Mostrar 10 más (quedan 10)' }).click();
+  await expect(gdelt.locator('ol li')).toHaveCount(60);
+  await page.selectOption('#geo-news-outlet-pais', 'medio-b.example');
+  await expect(gdelt.locator('ol li')).toHaveCount(10);
+
+  await page.locator('#geo-news-load-bluesky').click();
+  const bsky = page.locator('#geo-news-bluesky');
+  await expect(bsky.getByRole('link', { name: '[PRUEBA] Publicación ficticia sobre Colombia' })).toHaveAttribute('href', 'https://bsky.app/profile/autor.bsky.social/post/3kx1');
+  await expect(bsky.getByRole('link', { name: 'Nota enlazada ficticia' })).toHaveAttribute('href', 'https://medio-ficticio.example/enlace');
+
+  await page.locator('#geo-news-load-mastodon').click();
+  const masto = page.locator('#geo-news-mastodon');
+  await expect(masto.getByRole('link', { name: /\[PRUEBA\] Toot ficticio #colombia/ })).toHaveAttribute('href', 'https://mastodon.social/@ficticio/1');
+  await expect(masto.locator('script')).toHaveCount(0);
+
+  await page.locator('#geo-news-load-wikipedia').click();
+  const wk = page.locator('#geo-news-wikipedia');
+  await expect(wk.getByRole('link', { name: '[PRUEBA] Hecho ficticio en Colombia.' })).toHaveAttribute('href', 'https://fuente-ficticia.example/a');
+  await expect(wk).toContainText('Armed conflicts and attacks');
+  await expect(wk).not.toContainText('Otro hecho en Perú');
+  expect(wikiCalls[0]).toMatch(/^Portal:Current events\/\d{4} [A-Z][a-z]+ \d{1,2}$/);
+
+  // All of them are signals of the country in the globe's layers.
+  await page.locator('#geo-drawer-toggle').click();
+  await expect(page.locator('#geo-layers')).toContainText('Publicación que nombra el país');
+  await expect(page.locator('#geo-layers')).toContainText('Acontecimiento de Wikipedia que nombra el país');
+  await page.keyboard.press('Escape');
   expect(await auditView(page)).toEqual([]);
 });

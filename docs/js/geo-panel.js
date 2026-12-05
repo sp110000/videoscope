@@ -383,7 +383,7 @@ export function renderPanel() {
   signalGroups(seenSec, ['resultados-region', 'disponibilidad'], 'Aún no hay consultas para este país.');
   seenSec.append(popularBlock(key), youtubeBlock(key));
 
-  const pressSec = section('press', 'Qué se cuenta allí', 'Titulares de medios de este país según GDELT. Es el país del medio, no el lugar del que trata cada noticia.');
+  const pressSec = section('press', 'Qué se cuenta allí', 'Lo que se publica sobre el país en fuentes abiertas: prensa (GDELT), Bluesky, Mastodon y Wikipedia. Cada resultado indica su fuente y qué relación tiene con el país.');
   pressSec.append(newsBlock(key, renderPanel));
 
   const compSec = section('competition', 'Quién compite allí', 'Canales cuyo propietario declara este país. Es el país del canal, no el de su audiencia.');
@@ -396,7 +396,7 @@ export function renderPanel() {
   const list = el('ul', undefined, 'geo-dossier');
   for (const [r, rec] of dossier.sort((a, b) => ['research', 'hypothesis', 'decision'].indexOf(a[1].type) - ['research', 'hypothesis', 'decision'].indexOf(b[1].type))) list.append(dossierItem(r, rec));
   knowSec.append(list);
-  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia', 'prensa-pais', 'prensa-menciona'].includes(r.relation));
+  const other = rels.filter(r => !['tema', 'resultados-region', 'disponibilidad', 'pais-canal', 'audiencia', 'prensa-pais', 'prensa-menciona', 'red-social', 'actualidad-wiki'].includes(r.relation));
   knowSec.append(el('h4', `Otras señales relacionadas (${other.length})`));
   signalGroups(knowSec, ['mencion', 'ubicacion-declarada', 'pais-fuente'], 'Sin otras señales con las capas y filtros actuales.');
 

@@ -7,8 +7,9 @@ import { FIPS } from './news-fips.js';
 export const GDELT_ENDPOINT = 'https://api.gdeltproject.org/api/v2/doc/doc';
 export const GDELT_CITATION = 'Fuente: GDELT Project (gdeltproject.org), API DOC 2.0.';
 export const NEWS_METHOD = [
-  'GDELT revisa medios de casi todos los países y asigna a cada medio un país. Aquí se piden los artículos de medios de este país, los más recientes primero.',
-  'El país es el del medio, no el lugar del que habla la noticia. Un medio puede cubrir otros países.',
+  'GDELT revisa medios de casi todos los países y asigna a cada medio un país. Se piden hasta 250 artículos, los más recientes primero, y se agrupan por medio.',
+  '«Medios del país»: artículos de medios con sede en el país. Es el país del medio, no el lugar del que habla la noticia.',
+  '«Sobre el país, en el mundo»: artículos de cualquier medio y en cualquier idioma cuyo texto nombra el país (GDELT busca también en sus traducciones al inglés). Nombrarlo no significa que la noticia trate principalmente de él.',
   'Un filtro por tema busca esas palabras en el titular y el texto del artículo (GDELT también busca en traducciones al inglés).',
   'GDELT añade artículos cada 15 minutos, pero un artículo puede tardar horas en aparecer. Cada consulta muestra cuándo se hizo.',
   'Se guardan sólo en memoria titular, enlace, medio, idioma y fecha. El texto pertenece a cada medio.'
@@ -27,21 +28,32 @@ export function cleanTopic(text) {
   return String(text || '').normalize('NFC').replace(/[^\p{L}\p{N}\s"-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 }
 
-export function buildNewsQuery(code, topic = '') {
+const phrase = t => (/\s/.test(t) && !t.includes('"') ? `"${t}"` : t);
+
+/**
+ * scope «medios»: articles of media based in the country (sourcecountry). scope «sobre»: articles of any medium of
+ * the world, in any language, whose text (or GDELT's English translation) names the country (`name`, in English).
+ */
+export function buildNewsQuery(code, topic = '', { scope = 'medios', name = '' } = {}) {
   const fips = fipsFor(code);
   if (!fips) return '';
-  const codes = fips.split(',');
-  const country = codes.length > 1 ? `(${codes.map(c => `sourcecountry:${c}`).join(' OR ')})` : `sourcecountry:${codes[0]}`;
   const t = cleanTopic(topic);
   // Phrases of several words are searched as written; single words as they are.
-  return t ? `${/\s/.test(t) && !t.includes('"') ? `"${t}"` : t} ${country}` : country;
+  if (scope === 'sobre') {
+    const n = cleanTopic(name).replace(/"/g, '');
+    if (n.length < 3) return '';
+    return t ? `"${n}" ${phrase(t)}` : `"${n}"`;
+  }
+  const codes = fips.split(',');
+  const country = codes.length > 1 ? `(${codes.map(c => `sourcecountry:${c}`).join(' OR ')})` : `sourcecountry:${codes[0]}`;
+  return t ? `${phrase(t)} ${country}` : country;
 }
 
-export function newsUrl(code, { topic = '', timespan = '24h', max = 25 } = {}) {
-  const query = buildNewsQuery(code, topic);
+export function newsUrl(code, { topic = '', timespan = '24h', max = 250, scope = 'medios', name = '' } = {}) {
+  const query = buildNewsQuery(code, topic, { scope, name });
   if (!query) return '';
   const u = new URL(GDELT_ENDPOINT);
-  for (const [k, v] of Object.entries({ query, mode: 'artlist', format: 'json', sort: 'datedesc', timespan: TIMESPANS[timespan] || '24h', maxrecords: String(Math.min(Math.max(max, 1), 75)) })) u.searchParams.set(k, v);
+  for (const [k, v] of Object.entries({ query, mode: 'artlist', format: 'json', sort: 'datedesc', timespan: TIMESPANS[timespan] || '24h', maxrecords: String(Math.min(Math.max(max, 1), 250)) })) u.searchParams.set(k, v);
   return u.toString();
 }
 
@@ -66,8 +78,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
  * Headlines of media of one country (ISO code). Cached 15 min per country, topic and span. Calls are spaced 5.5 s.
  * Returns { items, fetchedAt, query, cached, waited }.
  */
-export async function fetchCountryNews(code, { topic = '', timespan = '24h', force = false, fetchImpl = fetch, now = Date.now } = {}) {
-  const url = newsUrl(code, { topic, timespan });
+export async function fetchCountryNews(code, { topic = '', timespan = '24h', force = false, fetchImpl = fetch, now = Date.now, scope = 'medios', name = '' } = {}) {
+  const url = newsUrl(code, { topic, timespan, scope, name });
   if (!url) throw new Error('GDELT no tiene un código de país para este territorio.');
   const hit = cache.get(url);
   if (hit && !force && now() - hit.at < CACHE_MS) return { ...hit.result, cached: true };

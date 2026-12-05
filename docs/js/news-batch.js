@@ -12,7 +12,7 @@ export const BATCH_METHOD = [
   'GDELT publica cada 15 minutos un archivo con los artículos que procesó (GKG 2.1): uno de fuentes en inglés y otro de fuentes traducidas desde 65 idiomas.',
   'GDELT detecta automáticamente los lugares nombrados en cada artículo. Aquí aparecen los que nombran este país: puede ser un lugar secundario de la noticia o un error de detección.',
   'No es el país del medio. El titular está en el idioma original.',
-  'Se descarga sólo el último lote disponible de cada archivo (unos 7 MB en total) al pulsar el botón. El de fuentes traducidas suele estar disponible con alrededor de una hora de retraso. Se conserva en memoria 15 minutos y sirve para todos los países.'
+  'Se descargan, al pulsar el botón, los lotes del periodo elegido (15 minutos, 1 hora o 3 horas; unos 7 MB por cada 15 minutos). El de fuentes traducidas suele estar disponible con alrededor de una hora de retraso. Se conserva en memoria 15 minutos y sirve para todos los países.'
 ];
 const CACHE_MS = 15 * 60 * 1000;
 const MAX_STEPS_BACK = 8;
@@ -93,7 +93,9 @@ async function getOk(url, fetchImpl, kind) {
   return res;
 }
 
-async function loadStream(s, fetchImpl) {
+export const BATCH_WINDOWS = { '15m': { batches: 1, label: 'Últimos 15 minutos (unos 7 MB)' }, '1h': { batches: 4, label: 'Última hora (unos 28 MB)' }, '3h': { batches: 12, label: 'Últimas 3 horas (unos 85 MB)' } };
+
+async function loadStream(s, fetchImpl, batches = 1, onProgress = () => {}) {
   const list = await getOk(BATCH_BASE + s.list, fetchImpl, 'la lista de archivos');
   if (!list.ok) throw new Error(`GDELT respondió con el error ${list.status} a la lista de archivos.`);
   const latest = parseLastUpdate(await list.text());
@@ -103,18 +105,34 @@ async function loadStream(s, fetchImpl) {
   let url = latest.url, file = await getOk(url, fetchImpl, 'el lote');
   for (let back = 0; file.status === 404 && back < MAX_STEPS_BACK; back += 1) { url = previousBatchUrl(url); file = await getOk(url, fetchImpl, 'el lote'); }
   if (!file.ok) throw new Error(`GDELT respondió con el error ${file.status} al lote de 15 minutos.`);
-  const text = await unzipSingle(await file.arrayBuffer());
-  return { stream: s.id, label: s.label, at: stampIso(url.split('/').pop().slice(0, 14)), size: latest.size, articles: parseGkg(text, { stream: s.id }) };
+  const newest = stampIso(url.split('/').pop().slice(0, 14));
+  const articles = parseGkg(await unzipSingle(await file.arrayBuffer()), { stream: s.id });
+  let oldest = newest, files = 1;
+  onProgress();
+  // Earlier batches of the window; a missing one (GDELT sometimes skips a slot) is passed over.
+  for (let i = 1; i < batches; i += 1) {
+    url = previousBatchUrl(url);
+    const older = await getOk(url, fetchImpl, 'el lote');
+    if (older.ok) { articles.push(...parseGkg(await unzipSingle(await older.arrayBuffer()), { stream: s.id })); oldest = stampIso(url.split('/').pop().slice(0, 14)); files += 1; }
+    onProgress();
+  }
+  return { stream: s.id, label: s.label, at: newest, from: oldest, files, size: latest.size, articles };
 }
 
-/** Latest batch of both streams, kept 15 minutes. Returns { streams, articles, fetchedAt, cached }. */
-export async function loadLatestBatch({ fetchImpl = fetch, now = Date.now, force = false } = {}) {
-  if (current && !force && now() - current.loadedAt < CACHE_MS) return { ...current.batch, cached: true };
+/**
+ * Latest batches of both streams over a window (15 min, 1 h or 3 h), kept 15 minutes.
+ * Returns { streams, articles, fetchedAt, window, cached }.
+ */
+export async function loadLatestBatch({ fetchImpl = fetch, now = Date.now, force = false, window = '15m', onProgress = () => {} } = {}) {
+  const w = BATCH_WINDOWS[window] ? window : '15m';
+  if (current && !force && current.batch.window === w && now() - current.loadedAt < CACHE_MS) return { ...current.batch, cached: true };
   const streams = [];
-  for (const s of BATCH_STREAMS) streams.push(await loadStream(s, fetchImpl));
+  let done = 0;
+  const total = BATCH_STREAMS.length * BATCH_WINDOWS[w].batches;
+  for (const s of BATCH_STREAMS) streams.push(await loadStream(s, fetchImpl, BATCH_WINDOWS[w].batches, () => onProgress(++done, total)));
   const seen = new Set(), articles = [];
   for (const s of streams) for (const a of s.articles) if (!seen.has(a.url)) { seen.add(a.url); articles.push(a); }
-  const batch = { streams: streams.map(({ stream, label, at, size }) => ({ stream, label, at, size, count: 0 })), articles, fetchedAt: new Date(now()).toISOString() };
+  const batch = { window: w, streams: streams.map(({ stream, label, at, from, files, size }) => ({ stream, label, at, from, files, size, count: 0 })), articles, fetchedAt: new Date(now()).toISOString() };
   for (const s of batch.streams) s.count = streams.find(x => x.stream === s.stream).articles.length;
   current = { loadedAt: now(), batch };
   return { ...batch, cached: false };

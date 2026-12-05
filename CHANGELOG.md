@@ -2,6 +2,17 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.29.0] — 2026-12-05 — Publicada en `main` (caché v49)
+
+- **Más noticias de GDELT y de más medios:** se piden hasta 250 artículos (antes 25). La lista indica cuántas fuentes distintas hay y cuáles aportan más; el selector «Fuente» filtra por medio y «Mostrar más» avanza de 50 en 50.
+- **«Sobre el país, en medios del mundo»:** además de «Medios del país», una consulta de GDELT busca artículos de cualquier medio y en cualquier idioma cuyo texto nombra el país.
+- **Lotes de 15 minutos con periodo:** el respaldo sin límite descarga los últimos 15 minutos (unos 7 MB), la última hora (unos 28 MB) o las últimas 3 horas (unos 85 MB), con progreso.
+- **Bluesky, Mastodon y Wikipedia:** búsqueda pública de Bluesky (nombre del país en español y en inglés), etiqueta del país en mastodon.social y acontecimientos de los últimos 3 días del portal «Current events» de la Wikipedia en inglés, con su fuente. Abiertas, gratuitas y sin clave. El HTML de Mastodon y Wikipedia se lee en un documento inerte: sólo texto y enlaces.
+- **En el grafo:** nuevas señales del país «Publicación que nombra el país» (Bluesky y Mastodon) y «Acontecimiento de Wikipedia que nombra el país», ambas de certeza baja y sólo en memoria. «Usar como evidencia» funciona en todas las fuentes.
+- «Cargar al elegir un país» consulta GDELT, Bluesky, Mastodon y Wikipedia; los lotes, por su tamaño, sólo al pulsar.
+- La política de seguridad permite `api.bsky.app`, `mastodon.social` y `en.wikipedia.org`. Privacidad y ayuda actualizadas.
+- Probado con respuestas sintéticas (pruebas unitarias y de navegador) y con las fuentes reales desde un navegador: lotes de 1 hora con 66 noticias de 33 medios que nombran Colombia, 75 publicaciones de Bluesky de 59 autores y 40 de Mastodon de 28 cuentas, en 4,7 s. Wikipedia no se pudo validar en vivo porque limitó la conexión compartida del entorno de desarrollo.
+
 ## [0.28.0] — 2026-12-05 — Publicada en `main` (caché v48)
 
 - **Respaldo de noticias sin límite de consultas:** en «Qué se cuenta allí», el bloque «Respaldo: último lote de 15 minutos» descarga, al pulsar, el último archivo GKG 2.1 que GDELT publica cada 15 minutos, de fuentes en inglés y de fuentes traducidas desde 65 idiomas (unos 7 MB). El navegador lo descomprime y muestra los artículos que nombran un lugar del país, con titular en el idioma original, medio, idioma, hora y lugar detectado. Una descarga sirve para todos los países durante 15 minutos. Si el último lote aún no está disponible, usa el anterior.
