@@ -8,7 +8,9 @@ const CH = 'UCylJe5QnD00InD88Alpy31A';
 const IDS = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'];
 const OWN = 'ownvideo001';
 const video = (id, title) => ({ id, snippet: { title, channelTitle: 'Canal Referente', channelId: CH, publishedAt: '2026-09-01T00:00:00Z', thumbnails: {} }, statistics: { viewCount: '1000' }, contentDetails: { duration: 'PT12M' } });
-const isoInDays = days => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+// Dates in the browser's time zone (playwright.config.js: America/Bogota), the same «today» the app uses; in UTC the
+// test failed every evening in Bogotá, when UTC is already the next day.
+const isoInDays = days => { const d = new Date(Date.now() + days * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(d); };
 const csv = rows => `Content,Video title,Views\nTotal,,${rows.reduce((a, [, v]) => a + v, 0)}\n${rows.map(([id, v]) => `${id},Video ${id},${v}`).join('\n')}\n`;
 
 test('aceptación: de un canal sin publicaciones a la revisión de la decisión inicial', async ({ page }) => {
@@ -144,11 +146,11 @@ test('aceptación: de un canal sin publicaciones a la revisión de la decisión 
 
   // 13–14. Estadísticas reales (aquí: CSV sintético) y comparación válida de periodos.
   await show(page, 'analytics');
-  await page.setInputFiles('#oa-file', { name: 'Content 2026-10-01_2026-11-01 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([['prev0000001', 100], ['prev0000002', 300]])) });
+  await page.setInputFiles('#oa-file', { name: `Content ${isoInDays(-60)}_${isoInDays(-29)} Canal.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv([['prev0000001', 100], ['prev0000002', 300]])) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(1);
-  await page.setInputFiles('#oa-file', { name: 'Content 2026-11-01_2026-12-01 Canal.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([[OWN, 900], ['prev0000001', 120], ['prev0000002', 200], ['other000003', 260]])) });
+  await page.setInputFiles('#oa-file', { name: `Content ${isoInDays(-29)}_${isoInDays(1)} Canal.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv([[OWN, 900], ['prev0000001', 120], ['prev0000002', 200], ['other000003', 260]])) });
   await page.click('#oa-form button[type=submit]');
   await page.click('#oa-save');
   await expect(page.locator('#oa-imports .record-item')).toHaveCount(2);

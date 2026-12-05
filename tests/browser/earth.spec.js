@@ -57,13 +57,19 @@ test('informe de región: cinco secciones, lo más popular en memoria con su cuo
   await expect(panel.locator('#geo-sec-competition')).toContainText('Es el país del canal, no el de su audiencia.');
 
   await panel.getByRole('button', { name: 'Ver lo más popular en Colombia' }).click();
-  await expect(page.locator('#geo-status')).toContainText('Introduce tu clave');
+  // Without access the same «Acceso a YouTube» card opens over the globe, with the focus on what is missing.
+  await expect(page.locator('#geo-status')).toContainText('falta tu clave de API');
+  await expect(page.locator('#youtube-access')).toBeVisible();
+  await expect(page.locator('#key')).toBeFocused();
+  await expect(page.locator('#geo-access-toggle')).toHaveText('YouTube: sin clave');
   expect(calls).toHaveLength(0);
-  await page.goto('/#discover');
   await page.fill('#key', 'FAKE-earth-test-key-000000');
+  await expect(page.locator('#geo-access-toggle')).toHaveText('YouTube: falta consentimiento');
+  expect(calls).toHaveLength(0);
+  // Accepting completes access: the card closes and the query continues by itself.
   await page.check('#consent');
-  await page.goto('/#globe');
-  await panel.getByRole('button', { name: 'Ver lo más popular en Colombia' }).click();
+  await expect(page.locator('#youtube-access')).toBeHidden();
+  await expect(page.locator('#geo-access-toggle')).toHaveText('YouTube: listo · clave sólo en esta sesión');
   const box = panel.locator('#geo-popular');
   await expect(box).toContainText('2 videos');
   await expect(box).toContainText('1 unidad(es) del cupo general');
@@ -206,5 +212,25 @@ test('pantalla ancha: el globo ocupa la pantalla, el menú está a la derecha y 
   // Other views keep the usual layout (menu on the left).
   await page.click('.sidebar a[href="#discover"]');
   await expect.poll(async () => (await page.locator('.sidebar').boundingBox()).x).toBe(0);
+  expect(await auditView(page, { targets: true })).toEqual([]);
+});
+
+
+test('acceso a YouTube desde el globo: el botón de estado abre la misma tarjeta que Descubrir y Escape la cierra', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect(page.locator('#youtube-access')).toBeHidden();
+  await page.click('#geo-access-toggle');
+  await expect(page.locator('#youtube-access')).toBeVisible();
+  await expect(page.locator('#geo-access-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await page.fill('#key', 'FAKE-globe-access-key-0000');
+  await page.locator('#key').press('Escape');
+  await expect(page.locator('#youtube-access')).toBeHidden();
+  await expect(page.locator('#geo-access-toggle')).toBeFocused();
+  // Same element: what was typed on the globe is there in Discover.
+  await page.click('.sidebar a[href="#discover"]');
+  await expect(page.locator('#youtube-access')).toBeVisible();
+  await expect(page.locator('#key')).toHaveValue('FAKE-globe-access-key-0000');
   expect(await auditView(page, { targets: true })).toEqual([]);
 });

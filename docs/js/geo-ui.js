@@ -12,6 +12,7 @@ import { currentSelection } from './selection.js';
 import { $, el, reduceMotion, LAYERS_EXTRA, COLORS, S, reliefOn, status, visible, countryOf, inRegion } from './geo-state.js';
 import { shading, loadRelief, requestDraw, resize, focusPlace, selectPlace, bindCanvas, setZoom, resetView } from './geo-render.js';
 import { renderList, renderPanel } from './geo-panel.js';
+import { initAccess } from './geo-access.js';
 
 
 // ---------- data ----------
@@ -164,6 +165,7 @@ export function onExternalSelection({ key, origin }) {
 export async function initGeo() {
   if (S.initialized || !$('geo-canvas')) return;
   S.initialized = true;
+  initAccess();
   status('Cargando fronteras (Natural Earth)…');
   try {
     const response = await fetch(GEO_DATA_URL);

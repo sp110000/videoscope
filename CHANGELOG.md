@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.16.0] — 2026-12-05 — Publicada en `main` (caché v35)
+
+- **Clave de API y consentimiento en Globo 3D:** un botón de estado en la barra flotante («YouTube: sin clave», «falta consentimiento», «listo · clave recordada / sólo en esta sesión») abre la misma tarjeta de Descubrir y Canales como panel izquierdo sobre el globo. Escape la cierra.
+- Si «Lo más popular» o la búsqueda por región necesitan acceso, la tarjeta se abre sola, enfoca lo que falta y la consulta continúa al completarlo. No se retiró ninguna función; Descubrir, Canales y Analítica no cambian.
+- Prueba de aceptación: las fechas usan la zona America/Bogota del navegador (antes fallaba por la noche, cuando en UTC ya es el día siguiente).
+
 ## [0.15.1] — 2026-12-04 — Publicada en `main` (caché v34)
 
 - Privacidad y términos nombran como responsable y proveedor al **Dr. Santiago Polo**, a petición suya. También SECURITY.md y YOUTUBE_AUDIT.md. Sigue pendiente revisar la dirección de contacto y las obligaciones legales antes del lanzamiento público.

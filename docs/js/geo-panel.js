@@ -8,6 +8,7 @@ import { openResearch } from './research-ui.js';
 import { describePopular, fetchMostPopular, searchYouTube } from './youtube.js';
 import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf } from './geo-state.js';
 import { selectPlace } from './geo-render.js';
+import { requireAccess } from './geo-access.js';
 
 // ---------- list (navigation without the map) ----------
 export function renderList() {
@@ -236,7 +237,7 @@ export function popularBlock(key) {
   const got = popular.get(c.code);
   const go = button(got ? `Volver a consultar lo más popular en ${c.name}` : `Ver lo más popular en ${c.name}`, async () => {
     const apiKey = $('key')?.value.trim();
-    if (!apiKey || !$('consent')?.checked) return status('Introduce tu clave y acepta la política en «Acceso a YouTube» (vista Descubrir) para consultar YouTube.', true);
+    if (!requireAccess(() => go.click())) return;
     status('Consultando lo más popular…');
     try {
       const result = await fetchMostPopular(c.code, apiKey);
@@ -271,8 +272,8 @@ export function youtubeBlock(key) {
   const q = input('geo-yt-query', { maxlength: 200 }); q.value = S.filters.topic || '';
   const go = button(`Buscar lo que ven los espectadores de ${c.name}`, async () => {
     const apiKey = $('key')?.value.trim();
-    if (!apiKey || !$('consent')?.checked) return status('Introduce tu clave y acepta la política en «Acceso a YouTube» (vista Descubrir) para consultar YouTube.', true);
     if (!q.value.trim()) return status('Escribe un tema para la consulta.', true);
+    if (!requireAccess(() => go.click())) return;
     status('Consultando YouTube…');
     try {
       const result = await searchYouTube({ mode: 'video', query: q.value.trim(), key: apiKey, filters: { regionCode: c.code } });
