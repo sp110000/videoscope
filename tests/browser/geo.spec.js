@@ -122,13 +122,17 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await expect(panel).toContainText('· 4 tareas');
 
   // Same objects and actions in the other views.
+  // On the globe they open as panels over it, without leaving the Earth.
   await panel.getByRole('button', { name: 'Ver en el grafo' }).first().click();
-  await expect(page).toHaveURL(/#graph$/);
+  await expect(page.locator('#graph')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
   await expect(page.locator('#graph-detail h3')).toHaveText('Colombia');
   await expect(page.locator('#graph-detail')).toContainText('Objetos que se refieren a este lugar (3)');
   await expect(page.locator('#graph-detail')).toContainText('Hipótesis editorial: [PRUEBA] Un video sobre la cosecha manual');
   await page.locator('#graph-detail').getByRole('button', { name: 'Ver en el centro de mando' }).click();
-  await expect(page).toHaveURL(/#overview$/);
+  await expect(page.locator('#panel-overview')).toBeVisible();
+  await expect(page.locator('#graph')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
   await expect(page.locator('#command-selection')).toContainText('Colombia');
   await expect(page.locator('#command-decisions')).toContainText('[PRUEBA] Un video sobre la cosecha manual');
   await expect(page.locator('#command-ops')).toContainText('Proyecto con 4 tareas creado');

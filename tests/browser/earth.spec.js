@@ -393,3 +393,38 @@ test('todas las pantallas del menú desde el globo: un botón por pantalla abre 
   await expect(page.locator('#geo-workspace-close')).toBeHidden();
   expect(await auditView(page, { targets: true })).toEqual([]);
 });
+
+test('paneles sobre el globo: empiezan bajo la barra, su final se ve entero y «Ver en el grafo / centro de mando» abren su panel', async ({ page }) => {
+  for (const [width, height] of [[1280, 800], [1024, 700]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('#geo-status')).toContainText('Listo');
+    const bar = await page.locator('#geo .geo-toolbar').boundingBox();
+    for (const key of ['overview', 'discover', 'workspace']) {
+      await page.click(`#geo-${key}-toggle`);
+      const panel = page.locator('.geo-view-panel.geo-open');
+      const box = await panel.boundingBox();
+      expect(box.y, `${key} @${width}: empieza bajo la barra`).toBeGreaterThanOrEqual(bar.y + bar.height);
+      expect(box.y + box.height, `${key} @${width}: cabe en la ventana`).toBeLessThanOrEqual(height);
+      // Its last element can be reached by scrolling inside the panel.
+      await panel.evaluate(p => { p.scrollTop = p.scrollHeight; });
+      const last = await panel.evaluate(p => { const r = [...p.querySelectorAll('*')].filter(e => e.offsetParent && e.getBoundingClientRect().height).at(-1).getBoundingClientRect(); return r.bottom; });
+      expect(last).toBeLessThanOrEqual(box.y + box.height + 1);
+    }
+  }
+  // Country panel: «Ver en el grafo» and «Ver en el centro de mando» open their panel, without leaving the globe.
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  const country = page.locator('#geo-panel');
+  await expect(country.locator('h3').first()).toHaveText('Colombia');
+  await country.getByRole('button', { name: 'Ver en el grafo' }).click();
+  await expect(page.locator('#graph')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  await expect(country).toBeVisible();
+  const g = await page.locator('#graph').boundingBox(), c = await country.boundingBox();
+  expect(g.x + g.width, 'el panel no tapa el del país').toBeLessThanOrEqual(c.x + 1);
+  await country.getByRole('button', { name: 'Ver en el centro de mando' }).click();
+  await expect(page.locator('#panel-overview')).toBeVisible();
+  await expect(page.locator('#graph')).toBeHidden();
+  await expect(page.locator('#command-selection')).toContainText('Colombia');
+});

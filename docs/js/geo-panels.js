@@ -2,6 +2,7 @@
 // functions. Nothing is duplicated. One panel at a time (the YouTube access card can open over it). The menu views
 // keep working as before.
 import { $ } from './geo-state.js';
+import { resize } from './geo-render.js';
 
 export const PANELS = [
   ['overview', 'Centro de mando', 'panel-overview'], ['graph', 'Grafo', 'graph'], ['discover', 'Descubrir', 'discover-panel'],
@@ -25,6 +26,12 @@ function setOpen(panel, open) {
     // Screens that draw only when shown (Centro de mando, Grafo) draw now.
     window.dispatchEvent(new CustomEvent('videoscope:panel-opened', { detail: { view: panel.key } }));
   }
+}
+
+/** Opens a screen as a panel over the globe or the map (used by the country panel: «Ver en el grafo», …). */
+export function openPanel(key) {
+  const panel = PANELS.find(p => p.key === key);
+  if (panel && document.body.dataset.geoPanel !== key) setOpen(panel, true);
 }
 
 export function initPanels() {
@@ -51,6 +58,11 @@ export function initPanels() {
     });
   }
   window.addEventListener('videoscope:view-changed', () => { if (!onEarth()) for (const p of PANELS) setOpen(p, false); });
+  // The toolbar grows to two or three rows with these buttons (and when the window narrows): panels and the country
+  // panel are placed below it, so its height is followed, not only measured once.
+  const toolbar = document.querySelector('#geo .geo-toolbar');
+  if (toolbar && 'ResizeObserver' in window) new ResizeObserver(() => resize()).observe(toolbar);
+  resize();
 }
 
 /** Whether a screen is visible now: as its own view or as a panel over the globe or the map. */

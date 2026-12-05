@@ -35,7 +35,9 @@ function nodeLink(id) {
   return b;
 }
 
-function goTo(view) { const b = el('button', { globe: 'Ver en el globo', map: 'Ver en el mapa', overview: 'Ver en el centro de mando' }[view], 'button secondary'); b.type = 'button'; b.addEventListener('click', () => { select(selected, 'graph'); location.hash = view; }); return b; }
+/** On the globe or the map, screens with a panel open over the Earth; elsewhere the address changes. */
+function go(view) { const t = ['globe', 'map'].includes(document.body.dataset.view) && document.getElementById(`geo-${view}-toggle`); if (t) { if (t.getAttribute('aria-expanded') !== 'true') t.click(); } else location.hash = view; }
+function goTo(view) { const b = el('button', { globe: 'Ver en el globo', map: 'Ver en el mapa', overview: 'Ver en el centro de mando' }[view], 'button secondary'); b.type = 'button'; b.addEventListener('click', () => { select(selected, 'graph'); go(view); }); return b; }
 
 function section(root, title, items, render) {
   root.append(el('h4', `${title} (${items.length})`));

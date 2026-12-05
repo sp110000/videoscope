@@ -5,6 +5,9 @@ import { buildGraph, describeObject, isPlaceKey } from './ontology.js';
 import { currentSelection, placeLabel, select } from './selection.js';
 import { todayLocal } from './action-runner.js';
 
+/** On the globe or the map, screens with a panel open over the Earth; elsewhere the address changes. */
+function go(view) { const t = ['globe', 'map'].includes(document.body.dataset.view) && document.getElementById(`geo-${view}-toggle`); if (t) { if (t.getAttribute('aria-expanded') !== 'true') t.click(); } else location.hash = view; }
+
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; };
 let initialized = false;
@@ -37,7 +40,7 @@ export async function renderCommand() {
       const ul = el('ul', undefined, 'graph-links');
       for (const r of items.slice(0, 8)) {
         const li = el('li');
-        li.append(linkButton(`${r.title || r.statement || r.id}${r.status ? ` · ${r.status}` : ''}`, () => { select(r.id, 'command'); location.hash = VIEW_OF[r.type] || 'graph'; }));
+        li.append(linkButton(`${r.title || r.statement || r.id}${r.status ? ` · ${r.status}` : ''}`, () => { select(r.id, 'command'); go(VIEW_OF[r.type] || 'graph'); }));
         ul.append(li);
       }
       sel.append(el('p', `${label} (${items.length})`, 'eyebrow'), ul);
@@ -45,7 +48,7 @@ export async function renderCommand() {
     if (!shown) sel.append(el('p', 'Sin decisiones, hipótesis ni tareas relacionadas todavía.', 'notes-empty'));
     const actions = el('div', undefined, 'card-actions');
     if (isPlaceKey(key) || (record?.places || []).length) actions.append(linkButton('Ver en el globo', () => { location.hash = 'globe'; }), linkButton('Ver en el mapa', () => { location.hash = 'map'; }));
-    if (record || isPlaceKey(key)) actions.append(linkButton('Ver en el grafo', () => { location.hash = 'graph'; }));
+    if (record || isPlaceKey(key)) actions.append(linkButton('Ver en el grafo', () => go('graph')));
     sel.append(actions);
   }
 

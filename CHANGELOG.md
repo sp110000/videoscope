@@ -2,6 +2,11 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.25.0] — 2026-12-05 — Publicada en `main` (caché v44)
+
+- **Paneles sobre el globo completos:** el panel empieza bajo la barra flotante aunque ésta ocupe 2 o 3 filas (se mide de nuevo cada vez que cambia de tamaño) y su altura máxima deja ver el final; el desplazamiento queda dentro del panel. Lo mismo para la tarjeta «Acceso a YouTube».
+- **«Ver en el grafo» y «Ver en el centro de mando»** (panel del país, grafo y centro de mando) abren ahora su panel a la izquierda sobre el globo o el mapa, sin salir de la Tierra. Con el panel del país abierto, el panel izquierdo se estrecha para no taparlo. Fuera de la Tierra siguen cambiando de pantalla.
+
 ## [0.24.0] — 2026-12-05 — Publicada en `main` (caché v43)
 
 - **Menú lateral sólo con la Tierra:** Globo 3D y Mapa 2D. Las otras 11 pantallas, que ya están en la fila de botones del globo y del mapa, se retiran del menú, a petición del propietario.

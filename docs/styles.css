@@ -212,7 +212,7 @@ body:is([data-view=globe],[data-view=map]):not([data-geo-access-open]) #youtube-
 .geo-access-toggle[data-state=consent]{background:#7a5413;color:#fff6e3}
 .geo-access-toggle[data-state=none]{background:#3a465a;color:#eef3fa}
 @media(min-width:900px){
-body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(520px,calc(100vw - 300px));max-height:calc(100vh - 160px);overflow:auto;margin:0;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(520px,calc(100vw - 300px));max-height:calc(100vh - var(--geo-access-top,110px) - 44px);overflow:auto;margin:0;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 }
 
 /* Every menu screen as a panel over the globe and the map (the same sections as the menu views). */
@@ -223,7 +223,7 @@ body:is([data-view=globe],[data-view=map]) .geo-screen-close{display:flex;margin
 .geo-panel-buttons [aria-expanded=true]{background:#1f4f7a;color:#eef6ff}
 .geo-view-panel:focus{outline:none}
 @media(min-width:900px){
-body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-view-panel{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - 140px);overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-view-panel{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - var(--geo-access-top,110px) - 44px);overscroll-behavior:contain;overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index:9}
 }
 
@@ -236,3 +236,4 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index
 .discover-view:focus{outline:none}
 /* Restore confirmation checkbox: a 24 px target (it took the full width of the card and 22 px of height). */
 #backup-replace-confirm{flex:none;width:24px;height:24px;min-height:24px}
+@media(min-width:900px){body.geo-immersive:is([data-view=globe],[data-view=map]):has(#geo[data-panel-open]) .geo-view-panel{width:max(360px,min(620px,calc(100vw - 760px)))}}

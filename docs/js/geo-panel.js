@@ -5,6 +5,7 @@ import { audienceInCountry, CERTAINTY, GEO_RELATIONS, PLACEABLE, subjectLabel } 
 import { geoObservations, observeRegionResults } from './geo-observations.js';
 import { select } from './selection.js';
 import { openResearch } from './research-ui.js';
+import { openPanel } from './geo-panels.js';
 import { describePopular, fetchMostPopular, searchYouTube } from './youtube.js';
 import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf } from './geo-state.js';
 import { selectPlace } from './geo-render.js';
@@ -81,7 +82,7 @@ export function examineResearch(r) {
   for (const l of inc.slice(0, 20)) rel.append(el('li', `${label(l.source)} ${LINK_LABELS[l.type] || l.type} esta investigación`));
   box.append(rel);
   const actions = el('div', undefined, 'card-actions');
-  actions.append(button('Abrir la investigación completa', () => openResearch(r.id)), button('Ver en el grafo', () => { select(r.id, 'geo'); location.hash = 'graph'; }),
+  actions.append(button('Abrir la investigación completa', () => openResearch(r.id)), button('Ver en el grafo', () => { select(r.id, 'geo'); openPanel('graph'); }),
     button('Crear hipótesis desde esta investigación', () => { S.hypothesisResearch = r.id; renderPanel(); $('geo-h-statement')?.focus(); }));
   box.append(actions);
   return box;
@@ -96,7 +97,7 @@ export function dossierItem(r, record) {
     const b = button(open ? 'Ocultar evidencia y relaciones' : 'Examinar evidencia y relaciones', () => { if (open) S.expanded.delete(record.id); else S.expanded.add(record.id); renderPanel(); });
     b.setAttribute('aria-expanded', String(open));
     actions.append(b, button('Abrir', () => openResearch(record.id), 'button tertiary'));
-  } else actions.append(button('Ver en el grafo', () => { select(record.id, 'geo'); location.hash = 'graph'; }, 'button tertiary'));
+  } else actions.append(button('Ver en el grafo', () => { select(record.id, 'geo'); openPanel('graph'); }, 'button tertiary'));
   actions.append(button('Quitar asociación', async () => { try { await perform('place.unlink', { recordId: record.id, key: r.place }); status('Asociación retirada.'); } catch (e) { status(e.message, true); } }, 'button tertiary'));
   li.append(actions);
   if (record.type === 'research' && S.expanded.has(record.id)) li.append(examineResearch(record));
@@ -338,7 +339,7 @@ export function renderPanel() {
   root.append(el('p', c ? `${c.subregionEs} · ${c.regionEs}` : 'Lugar', 'eyebrow'), el('h3', nameOf(key)));
   root.append(el('p', `${c?.code ? `Código ${c.code}` : `Unidad ${c?.a3 || ''} sin código ISO`} · Fronteras de facto (Natural Earth, 1:110m).`, 'source-note'));
   const nav = el('div', undefined, 'card-actions');
-  nav.append(button('Ver en el grafo', () => { select(key, 'geo'); location.hash = 'graph'; }), button('Ver en el centro de mando', () => { select(key, 'geo'); location.hash = 'overview'; }),
+  nav.append(button('Ver en el grafo', () => { select(key, 'geo'); openPanel('graph'); }), button('Ver en el centro de mando', () => { select(key, 'geo'); openPanel('overview'); }),
     button(S.mode === 'globe' ? 'Ver en el mapa 2D' : 'Ver en el globo 3D', () => { location.hash = S.mode === 'globe' ? 'map' : 'globe'; }));
   root.append(nav);
 
