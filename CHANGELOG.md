@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.19.0] — 2026-12-05 — Publicada en `main` (caché v38)
+
+- **Canales desde el globo:** el botón «Canales» de la barra flotante de Globo 3D y Mapa 2D abre la misma pantalla Canales como panel desplegable a la izquierda, con todas sus funciones. «Cerrar Canales» o Escape lo cierran. La tarjeta de acceso a YouTube se abre por encima si hace falta. La vista Canales no cambia.
+
 ## [0.18.0] — 2026-12-05 — Publicada en `main` (caché v37)
 
 - **Prueba de título en YouTube Studio** (Laboratorio): preparar 2 o 3 variantes (el máximo de «Probar y comparar», según la ayuda de YouTube consultada el 05/12/2026), anotar el video y la fecha de inicio y registrar el resultado que muestra Studio (ganadora, preferida, diferencia mínima o sin conclusión, con la cuota de tiempo de visualización de cada variante, que debe sumar 100).

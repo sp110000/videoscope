@@ -234,3 +234,47 @@ test('acceso a YouTube desde el globo: el botón de estado abre la misma tarjeta
   await expect(page.locator('#key')).toHaveValue('FAKE-globe-access-key-0000');
   expect(await auditView(page, { targets: true })).toEqual([]);
 });
+
+test('canales desde el globo: el botón abre la misma pantalla Canales como panel, con sus funciones, y Escape la cierra', async ({ page }) => {
+  const CH = 'UC' + 'g'.repeat(22);
+  await page.route('https://www.googleapis.com/youtube/v3/**', route => {
+    const path = new URL(route.request().url()).pathname.split('/').pop();
+    const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === 'channels') return json({ items: [{ id: CH, snippet: { title: 'Canal Globo' }, contentDetails: { relatedPlaylists: { uploads: 'UU' + 'g'.repeat(22) } } }] });
+    if (path === 'playlistItems') return json({ items: Array.from({ length: 6 }, (_, i) => ({ contentDetails: { videoId: `glo0000000${i}` } })) });
+    return json({ items: Array.from({ length: 6 }, (_, i) => ({ id: `glo0000000${i}`, snippet: { title: `Video ${i}`, publishedAt: new Date(Date.now() - (20 + i) * 864e5).toISOString() }, contentDetails: { duration: 'PT5M' }, statistics: { viewCount: String(i === 0 ? 8000 : 1000) } })) });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const panel = page.locator('#reference-channels');
+  await expect(panel).toBeHidden();
+  await page.click('#geo-channels-toggle');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#geo-channels-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#outliers-analyze')).toBeVisible();
+  // Its functions work from the globe; the access card opens over it.
+  await page.click('#geo-access-toggle');
+  await page.fill('#key', 'FAKE-globe-channels-key-000');
+  await page.check('#consent');
+  await page.click('#geo-access-toggle');
+  await expect(panel).toBeVisible();
+  await page.fill('#reference-input', CH);
+  await page.click('#reference-form button[type=submit]');
+  await expect(page.locator('#reference-status')).toContainText('Canal guardado');
+  await page.click('#outliers-analyze');
+  await expect(page.locator('#outliers-result')).toContainText('Video 0 · ×8 la mediana');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  await page.locator('#reference-input').press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#geo-channels-toggle')).toBeFocused();
+  await page.click('#geo-channels-toggle');
+  await page.click('#geo-channels-close');
+  await expect(panel).toBeHidden();
+  // The Canales view is unchanged and keeps what was done on the globe; the close button is only for the globe.
+  await page.click('.sidebar a[href="#channels"]');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#geo-channels-close')).toBeHidden();
+  await expect(page.locator('#outliers-result')).toContainText('Video 0');
+  expect(await auditView(page, { targets: true })).toEqual([]);
+});
