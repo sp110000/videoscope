@@ -1,7 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
-import { openExplore } from '../helpers/nav.js';
 
 // Owner's vision: the app revolves around the Earth, without removing any view.
 const VIEWS = ['globe', 'map', 'overview', 'graph', 'discover', 'channels', 'research', 'growth', 'analytics', 'content', 'decisions', 'analyst', 'workspace'];
@@ -211,7 +210,6 @@ test('pantalla ancha: el globo ocupa la pantalla, el menú está a la derecha y 
   await page.click('.geo-panel-close');
   await expect(page.locator('#geo-panel')).toBeHidden();
   // Other views keep the usual layout (menu on the left).
-  await openExplore(page);
   await page.click('.sidebar a[href="#discover"]');
   await expect.poll(async () => (await page.locator('.sidebar').boundingBox()).x).toBe(0);
   expect(await auditView(page, { targets: true })).toEqual([]);
@@ -231,7 +229,6 @@ test('acceso a YouTube desde el globo: el botón de estado abre la misma tarjeta
   await expect(page.locator('#youtube-access')).toBeHidden();
   await expect(page.locator('#geo-access-toggle')).toBeFocused();
   // Same element: what was typed on the globe is there in Discover.
-  await openExplore(page);
   await page.click('.sidebar a[href="#discover"]');
   await expect(page.locator('#youtube-access')).toBeVisible();
   await expect(page.locator('#key')).toHaveValue('FAKE-globe-access-key-0000');
@@ -275,7 +272,6 @@ test('canales desde el globo: el botón abre la misma pantalla Canales como pane
   await page.click('#geo-channels-close');
   await expect(panel).toBeHidden();
   // The Canales view is unchanged and keeps what was done on the globe; the close button is only for the globe.
-  await openExplore(page);
   await page.click('.sidebar a[href="#channels"]');
   await expect(panel).toBeVisible();
   await expect(page.locator('#geo-channels-close')).toBeHidden();
@@ -307,46 +303,11 @@ test('investigación desde el globo: el botón abre la misma pantalla como panel
   await expect(page.locator('#geo-research-toggle')).toBeFocused();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
   // The Investigación view keeps working and shows the same file.
-  await openExplore(page);
   await page.click('.sidebar a[href="#research"]');
   await expect(research).toBeVisible();
   await expect(page.locator('#geo-research-close')).toBeHidden();
   await expect(page.locator('#research-detail')).toContainText('Café de Colombia');
   expect(await auditView(page, { targets: true })).toEqual([]);
-});
-
-test('menú «Explorar»: agrupa Descubrir, Canales e Investigación, se abre solo en esas vistas y la bitácora está en el panel', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/');
-  const group = page.locator('#nav-explore');
-  await expect(group).not.toHaveAttribute('open', '');
-  await expect(page.locator('.sidebar nav a[href="#channels"]')).toBeHidden();
-  await page.click('#nav-explore > summary');
-  for (const [href, name] of [['#discover', 'Descubrir'], ['#channels', 'Canales'], ['#research', 'Investigación']]) await expect(group.locator(`a[href="${href}"]`)).toContainText(name);
-  await page.click('#nav-explore > summary');
-  await expect(group).not.toHaveAttribute('open', '');
-  // A link or hash to a grouped view opens the group and marks the view.
-  await page.goto('/#research');
-  await expect(group).toHaveAttribute('open', '');
-  await expect(group.locator('a[href="#research"]')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('#notes-title')).toBeVisible();
-  // On the globe the Investigación panel includes the bitácora.
-  await page.goto('/');
-  await expect(page.locator('#geo-status')).toContainText('Listo');
-  await expect(page.locator('#notes-title')).toBeHidden();
-  await page.click('#geo-research-toggle');
-  await page.locator('#notes-title').scrollIntoViewIfNeeded();
-  await expect(page.locator('#notes-title')).toBeVisible();
-  await expect(page.locator('#note-form')).toBeVisible();
-});
-
-test('menú «Explorar» en pantalla estrecha: el grupo queda abierto y sus vistas siguen en la fila del menú', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/#overview');
-  await expect(page.locator('#nav-explore')).toHaveAttribute('open', '');
-  await expect(page.locator('#nav-explore > summary')).toBeHidden();
-  await page.locator('.sidebar nav a[href="#channels"]').click();
-  await expect(page.locator('#view-title')).toHaveText('Canales');
 });
 
 test('descubrir desde el globo: búsqueda y resultados en el panel, «Buscar en el explorador» y «Comparar en su canal» no salen del globo', async ({ page }) => {
@@ -389,10 +350,45 @@ test('descubrir desde el globo: búsqueda y resultados en el panel, «Buscar en 
   await page.locator('#query').press('Escape');
   await expect(panel).toBeHidden();
   await expect(page.locator('#geo-discover-toggle')).toBeFocused();
-  await openExplore(page);
   await page.click('.sidebar a[href="#discover"]');
   await expect(panel).toBeVisible();
   await expect(page.locator('#geo-discover-close')).toBeHidden();
   await expect(page.locator('#results .result-card')).toHaveCount(2);
+  expect(await auditView(page, { targets: true })).toEqual([]);
+});
+
+test('todas las pantallas del menú desde el globo: un botón por pantalla abre la misma sección como panel y Escape la cierra', async ({ page }) => {
+  const PANELS = [['overview', 'panel-overview', 'Centro de mando'], ['graph', 'graph', 'Grafo de inteligencia'], ['discover', 'discover-panel', 'Nueva investigación'],
+    ['channels', 'reference-channels', 'Canales de referencia'], ['research', 'research', 'Investigación de temas'], ['growth', 'growth', 'Crecimiento'],
+    ['analytics', 'own-analytics', 'Analítica'], ['content', 'title-lab', 'Laboratorio de contenido'], ['decisions', 'decisions', 'Decisiones'],
+    ['analyst', 'local-ai', 'IA'], ['workspace', 'panel-workspace', 'Estudio audiovisual']];
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect(page.locator('#geo-panel-buttons button')).toHaveCount(PANELS.length);
+  for (const [key, id, text] of PANELS) {
+    const panel = page.locator(`#${id}`);
+    await expect(panel).toBeHidden();
+    await page.click(`#geo-${key}-toggle`);
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(text);
+    await expect(page.locator('.geo-view-panel.geo-open')).toHaveCount(1);
+    await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+    await panel.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(page.locator(`#geo-${key}-toggle`)).toBeFocused();
+  }
+  // Screens drawn on demand are drawn in the panel too.
+  await page.click('#geo-graph-toggle');
+  await expect(page.locator('#graph-list')).not.toBeEmpty();
+  await page.click('#geo-overview-toggle');
+  await expect(page.locator('#graph')).toBeHidden();
+  await expect(page.locator('#command-selection')).not.toBeEmpty();
+  // The menu keeps every screen as a plain link, without groups.
+  await expect(page.locator('#nav-explore')).toHaveCount(0);
+  for (const href of ['#discover', '#channels', '#research']) await expect(page.locator(`.sidebar nav a[href="${href}"]`)).toBeVisible();
+  await page.click('.sidebar a[href="#workspace"]');
+  await expect(page.locator('#panel-workspace')).toBeVisible();
+  await expect(page.locator('#geo-workspace-close')).toBeHidden();
   expect(await auditView(page, { targets: true })).toEqual([]);
 });

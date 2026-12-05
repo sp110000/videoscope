@@ -2,6 +2,14 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.23.0] — 2026-12-05 — Publicada en `main` (caché v42)
+
+- **Todas las pantallas desde el globo:** una fila de botones en la barra flotante de Globo 3D y Mapa 2D abre cada pantalla del menú como panel: Centro de mando, Grafo, Descubrir, Canales, Investigación, Crecimiento, Analítica, Laboratorio, Decisiones, Analista IA y Espacio de trabajo. Son las mismas secciones, con todas sus funciones. Un panel a la vez; Escape o «Cerrar …» lo cierran. Centro de mando y Grafo se dibujan también al abrirse como panel.
+- **Menú:** se retira el grupo «Explorar». Descubrir, Canales e Investigación vuelven a ser botones normales del menú.
+- En Espacio de trabajo, el resumen pasa a estar junto a fuentes y estudio (mismo orden en la vista).
+- Accesibilidad: la casilla de confirmación al restaurar un respaldo medía 22 px de alto; ahora 24 px.
+- Corrección: el botón de cerrar de estos paneles usaba la misma clase CSS que «✕ Cerrar» del panel de país; ahora tiene una propia.
+
 ## [0.22.0] — 2026-12-05 — Publicada en `main` (caché v41)
 
 - **Descubrir desde el globo:** botón «Descubrir» en la barra flotante de Globo 3D y Mapa 2D. Abre la búsqueda, la investigación activa y los resultados (con la demanda observada) como panel desplegable. Un panel a la vez.

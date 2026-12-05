@@ -386,7 +386,7 @@ syncApiFilters();
 /** Shows Discover: as a panel on the globe and the map (without leaving the Earth), otherwise as its view. */
 function showDiscover() {
   const toggle = $('geo-discover-toggle');
-  if (toggle && ['globe', 'map'].includes(document.body.dataset.view)) { if (!document.body.hasAttribute('data-geo-discover-open')) toggle.click(); return; }
+  if (toggle && ['globe', 'map'].includes(document.body.dataset.view)) { if (document.body.dataset.geoPanel !== 'discover') toggle.click(); return; }
   location.hash = '#discover';
 }
 

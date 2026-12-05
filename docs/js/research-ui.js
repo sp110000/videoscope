@@ -33,7 +33,7 @@ export async function openResearch(id) {
   // On the globe or the map the same section opens as a panel, without leaving the Earth.
   const toggle = $('geo-research-toggle');
   if (toggle && ['globe', 'map'].includes(document.body.dataset.view)) {
-    if (!document.body.hasAttribute('data-geo-research-open')) toggle.click();
+    if (document.body.dataset.geoPanel !== 'research') toggle.click();
     return;
   }
   location.hash = 'research';

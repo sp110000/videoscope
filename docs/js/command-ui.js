@@ -76,8 +76,10 @@ export async function renderCommand() {
 export function initCommand() {
   if (!$('command-selection') || initialized) return;
   initialized = true;
-  const refresh = () => { if (document.body.dataset.view === 'overview') renderCommand().catch(console.error); };
+  // Shown as its view or as a panel over the globe and the map.
+  const showing = () => document.body.dataset.view === 'overview' || (['globe', 'map'].includes(document.body.dataset.view) && document.body.dataset.geoPanel === 'overview');
+  const refresh = () => { if (showing()) renderCommand().catch(console.error); };
   for (const event of ['videoscope:objects-changed', 'videoscope:records-replaced', 'videoscope:selection-changed', 'videoscope:workspace-changed']) window.addEventListener(event, refresh);
-  window.addEventListener('videoscope:view-changed', e => { if (e.detail.view === 'overview') renderCommand().catch(console.error); });
+  for (const event of ['videoscope:view-changed', 'videoscope:panel-opened']) window.addEventListener(event, e => { if (e.detail.view === 'overview') renderCommand().catch(console.error); });
   renderCommand().catch(console.error);
 }

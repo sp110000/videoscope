@@ -215,33 +215,24 @@ body:is([data-view=globe],[data-view=map]):not([data-geo-access-open]) #youtube-
 body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(520px,calc(100vw - 300px));max-height:calc(100vh - 160px);overflow:auto;margin:0;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 }
 
-/* Canales as a panel over the globe and the map (the same section as the Canales view). */
-.geo-panel-close{display:none}
-body:is([data-view=globe],[data-view=map]):not([data-geo-channels-open]) #reference-channels{display:none}
-body:is([data-view=globe],[data-view=map]):not([data-geo-research-open]) #research{display:none}
-body:is([data-view=globe],[data-view=map]):not([data-geo-discover-open]) #discover-panel{display:none}
-body:is([data-view=globe],[data-view=map])[data-geo-discover-open] #geo-discover-toggle{background:#1f4f7a;color:#eef6ff}
-body:is([data-view=globe],[data-view=map])[data-geo-research-open] #geo-research-toggle{background:#1f4f7a;color:#eef6ff}
-body:is([data-view=globe],[data-view=map]) .geo-panel-close{display:inline-flex;float:right}
-body:is([data-view=globe],[data-view=map])[data-geo-channels-open] #geo-channels-toggle{background:#1f4f7a;color:#eef6ff}
+/* Every menu screen as a panel over the globe and the map (the same sections as the menu views). */
+.geo-screen-close{display:none}
+.geo-panel-buttons{display:flex;flex-wrap:wrap;gap:6px}
+body:is([data-view=globe],[data-view=map]) .geo-view-panel:not(.geo-open){display:none}
+body:is([data-view=globe],[data-view=map]) .geo-screen-close{display:flex;margin:0 0 10px auto}
+.geo-panel-buttons [aria-expanded=true]{background:#1f4f7a;color:#eef6ff}
+.geo-view-panel:focus{outline:none}
 @media(min-width:900px){
-body.geo-immersive:is([data-view=globe],[data-view=map]) :is(#reference-channels,#research,#discover-panel){position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - 140px);overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+body.geo-immersive:is([data-view=globe],[data-view=map]) .geo-view-panel{position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - 140px);overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index:9}
 }
 
 /* Research file controls: touch targets of at least 24 px (WCAG 2.5.8), like the other forms. */
 #research-detail select,#research-detail input,#research-detail textarea{min-height:37px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text)}
 
-/* «Explorar» menu group (Descubrir, Canales, Investigación). */
-.nav-group>summary{list-style:none;cursor:pointer}
-.nav-group>summary::-webkit-details-marker{display:none}
-.nav-group>summary::after{content:'▸';margin-left:auto;font-size:11px;transition:transform .15s}
-.nav-group[open]>summary::after{transform:rotate(90deg)}
-.nav-group.has-active:not([open])>summary{background:var(--accent-soft);color:var(--accent)}
-.nav-group-links{display:grid;gap:3px;margin:3px 0 3px 14px;padding-left:8px;border-left:1px solid var(--line)}
-@media(max-width:680px){.nav-group{display:flex;flex:0 0 auto}.nav-group>summary{display:none}.nav-group-links{display:flex;gap:2px;margin:0;padding:0;border:0}}
 /* Bitácora inside the Investigación panel on the globe. */
 #research .notes-section{margin-top:22px}
 
 .discover-view:focus{outline:none}
-body:is([data-view=globe],[data-view=map]) #discover-panel>.geo-panel-close{float:none;display:flex;margin:0 0 10px auto}
+/* Restore confirmation checkbox: a 24 px target (it took the full width of the card and 22 px of height). */
+#backup-replace-confirm{flex:none;width:24px;height:24px;min-height:24px}

@@ -13,7 +13,7 @@ import { $, el, reduceMotion, LAYERS_EXTRA, COLORS, S, reliefOn, status, visible
 import { shading, loadRelief, requestDraw, resize, focusPlace, selectPlace, bindCanvas, setZoom, resetView } from './geo-render.js';
 import { renderList, renderPanel } from './geo-panel.js';
 import { initAccess } from './geo-access.js';
-import { initChannelsPanel } from './geo-channels.js';
+import { initPanels } from './geo-panels.js';
 
 
 // ---------- data ----------
@@ -167,7 +167,7 @@ export async function initGeo() {
   if (S.initialized || !$('geo-canvas')) return;
   S.initialized = true;
   initAccess();
-  initChannelsPanel();
+  initPanels();
   status('Cargando fronteras (Natural Earth)…');
   try {
     const response = await fetch(GEO_DATA_URL);

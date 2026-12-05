@@ -103,6 +103,8 @@ export async function renderGraph() {
   renderDetail();
 }
 
+const showing = () => document.body.dataset.view === 'graph' || (['globe', 'map'].includes(document.body.dataset.view) && document.body.dataset.geoPanel === 'graph');
+
 export async function initGraph() {
   if (!$('graph-list') || initialized) return;
   initialized = true;
@@ -111,9 +113,9 @@ export async function initGraph() {
   window.addEventListener('videoscope:selection-changed', e => {
     if (e.detail.origin === 'graph') return;
     selected = e.detail.key;
-    if (document.body.dataset.view === 'graph') renderGraph().catch(console.error);
+    if (showing()) renderGraph().catch(console.error);
   });
-  window.addEventListener('videoscope:view-changed', e => { if (e.detail.view === 'graph') { selected = currentSelection().key || selected; renderGraph().catch(console.error); } });
-  for (const event of ['videoscope:objects-changed', 'videoscope:records-replaced']) window.addEventListener(event, () => { if (document.body.dataset.view === 'graph') renderGraph().catch(console.error); });
+  for (const event of ['videoscope:view-changed', 'videoscope:panel-opened']) window.addEventListener(event, e => { if (e.detail.view === 'graph') { selected = currentSelection().key || selected; renderGraph().catch(console.error); } });
+  for (const event of ['videoscope:objects-changed', 'videoscope:records-replaced']) window.addEventListener(event, () => { if (showing()) renderGraph().catch(console.error); });
   await renderGraph();
 }

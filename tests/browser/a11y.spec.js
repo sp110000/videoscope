@@ -68,10 +68,6 @@ test('saltar al contenido enfoca el contenido principal sin cambiar de vista', a
 
 test('al cambiar de vista, el foco pasa al título de la nueva vista', async ({ page }) => {
   await page.goto('/#overview');
-  // «Investigación» is inside the «Explorar» group: closed by default, opened with the keyboard.
-  await expect(page.locator('.sidebar nav a[href="#research"]')).toBeHidden();
-  await page.locator('#nav-explore > summary').focus();
-  await page.keyboard.press('Enter');
   await page.locator('.sidebar nav a[href="#research"]').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-title')).toHaveText('Investigación');
