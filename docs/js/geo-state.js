@@ -31,3 +31,13 @@ export const nameOf = key => countryOf(key)?.name || placeLabel(key) || key;
 export const inRegion = c => !S.region || (S.region.startsWith('reg:') ? c.region === S.region.slice(4) : c.subregion === S.region.slice(4));
 
 export const INITIAL = { lon0: -66, lat0: 8 };
+
+// Collapsible sections of the country panel: closed every time a country is opened; while it stays selected, the
+// panel keeps what the user opened across re-renders (a query finishing, a filter changing).
+const opened = { place: '', ids: new Set() };
+export function collapsible(det, key = det.id) {
+  if (opened.place !== S.selected) { opened.place = S.selected; opened.ids.clear(); }
+  det.open = opened.ids.has(key);
+  det.addEventListener('toggle', () => { if (det.open) opened.ids.add(key); else opened.ids.delete(key); });
+  return det;
+}

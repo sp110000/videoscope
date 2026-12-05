@@ -10,7 +10,7 @@ import { BATCH_METHOD, BATCH_WINDOWS, loadedBatch, loadLatestBatch, mentionsOf }
 import { fetchBluesky, fetchMastodon, fetchWikipediaEvents, SOURCE_METHODS } from './news-sources.js';
 import { FIPS } from './news-fips.js';
 import { newsFor, observeNews, observeNewsMentions } from './geo-observations.js';
-import { el, button, S, STANCES, countryOf } from './geo-state.js';
+import { el, button, S, STANCES, countryOf, collapsible } from './geo-state.js';
 
 const AUTO_KEY = 'videoscope:news-auto';
 const PAGE = 50;
@@ -131,7 +131,8 @@ function articleList(kind, items, { c, researches, say, label, rerender }) {
 function sourceBlock(kind, c, researches, rerender, { intro, method, extraControls } = {}) {
   const src = SOURCES[kind];
   const det = el('details', undefined, 'geo-news-source');
-  det.id = `geo-news-${kind}`; det.open = true;
+  // Both GDELT scopes share one open state: switching scope keeps the block open.
+  det.id = `geo-news-${kind}`; collapsible(det, ['pais', 'sobre'].includes(kind) ? 'geo-news-gdelt' : det.id);
   det.append(el('summary', src.title));
   const k = `${kind}|${c.code}|${src.topicKey()}`;
   const got = newsFor(c.code, src.topicKey(), kind);
@@ -154,7 +155,7 @@ function sourceBlock(kind, c, researches, rerender, { intro, method, extraContro
 
 function batchBlock(c, researches, rerender) {
   const det = el('details', undefined, 'geo-news-source');
-  det.id = 'geo-news-batch'; det.open = true;
+  det.id = 'geo-news-batch'; collapsible(det);
   det.append(el('summary', 'Respaldo sin límite: lotes de 15 minutos (GDELT)'));
   const batch = loadedBatch();
   const got = batch ? newsFor(c.code, '', 'mencion') : null;

@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.30.0] — 2026-12-05 — Publicada en `main` (caché v50)
+
+- **Panel del país con las secciones cerradas:** al abrir un país, sus seis secciones (Tu audiencia allí, Qué se ve allí, Qué se cuenta allí, Quién compite allí, Lo que sabes y Plan para llegar) y las fuentes de «Qué se cuenta allí» aparecen cerradas, a petición del propietario. Mientras el país sigue elegido, lo que abras se mantiene abierto aunque el panel se actualice (por ejemplo, al terminar una consulta o al cambiar entre «Medios del país» y «Sobre el país»). Al elegir otro país vuelven a cerrarse.
+
 ## [0.29.0] — 2026-12-05 — Publicada en `main` (caché v49)
 
 - **Más noticias de GDELT y de más medios:** se piden hasta 250 artículos (antes 25). La lista indica cuántas fuentes distintas hay y cuáles aportan más; el selector «Fuente» filtra por medio y «Mostrar más» avanza de 50 en 50.

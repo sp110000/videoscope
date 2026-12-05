@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { openCountrySections } from '../helpers/geo.js';
 import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
@@ -57,10 +58,12 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await page.fill('#geo-search', 'colombia');
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
   await page.waitForTimeout(800); // focus animation (650 ms)
   const box = await page.locator('#geo-canvas').boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
   await expect(page.locator('#geo-status')).toContainText('Seleccionado: Colombia');
 
   // 3. Investigaciones y fuentes realmente relacionadas, con fuente, tipo, fecha y certeza.
@@ -88,6 +91,7 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await page.click('#geo-research-close');
   await expect(page.locator('#research')).toBeHidden();
   await expect(panel.locator('h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
 
   // 6. Crear una hipótesis editorial desde la investigación.
   await panel.getByRole('button', { name: 'Crear hipótesis desde esta investigación' }).click();
@@ -140,6 +144,7 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await show(page, 'map');
   await expect(page.locator('#view-title')).toHaveText('Mapa 2D');
   await expect(panel.locator('h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
   await expect(panel).toContainText('Ver en el globo 3D');
   expect(errors).toEqual([]);
   // Accessibility of the geographic views with a selected place, its dossier and the project (tests/helpers/a11y.js).
@@ -222,6 +227,7 @@ test.describe('móvil', () => {
     await page.keyboard.press('Enter');
     await expect(row).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+    await openCountrySections(page);
     await expect(page.locator('#geo-panel')).toContainText('[PRUEBA] Café de origen en la cordillera');
     await page.uncheck('#geo-nomap');
     await expect(page.locator('#geo-canvas')).toBeVisible();

@@ -1,4 +1,5 @@
 import { test, expect, devices } from '@playwright/test';
+import { openCountrySections } from '../helpers/geo.js';
 import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
@@ -53,7 +54,10 @@ test('informe de región: cinco secciones, lo más popular en memoria con su cuo
   await page.press('#geo-search', 'Enter');
   const panel = page.locator('#geo-panel');
   await expect(panel.locator('h3').first()).toHaveText('Colombia');
-  for (const id of ['audience', 'seen', 'competition', 'knowledge', 'plan']) await expect(panel.locator(`#geo-sec-${id}`)).toHaveAttribute('open', '');
+  // Every section starts closed when a country is opened (owner's request); they open on demand.
+  for (const id of ['audience', 'seen', 'press', 'competition', 'knowledge', 'plan']) await expect(panel.locator(`#geo-sec-${id}`)).not.toHaveAttribute('open', '');
+  await openCountrySections(page);
+  for (const id of ['audience', 'seen', 'press', 'competition', 'knowledge', 'plan']) await expect(panel.locator(`#geo-sec-${id}`)).toHaveAttribute('open', '');
   await expect(panel.locator('#geo-sec-audience')).toContainText('Sin informe de audiencia por país');
   await expect(panel.locator('#geo-sec-competition')).toContainText('Es el país del canal, no el de su audiencia.');
 
@@ -125,6 +129,7 @@ test('del informe a la acción: el fundamento de la hipótesis se rellena sólo 
   await page.fill('#geo-search', 'colombia');
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
   await page.click('#geo-h-use-evidence');
   await expect(page.locator('#geo-h-rationale')).toHaveValue('Tu audiencia en Colombia: 700 visualizaciones del 2026-11-01 al 2026-11-30 (70 % de las identificadas). Fuente: informe de país de tu canal.');
   await page.fill('#geo-h-statement', 'Un explicador sobre café en español llegará a más espectadores en Colombia');

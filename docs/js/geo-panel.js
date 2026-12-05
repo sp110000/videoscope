@@ -7,7 +7,7 @@ import { select } from './selection.js';
 import { openResearch } from './research-ui.js';
 import { openPanel } from './geo-panels.js';
 import { describePopular, fetchMostPopular, searchYouTube } from './youtube.js';
-import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf } from './geo-state.js';
+import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf, collapsible } from './geo-state.js';
 import { selectPlace } from './geo-render.js';
 import { requireAccess } from './geo-access.js';
 import { newsBlock } from './geo-news-ui.js';
@@ -348,7 +348,7 @@ export function renderPanel() {
   const rels = S.filtered.filter(r => r.place === key);
   const section = (id, title, summaryNote) => {
     const det = el('details', undefined, 'geo-section');
-    det.id = `geo-sec-${id}`; det.open = true;
+    det.id = `geo-sec-${id}`; collapsible(det);
     det.append(el('summary', title));
     if (summaryNote) det.append(el('p', summaryNote, 'module-help'));
     root.append(det);

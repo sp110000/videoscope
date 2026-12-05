@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openCountrySections } from '../helpers/geo.js';
 import { deflateRawSync } from 'node:zlib';
 import { auditView } from '../helpers/a11y.js';
 
@@ -13,6 +14,7 @@ async function openColombia(page) {
   await page.fill('#geo-search', 'colombia');
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
 }
 
 test('noticias del país: consulta a GDELT al pulsar, señales en memoria y titular como evidencia', async ({ page }) => {
@@ -105,6 +107,10 @@ test('noticias del país: respaldo con el lote de 15 minutos (menciones), sin l�
   // One download serves every country: Venezuela is shown without downloading again.
   await page.fill('#geo-search', 'venezuela');
   await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Venezuela');
+  // Another country opens with its sections closed.
+  await expect(page.locator('#geo-sec-press')).not.toHaveAttribute('open', '');
+  await openCountrySections(page);
   await expect(page.locator('#geo-news-batch').getByRole('link', { name: '[PRUEBA] Mención 2' })).toBeVisible();
   expect(requested.filter(u => u.endsWith('.zip'))).toHaveLength(2);
   expect(await auditView(page)).toEqual([]);
