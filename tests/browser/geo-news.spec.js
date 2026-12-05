@@ -53,10 +53,12 @@ test('noticias del país: consulta a GDELT al pulsar, señales en memoria y titu
   expect(await auditView(page)).toEqual([]);
 });
 
-test('noticias del país: si GDELT limita, lo explica y no muestra datos', async ({ page }) => {
-  await page.route('https://api.gdeltproject.org/**', route => route.fulfill({ status: 429, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: 'Please limit requests to one every 5 seconds' }));
+test('noticias del país: si GDELT limita (429; la versión real llega sin CORS y se prueba en la unitaria), lo explica y no muestra datos', async ({ page }) => {
+  let calls = 0;
+  await page.route('https://api.gdeltproject.org/**', route => { calls += 1; return route.fulfill({ status: 429, contentType: 'text/plain', body: 'Please limit requests to one every 5 seconds' }); });
   await openColombia(page);
   await page.locator('#geo-news').getByRole('button', { name: 'Ver noticias de Colombia' }).click();
-  await expect(page.locator('#geo-news .module-status')).toContainText('una cada 5 segundos por conexión', { timeout: 20000 });
+  await expect(page.locator('#geo-news .module-status')).toContainText(/GDELT (limitó|no entregó)/, { timeout: 20000 });
+  expect(calls).toBe(2);
   await expect(page.locator('#geo-news ol')).toHaveCount(0);
 });

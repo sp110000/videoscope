@@ -59,6 +59,10 @@ test('noticias: caché de 15 minutos, un reintento si GDELT limita y errores cla
 
   answers = [limited, limited];
   await assert.rejects(fetchCountryNews('MX', { fetchImpl, now }), /una cada 5 segundos/);
+  const failing = async url => { calls.push(url); throw new TypeError('Failed to fetch'); };
+  const before = calls.length;
+  await assert.rejects(fetchCountryNews('BR', { fetchImpl: failing, now }), /limitado tu conexión/);
+  assert.equal(calls.length - before, 2, 'un reintento también si el navegador ve un fallo de red (429 sin CORS)');
   answers = [{ ok: false, status: 500, text: async () => 'error' }];
   await assert.rejects(fetchCountryNews('PE', { fetchImpl, now }), /error 500/);
   answers = [{ ok: true, status: 200, text: async () => '<html>' }];

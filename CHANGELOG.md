@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.27.1] — 2026-12-05 — Publicada en `main` (caché v47)
+
+- **Noticias del país:** cuando GDELT limita una conexión responde «429» sin la cabecera CORS, y el navegador lo ve como un fallo de red; antes VideoScope decía «No se pudo conectar con GDELT». Ahora también reintenta una vez en ese caso y explica la causa probable: el límite de una consulta cada 5 segundos por dirección IP, que con una VPN o una red compartida incluye las consultas de otras personas.
+
 ## [0.27.0] — 2026-12-05 — Publicada en `main` (caché v46)
 
 - **Noticias del país (GDELT):** el panel de cada país tiene la sección «Qué se cuenta allí», con titulares de medios de ese país según la API DOC 2.0 del GDELT Project (gratis, sin cuenta ni clave). Se puede filtrar por tema y por periodo (24 h, 3 días o 7 días). La primera consulta se hace al pulsar; «Cargar noticias al elegir un país» las carga solas al elegir cada país.

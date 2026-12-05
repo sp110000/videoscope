@@ -72,10 +72,11 @@ export async function fetchCountryNews(code, { topic = '', timespan = '24h', for
   const hit = cache.get(url);
   if (hit && !force && now() - hit.at < CACHE_MS) return { ...hit.result, cached: true };
   // GDELT counts requests per connection: a VPN or a shared network can be throttled by other users' queries.
-  // One automatic retry after the spacing; then the user decides.
+  // Its «429 Too Many Requests» carries no CORS header, so the browser reports it as a network failure: both cases
+  // get one automatic retry after the spacing; then the user decides.
   for (let attempt = 0; ; attempt += 1) {
     try { return await fetchOnce(url, { timespan, fetchImpl, now }); }
-    catch (err) { if (!err.rateLimited || attempt >= 1) throw err; }
+    catch (err) { if (!(err.rateLimited || err.network) || attempt >= 1) throw err; }
   }
 }
 
@@ -88,7 +89,10 @@ async function fetchOnce(url, { timespan, fetchImpl, now }) {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let response;
   try { response = await fetchImpl(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
-  catch (err) { throw new Error(err?.name === 'AbortError' ? 'GDELT no respondió en 45 segundos. Inténtalo de nuevo más tarde.' : 'No se pudo conectar con GDELT. Revisa tu conexión.'); }
+  catch (err) {
+    if (err?.name === 'AbortError') throw new Error('GDELT no respondió en 45 segundos. Inténtalo de nuevo más tarde.');
+    throw Object.assign(new Error('GDELT no entregó la respuesta. Lo más probable es que haya limitado tu conexión: acepta una consulta cada 5 segundos por dirección IP y, cuando limita, el navegador sólo ve un fallo de conexión. Si usas una VPN o una red compartida, otras personas cuentan en ese límite: desactívala o espera unos minutos y pulsa de nuevo.'), { network: true });
+  }
   finally { clearTimeout(timer); }
   const text = await response.text();
   if (response.status === 429 || /^Please limit requests/i.test(text)) {
