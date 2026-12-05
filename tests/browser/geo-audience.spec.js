@@ -16,6 +16,8 @@ async function seed(page, records) {
 async function openColombia(page) {
   await page.goto('/#globe');
   await page.reload();
+  // The globe loads on demand: search only once it is ready, or Enter can arrive before its handler.
+  await expect(page.locator('#geo-status')).toContainText('Listo');
   await page.fill('#geo-search', 'colombia');
   await page.press('#geo-search', 'Enter');
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');

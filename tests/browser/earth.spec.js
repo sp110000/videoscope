@@ -348,3 +348,51 @@ test('menú «Explorar» en pantalla estrecha: el grupo queda abierto y sus vist
   await page.locator('.sidebar nav a[href="#channels"]').click();
   await expect(page.locator('#view-title')).toHaveText('Canales');
 });
+
+test('descubrir desde el globo: búsqueda y resultados en el panel, «Buscar en el explorador» y «Comparar en su canal» no salen del globo', async ({ page }) => {
+  const CH = 'UC' + 'h'.repeat(22);
+  await page.route('https://www.googleapis.com/youtube/v3/**', route => {
+    const url = new URL(route.request().url()), path = url.pathname.split('/').pop();
+    const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === 'search') return json({ items: ['dis00000001', 'dis00000002'].map(videoId => ({ id: { videoId } })) });
+    if (path === 'channels') return json({ items: [{ id: CH, snippet: { title: 'Canal Café' }, contentDetails: { relatedPlaylists: { uploads: 'UU' + 'h'.repeat(22) } } }] });
+    if (path === 'playlistItems') return json({ items: [{ contentDetails: { videoId: 'dis00000001' } }] });
+    const ids = url.searchParams.get('id').split(',');
+    return json({ items: ids.map((id, i) => ({ id, snippet: { title: `Café ${i}`, channelId: CH, channelTitle: 'Canal Café', publishedAt: '2026-10-01T00:00:00Z', thumbnails: {} }, contentDetails: { duration: 'PT6M' }, statistics: { viewCount: '1200' } })) });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const panel = page.locator('#discover-panel');
+  await expect(panel).toBeHidden();
+  await page.click('#geo-discover-toggle');
+  await expect(panel).toBeVisible();
+  await page.click('#geo-access-toggle');
+  await page.fill('#key', 'FAKE-globe-discover-key-00');
+  await page.check('#consent');
+  await page.click('#geo-access-toggle');
+  await page.fill('#query', 'café de Colombia');
+  await page.click('#search');
+  await expect(page.locator('#results .result-card')).toHaveCount(2);
+  await expect(page.locator('#result-demand')).toContainText('Demanda observada');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  // From a card to a research file, and from the Investigación panel back to Discover with its topic.
+  await page.locator('#results .result-card').first().getByRole('button', { name: 'Nueva investigación con este video' }).click();
+  await page.click('#geo-research-toggle');
+  await expect(panel).toBeHidden();
+  await page.getByRole('button', { name: 'Buscar «café de Colombia» en el explorador' }).click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#research')).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
+  await expect(page.locator('#results .result-card')).toHaveCount(2);
+  // Escape closes; the Descubrir view keeps the same results.
+  await page.locator('#query').press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#geo-discover-toggle')).toBeFocused();
+  await openExplore(page);
+  await page.click('.sidebar a[href="#discover"]');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('#geo-discover-close')).toBeHidden();
+  await expect(page.locator('#results .result-card')).toHaveCount(2);
+  expect(await auditView(page, { targets: true })).toEqual([]);
+});

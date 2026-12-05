@@ -219,11 +219,13 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{positio
 .geo-panel-close{display:none}
 body:is([data-view=globe],[data-view=map]):not([data-geo-channels-open]) #reference-channels{display:none}
 body:is([data-view=globe],[data-view=map]):not([data-geo-research-open]) #research{display:none}
+body:is([data-view=globe],[data-view=map]):not([data-geo-discover-open]) #discover-panel{display:none}
+body:is([data-view=globe],[data-view=map])[data-geo-discover-open] #geo-discover-toggle{background:#1f4f7a;color:#eef6ff}
 body:is([data-view=globe],[data-view=map])[data-geo-research-open] #geo-research-toggle{background:#1f4f7a;color:#eef6ff}
 body:is([data-view=globe],[data-view=map]) .geo-panel-close{display:inline-flex;float:right}
 body:is([data-view=globe],[data-view=map])[data-geo-channels-open] #geo-channels-toggle{background:#1f4f7a;color:#eef6ff}
 @media(min-width:900px){
-body.geo-immersive:is([data-view=globe],[data-view=map]) :is(#reference-channels,#research){position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - 140px);overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+body.geo-immersive:is([data-view=globe],[data-view=map]) :is(#reference-channels,#research,#discover-panel){position:fixed;z-index:8;top:var(--geo-access-top,110px);left:12px;width:min(860px,calc(100vw - 300px));max-height:calc(100vh - 140px);overflow:auto;margin:0;padding:16px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index:9}
 }
 
@@ -240,3 +242,6 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index
 @media(max-width:680px){.nav-group{display:flex;flex:0 0 auto}.nav-group>summary{display:none}.nav-group-links{display:flex;gap:2px;margin:0;padding:0;border:0}}
 /* Bitácora inside the Investigación panel on the globe. */
 #research .notes-section{margin-top:22px}
+
+.discover-view:focus{outline:none}
+body:is([data-view=globe],[data-view=map]) #discover-panel>.geo-panel-close{float:none;display:flex;margin:0 0 10px auto}

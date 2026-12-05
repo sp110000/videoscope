@@ -383,12 +383,19 @@ $('mode').addEventListener('change', syncApiFilters);
 for (const id of Object.keys(FILTER_DEFAULTS)) $(id).addEventListener('change', syncApiFilters);
 syncApiFilters();
 
+/** Shows Discover: as a panel on the globe and the map (without leaving the Earth), otherwise as its view. */
+function showDiscover() {
+  const toggle = $('geo-discover-toggle');
+  if (toggle && ['globe', 'map'].includes(document.body.dataset.view)) { if (!document.body.hasAttribute('data-geo-discover-open')) toggle.click(); return; }
+  location.hash = '#discover';
+}
+
 /** Opens a channel's recent uploads in Discover; with a video ID, that video is highlighted if it is on the page. */
 function openUploads(channelId, videoId = null) {
   $('mode').value = 'uploads'; syncApiFilters();
   $('query').value = channelId;
   state.nextFocus = videoId;
-  location.hash = '#discover';
+  showDiscover();
   $('search').click();
 }
 
@@ -527,7 +534,7 @@ initReferenceChannels({ getKey: () => $('key').value.trim(), hasConsent: () => $
   openUploads: channelId => openUploads(channelId) })
   .catch(error => console.error('Reference channels initialization failed:', error));
 initOwnAnalytics().then(() => initOAuth()).catch(error => console.error('Own analytics initialization failed:', error));
-const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; location.hash = '#discover'; $('search').click(); };
+const searchTopic = query => { $('mode').value = 'video'; syncApiFilters(); $('query').value = query; showDiscover(); $('search').click(); };
 initResearch({ searchTopic, saveReference: channelId => addReferenceChannel({ channelId }), createDecision: createDecisionFromResearch,
   currentTopic: () => currentTopic(), notify: setStatus })
   .catch(error => console.error('Research initialization failed:', error));

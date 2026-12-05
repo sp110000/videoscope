@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.22.0] — 2026-12-05 — Publicada en `main` (caché v41)
+
+- **Descubrir desde el globo:** botón «Descubrir» en la barra flotante de Globo 3D y Mapa 2D. Abre la búsqueda, la investigación activa y los resultados (con la demanda observada) como panel desplegable. Un panel a la vez.
+- Estando en el globo, «Buscar en el explorador» desde una investigación y «Comparar en su canal» o «Ver subidas» abren el panel de Descubrir en lugar de salir a la vista. La vista Descubrir no cambia.
+- Pruebas: la de audiencia por país fallaba de forma intermitente (buscaba un país antes de que el globo terminara de cargar); ahora espera a que esté listo.
+
 ## [0.21.0] — 2026-12-05 — Publicada en `main` (caché v40)
 
 - **Menú «Explorar»:** Descubrir, Canales e Investigación se agrupan en un apartado plegable del menú lateral. Se abre solo cuando estás en una de esas vistas (también al llegar por un enlace del asesor, el centro de mando o el grafo). En pantallas estrechas queda abierto, para que ninguna vista quede escondida.

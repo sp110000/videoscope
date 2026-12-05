@@ -1,8 +1,9 @@
-// Full screens from the globe and the map: the SAME sections (Canales, Investigación) shown as a panel on demand,
+// Full screens from the globe and the map: the SAME sections (Descubrir, Canales, Investigación) shown as a panel on demand,
 // with all their functions. Nothing is duplicated; one panel at a time (the access card can open over it).
 import { $ } from './geo-state.js';
 
 const PANELS = [
+  { section: 'discover-panel', toggle: 'geo-discover-toggle', close: 'geo-discover-close', attr: 'data-geo-discover-open' },
   { section: 'reference-channels', toggle: 'geo-channels-toggle', close: 'geo-channels-close', attr: 'data-geo-channels-open' },
   { section: 'research', toggle: 'geo-research-toggle', close: 'geo-research-close', attr: 'data-geo-research-open' }
 ];
