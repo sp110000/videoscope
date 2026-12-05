@@ -2,6 +2,25 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.32.0] — 2026-12-05 — Publicada en `main` (caché v54)
+
+- **Nuevo motor del Globo 3D y del Mapa 2D, opcional y en pruebas: MapLibre (WebGL).** Es el paso 1 para poder añadir calles y relieve detallado sobre el globo. Se elige en «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D» y la elección se guarda en el dispositivo. El motor clásico (canvas, sin WebGL) sigue siendo el predeterminado; no se quitó nada.
+- **Misma base, sin terceros:**
+  - el motor nuevo dibuja con un estilo propio las fronteras de Natural Earth del sitio, la retícula, el relieve (reproyectado a Mercator en el navegador), noche y día, los mismos colores (una función compartida con el clásico) y los contornos de selección y paso del ratón;
+  - no usa teselas, fuentes ni servicios externos, y la política de seguridad no cambia;
+  - MapLibre se descarga del propio sitio sólo al elegir este motor.
+- **Selección y clic:**
+  - un clic en un país lo selecciona y lo centra, y un clic fuera del globo quita la selección;
+  - la búsqueda, la lista, la región, +, −, ⟲, la rotación automática y el teclado (Inicio, Intro, Escape) funcionan igual que en el clásico;
+  - el globo se ve del mismo tamaño y los países se encuadran igual.
+- **Respaldo automático:** sin WebGL, si el programa no se descarga, si no carga en 20 s o si el navegador retira el contexto WebGL, VideoScope vuelve solo al motor clásico y lo explica.
+- **Pruebas en los dos motores:** un segundo proyecto de Playwright («maplibre») repite las pruebas del globo, el mapa, «Calles» y accesibilidad con el motor nuevo. Las 89 pruebas existentes no se tocaron salvo para pedir la superficie de dibujo de cada motor. Hay pruebas nuevas, unitarias y de navegador, para el motor (colores medidos en pantalla, clic, relieve, respaldo, móvil y accesibilidad). En total pasan 126 pruebas de navegador y 214 unitarias.
+- **Límites:**
+  - el motor nuevo aún no dibuja las conexiones, los puntos ni las burbujas con el número de relaciones y los nombres (paso 2);
+  - su Mapa 2D usa Mercator;
+  - probado sólo en Chromium sin GPU; no en Firefox, Safari ni móviles reales, y sin medir su rendimiento.
+- Ayuda, privacidad, GEO.md, SECURITY.md, README y PRUEBAS.md (nuevo paso 13) actualizados.
+
 ## [0.31.0] — 2026-12-05 — Publicada en `main` (caché v53)
 
 - **Nueva vista «Calles»:** mapa de calles, edificios, ríos y lugares de OpenStreetMap, junto a «Globo 3D» y «Mapa 2D» (menú y barra). Comparte la barra, los paneles, el panel del país y la selección: al elegir un país, el mapa lo encuadra dejando sitio al panel. Los botones +, − y ⟲ actúan sobre el mapa de calles. El Globo 3D y el Mapa 2D propios no cambian.

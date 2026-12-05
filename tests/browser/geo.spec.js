@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { openCountrySections } from '../helpers/geo.js';
-import { openGeoDrawer } from '../helpers/geo.js';
+import { openGeoDrawer, globeSurface } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
 // Geospatial journey (globe → country → dossier → research → evidence → hypothesis → decision → project).
@@ -42,7 +42,7 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   // 1. Abrir el globo.
   await show(page, 'globe');
   await expect(page.locator('#geo-status')).toContainText('Listo: 177 países y territorios');
-  await expect(page.locator('#geo-canvas')).toBeVisible();
+  await expect(await globeSurface(page)).toBeVisible();
   await expect(page.locator('#view-title')).toHaveText('Globo 3D');
 
   // Nothing is placed without evidence: the audio research has no place and no place names.
@@ -60,7 +60,7 @@ test('recorrido geoespacial: del globo a un proyecto de contenido', async ({ pag
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
   await openCountrySections(page);
   await page.waitForTimeout(800); // focus animation (650 ms)
-  const box = await page.locator('#geo-canvas').boundingBox();
+  const box = await (await globeSurface(page)).boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
   await openCountrySections(page);
@@ -230,9 +230,10 @@ test.describe('móvil', () => {
     await openCountrySections(page);
     await expect(page.locator('#geo-panel')).toContainText('[PRUEBA] Café de origen en la cordillera');
     await page.uncheck('#geo-nomap');
-    await expect(page.locator('#geo-canvas')).toBeVisible();
+    const surface = await globeSurface(page);
+    await expect(surface).toBeVisible();
     // Keyboard on the canvas: arrows rotate, Enter selects the country at the centre.
-    await page.locator('#geo-canvas').focus();
+    await surface.focus();
     // Home restores the initial view, centred on 66° O, 8° N (Venezuela).
     await page.keyboard.press('Home');
     await page.waitForTimeout(800);
@@ -243,6 +244,6 @@ test.describe('móvil', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#geo-panel h3').first()).toHaveText('Elige un lugar');
     // At rest the canvas uses the device pixel ratio (capped at 2); while moving it drops to 1×.
-    await expect.poll(() => page.locator('#geo-canvas').evaluate(c => Math.round((c.width / c.clientWidth) * 10) / 10)).toBe(2);
+    await expect.poll(() => surface.evaluate(c => Math.round((c.width / c.clientWidth) * 10) / 10)).toBe(2);
   });
 });

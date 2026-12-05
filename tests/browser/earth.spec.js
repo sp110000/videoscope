@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { openCountrySections } from '../helpers/geo.js';
-import { openGeoDrawer } from '../helpers/geo.js';
+import { openGeoDrawer, globeEngine, globeSurface, centrePixel } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
 
 // Owner's vision: the app revolves around the Earth, without removing any view.
@@ -15,7 +15,8 @@ test('la Tierra es la vista de inicio y ocupa casi toda la pantalla; ninguna vis
   // The menu keeps the Earth (globe and map); every other screen opens from the globe's panel buttons.
   expect(await links.evaluateAll(as => as.map(a => a.getAttribute('href')))).toEqual(['#globe', '#map', '#streets']);
   await expect(links.first()).toHaveAttribute('href', '#globe');
-  await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox())?.height || 0).toBeGreaterThan(900 * 0.55);
+  const surface = await globeSurface(page);
+  await expect.poll(async () => (await surface.boundingBox())?.height || 0).toBeGreaterThan(900 * 0.55);
   // Every existing view still opens, and an unknown anchor falls back to the Earth.
   for (const v of VIEWS) { await page.goto(`/#${v}`); await expect(page.locator('body')).toHaveAttribute('data-view', v); }
   await page.goto('/#no-existe');
@@ -23,14 +24,16 @@ test('la Tierra es la vista de inicio y ocupa casi toda la pantalla; ninguna vis
 });
 
 test('inicio en Pixel 5: el globo cabe sin desbordes ni objetivos pequeños', async ({ browser }) => {
-  const context = await browser.newContext({ ...devices['Pixel 5'] });
+  // With the engine of this project (storageState: none for the classic one, MapLibre for the «maplibre» project).
+  const context = await browser.newContext({ ...devices['Pixel 5'], storageState: test.info().project.use.storageState });
   const page = await context.newPage();
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
   // The canvas is sized after the countries load; measure once the globe reports it is ready.
   await expect(page.locator('#geo-status')).toContainText('Listo');
-  await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox()).height).toBeGreaterThanOrEqual(300);
-  const box = await page.locator('#geo-canvas').boundingBox();
+  const surface = await globeSurface(page);
+  await expect.poll(async () => (await surface.boundingBox()).height).toBeGreaterThanOrEqual(300);
+  const box = await surface.boundingBox();
   expect(box.width).toBeLessThanOrEqual(page.viewportSize().width);
   expect(box.height).toBeGreaterThanOrEqual(300);
   expect(await auditView(page, { targets: true })).toEqual([]);
@@ -170,7 +173,7 @@ test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el pr
   await openGeoDrawer(page);
   await expect(page.locator('#geo-relief')).not.toBeChecked();
   expect(requests.some(u => u.includes('relief-'))).toBe(false);
-  const centre = () => page.evaluate(() => { const c = document.getElementById('geo-canvas'); const x = c.getContext('2d'); const d = x.getImageData(c.width / 2, c.height / 2, 1, 1).data; return [...d]; });
+  const centre = () => centrePixel(page);
   const before = await centre();
   await page.check('#geo-relief');
   await expect(page.locator('#geo-status')).toContainText('Relieve cargado');
@@ -179,12 +182,14 @@ test('relieve de Natural Earth: opcional, se carga sólo al pedirlo, desde el pr
   expect(await centre()).not.toEqual(before);
   expect(requests.filter(u => u.includes('relief-')).every(u => u.startsWith('http://127.0.0.1'))).toBe(true);
   expect(requests.filter(u => !u.startsWith('http://127.0.0.1'))).toEqual([]);
-  // Painted off the main thread by the module worker, served from this site.
-  expect(requests.some(u => u.endsWith('/js/relief-worker.js'))).toBe(true);
+  // Classic engine: painted off the main thread by the module worker, served from this site. MapLibre engine: the image
+  // is reprojected once and drawn by MapLibre, whose worker is also served from this site.
+  if ((await globeEngine(page)) === 'classic') expect(requests.some(u => u.endsWith('/js/relief-worker.js'))).toBe(true);
+  else expect(requests.some(u => u === 'http://127.0.0.1:4173/vendor/maplibre/maplibre-gl-worker.js')).toBe(true);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const turned = await centre();
-  await page.locator('#geo-canvas').focus();
+  await (await globeSurface(page)).focus();
   for (let i = 0; i < 6; i += 1) await page.keyboard.press('ArrowRight');
   await expect.poll(centre).not.toEqual(turned);
   expect(errors).toEqual([]);
@@ -198,7 +203,8 @@ test('pantalla ancha: el globo ocupa la pantalla, el menú está a la derecha y 
   await expect(page.locator('#geo-status')).toContainText('Listo');
   const nav = await page.locator('.sidebar').boundingBox();
   expect(nav.x).toBeGreaterThan(900);
-  await expect.poll(async () => (await page.locator('#geo-canvas').boundingBox()).height).toBeGreaterThan(760);
+  const surface = await globeSurface(page);
+  await expect.poll(async () => (await surface.boundingBox()).height).toBeGreaterThan(760);
   // Controls float over the globe; the drawer and the place panel stay closed until asked for.
   await expect(page.locator('#geo-drawer')).toBeHidden();
   await expect(page.locator('#geo-panel')).toBeHidden();

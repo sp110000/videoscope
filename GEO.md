@@ -80,6 +80,8 @@ Por qué la opción propia:
 
 Límites asumidos: no hay teselas, relieve, ciudades ni fronteras subnacionales. Si se necesitan, la ruta es MapLibre con estilo y glifos autoalojados.
 
+Desde 0.32.0 esa ruta empezó: MapLibre está disponible como segundo motor, opcional y en pruebas (ver «Motor MapLibre»). El motor propio sigue siendo el predeterminado y el respaldo.
+
 ## Vista «Calles» (0.31.0)
 Mapa de calles de OpenStreetMap, opcional. El Globo 3D y el Mapa 2D propios no cambian y siguen sin WebGL ni terceros.
 
@@ -94,6 +96,29 @@ Mapa de calles de OpenStreetMap, opcional. El Globo 3D y el Mapa 2D propios no c
 - **Fallos:** sin WebGL, sin conexión, error del proveedor o 30 s sin respuesta: se explica, se ofrece el otro proveedor y la vuelta al Mapa 2D.
 - **Encuadre:** al elegir un país, el mapa se ajusta a su recuadro de Natural Earth, dejando sitio al panel. Los países que cruzan el antimeridiano se centran en su punto de etiqueta.
 - **Límites:** un clic en el mapa de calles no selecciona un país (las fronteras 1:110m no coinciden con el detalle de calle). No hay tráfico: no existe una fuente mundial abierta y gratuita. La autonomía sin terceros (archivo PMTiles propio) es la fase 3.
+
+## Motor MapLibre del Globo y del Mapa 2D (0.32.0, en pruebas)
+Segundo motor de dibujo, opcional, para poder añadir más adelante calles y relieve detallado sobre el globo. Se elige en «☰ Capas, vista y lugares» › Vista › «Motor del Globo y del Mapa 2D». El clásico (canvas, sin WebGL) sigue siendo el predeterminado y no se ha quitado nada.
+
+- **Mismos datos y reglas:** fronteras de Natural Earth 1:110m del sitio (GeoJSON en memoria), retícula, relieve, noche y día, colores y selección. El color y la opacidad de cada país salen de la misma función que usa el canvas (`countryLook` en `geo-render.js`); MapLibre los recibe como `feature-state`.
+- **Estilo propio** (`docs/js/globe-gl.js`): sin teselas, fuentes, iconos ni servicios de terceros. La CSP no cambia. MapLibre (la misma copia de `docs/vendor/maplibre/` que usa «Calles») se descarga sólo al elegir este motor.
+- **Relieve:** la misma imagen de Natural Earth 1:50m, reproyectada una vez a Web Mercator (2048×2048, hasta ±85,05°) en el navegador y dibujada como fuente `canvas`.
+- **Interacción:**
+  - un clic selecciona el país y un clic fuera del globo quita la selección;
+  - al pasar el ratón, el país se resalta y aparece la misma etiqueta que en el clásico;
+  - arrastre, rueda y pellizco de MapLibre (sin giro ni inclinación);
+  - +, − y ⟲ de la barra, búsqueda, región y rotación automática actúan sobre este motor.
+- **Encuadre igual que el clásico:** punto de etiqueta del país en el centro y zoom según su extensión. El tamaño del globo tiene en cuenta la cámara en perspectiva de MapLibre (`globeZoom`), para que se vea del mismo tamaño que el clásico.
+- **Mapa 2D:** usa la proyección de Mercator, como «Calles». El clásico usa la equirrectangular.
+- **Respaldo automático:** si no hay WebGL, si MapLibre no se descarga, si no termina de cargar en 20 s o si el navegador retira el contexto WebGL, se muestra el clásico. El motivo aparece en el estado y en la nota del selector. La elección se conserva, porque otro navegador del mismo dispositivo puede tener WebGL.
+- **Teclado:** flechas para desplazar (las gestiona MapLibre), + y −, Inicio, Intro (seleccionar el país del centro) y Escape (quitar la selección), como en el clásico.
+- **Aún no dibuja:**
+  - conexiones;
+  - puntos de ubicación declarada;
+  - burbujas con el número de relaciones y nombres de países (necesitan glifos propios).
+
+  Para verlos hay que volver al clásico. Son el paso 2.
+- **Probado en:** Chromium sin GPU (SwiftShader), escritorio y móvil emulado. No se ha probado en Firefox ni Safari ni en móviles reales, y su rendimiento no se ha medido.
 
 ## Datos geográficos
 `docs/data/countries-110m.json` contiene 177 unidades y se genera con `scripts/build-geo.mjs` (sólo para desarrollo):
@@ -138,6 +163,14 @@ Técnicas aplicadas:
   - las señales de YouTube simuladas (ubicación declarada, mención y restricción no se confunden; 0,0 descartado; nada persiste tras recargar);
   - la carga bajo demanda y el fallo aislado;
   - móvil con teclado y la lista sin mapa.
+- Los dos motores pasan las mismas pruebas: el proyecto `maplibre` de Playwright repite `geo`, `earth`, `geo-audience`, `geo-news`, `streets` y `a11y` con el motor MapLibre elegido. Para ello, `tests/helpers/geo.js` ofrece la superficie de dibujo de cada motor y la lectura de sus píxeles.
+- `tests/globe-gl.test.js` (Node) y `tests/browser/globe-gl.spec.js` cubren el motor MapLibre:
+  - elección guardada y validada;
+  - GeoJSON de los 177 países y reproyección del relieve;
+  - zoom equivalente al del clásico y estilo sin terceros;
+  - colores de selección y de expediente medidos en pantalla;
+  - clic, paso del ratón, relieve, Mapa 2D, recarga y vuelta al clásico;
+  - respaldo sin WebGL o sin el programa, móvil y accesibilidad.
 
 ## Límites conocidos
 - La resolución 1:110m omite microestados e islas pequeñas: las coordenadas que caen ahí no se asignan a ningún país.

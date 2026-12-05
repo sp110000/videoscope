@@ -11,7 +11,8 @@ Sistema operativo de inteligencia y crecimiento para creadores de video. Es una 
   - permiten crear hipótesis, decisiones y proyectos desde un país;
   - incluyen navegación sin mapa;
   - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md));
-  - vista opcional «Calles» con el mapa de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargada sólo al pedirla.
+  - vista opcional «Calles» con el mapa de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargada sólo al pedirla;
+  - motor opcional MapLibre (WebGL, en pruebas) con la misma base propia y sin terceros; el motor clásico sigue siendo el predeterminado y el respaldo.
 - **Descubrir y Canales:**
   - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;
   - canales de referencia con notas;
@@ -45,7 +46,7 @@ Pruebas de núcleos y contratos estáticos, con Node 22:
 npm run test:web
 ```
 
-Pruebas de navegador (Playwright y Chromium; recorrido de aceptación, migración, explorador, analítica, OAuth y analista con rutas simuladas):
+Pruebas de navegador (Playwright y Chromium; recorrido de aceptación, migración, explorador, analítica, OAuth y analista con rutas simuladas). El proyecto `clasico` ejecuta todas; el proyecto `maplibre` repite las del globo, el mapa y «Calles» con el motor MapLibre elegido:
 
 ```bash
 npm ci && npx playwright install chromium && npx playwright test
@@ -69,7 +70,7 @@ El respaldo puede cifrarse con una frase de contraseña (PBKDF2-HMAC-SHA256 con 
 
 Los modelos de IA son locales (Ollama o LM Studio) y opcionales. Los datos de YouTube Analytics API nunca se envían a un modelo. Vierordt no está integrado: ver [AI_PROVIDERS.md](AI_PROVIDERS.md). El respaldo JSON existente permanece disponible y compatible.
 
-La suite de navegador usa Playwright/Chromium sólo en pruebas; se instala como herramienta de prueba y no forma parte de la aplicación publicada. No se incorporaron bibliotecas de runtime: el lector RSS usa APIs nativas del navegador. El directorio y el radar requieren que cada feed permita CORS o que se abra un archivo local; no se emplean proxies. Los duplicados se detectan por igualdad de titulares normalizados, sin inferir equivalencias semánticas.
+La suite de navegador usa Playwright/Chromium sólo en pruebas; se instala como herramienta de prueba y no forma parte de la aplicación publicada. La única biblioteca de runtime es MapLibre GL JS (BSD-3-Clause), copiada sin cambios en `docs/vendor/maplibre/` y descargada sólo al usar «Calles» o el motor MapLibre del globo. El lector RSS usa APIs nativas del navegador. El directorio y el radar requieren que cada feed permita CORS o que se abra un archivo local; no se emplean proxies. Los duplicados se detectan por igualdad de titulares normalizados, sin inferir equivalencias semánticas.
 
 ## Políticas y auditoría
 

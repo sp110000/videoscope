@@ -271,3 +271,11 @@ body[data-basemap=streets] #geo-canvas{visibility:hidden}
 .geo-streets-notice .module-status.error{color:#ffb4a8}
 .geo-streets-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 @media(min-width:900px){body.geo-immersive[data-view=map] .geo-streets-notice{top:var(--geo-top,96px);max-height:calc(100% - var(--geo-top,96px) - 48px)}}
+/* MapLibre engine of the Globe and the Map 2D (geo-gl.js): over the stage, the size of the canvas, which keeps its place
+   (it sizes the stage) and is hidden once the engine is ready. */
+#geo[data-engine=gl] #geo-canvas{visibility:hidden}
+.geo-gl{position:absolute;left:0;top:0;width:100%;background:#050b14}.geo-gl[hidden]{display:none}.geo-gl:not([data-ready]){visibility:hidden}
+.geo-gl #geo-gl-map{position:absolute;inset:0}
+.geo-gl .maplibregl-canvas{cursor:grab}.geo-gl .maplibregl-canvas:active{cursor:grabbing}
+.geo-gl .maplibregl-canvas:focus-visible{outline:3px solid #78a9f5;outline-offset:-3px}
+.geo-engine-note.error{color:var(--red)}

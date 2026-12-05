@@ -6,7 +6,7 @@ Las pruebas automáticas (`npm run test:web` y Playwright) usan datos sintético
 
 ## Antes de empezar
 - Comprueba que el pie de página indica la versión actual. Si es anterior, recarga.
-- Haz un respaldo antes de empezar (paso 16) para no mezclar las pruebas con tus datos.
+- Haz un respaldo antes de empezar (paso 17) para no mezclar las pruebas con tus datos.
 - Marca con «[PRUEBA]» todo lo que crees, para borrarlo después.
 
 ## A. Acceso y datos
@@ -62,20 +62,26 @@ Las pruebas automáticas (`npm run test:web` y Playwright) usan datos sintético
     - Elige otro país en la búsqueda. ✅ El mapa se mueve a ese país.
     - En «☰ Capas, vista y lugares» cambia a VersaTiles y al estilo oscuro. ✅ Conserva la zona que mirabas.
     - Vuelve a «Mapa 2D». ✅ Reaparece el mapa propio de Natural Earth.
-13. **Botones de la barra:** con el globo abierto, cada botón abre su panel a la izquierda. ✅ «Ver en el grafo» abre el grafo sin salir del globo.
+13. **Motor MapLibre (en pruebas)**
+    - En «☰ Capas, vista y lugares» › Vista, cambia «Motor del Globo y del Mapa 2D» a «MapLibre». ✅ El globo se ve igual de grande, con las mismas fronteras y colores.
+    - Haz clic en un país. ✅ Se selecciona, se centra y se abre su panel. Un clic fuera del globo quita la selección.
+    - Activa «Relieve» y «Noche y día». ✅ El relieve encaja con las fronteras (los Andes en Colombia).
+    - Pasa a «Mapa 2D». ✅ Mismo motor, en proyección de Mercator, con el país elegido.
+    - Recarga. ✅ Sigue con MapLibre. Vuelve a «Clásico». ✅ Reaparecen las burbujas, las conexiones y los nombres, que el motor nuevo aún no dibuja.
+14. **Botones de la barra:** con el globo abierto, cada botón abre su panel a la izquierda. ✅ «Ver en el grafo» abre el grafo sin salir del globo.
 
 ## E. Comprobar la ontología
-14. **Grafo**
+15. **Grafo**
     - Elige la decisión del paso 8.
     - ✅ Se ve la cadena a 3 saltos: basada en → Investigación, sirve a → Objetivo, ejecutada en → Proyecto, cita → evidencias, se refiere a → país.
     - ✅ Cada nodo muestra su procedencia.
-15. **Analista IA:** hazle una pregunta. ✅ Lo que sugiere aparece como «IA», separado de los datos.
-16. **Respaldo**
+16. **Analista IA:** hazle una pregunta. ✅ Lo que sugiere aparece como «IA», separado de los datos.
+17. **Respaldo**
     - Exporta un respaldo cifrado con una frase.
     - Restáuralo. ✅ Con una frase incorrecta no cambia nada; con la correcta vuelve todo.
     - ✅ La restauración queda anotada.
-17. **Borrado y registro:** borra algo marcado «[PRUEBA]». ✅ Pide confirmación (cancelable), lo desvincula de lo que lo citaba y lo anota en el registro de acciones.
-18. **App instalada:** instálala y ábrela sin conexión. ✅ La interfaz carga. Las consultas a YouTube y a las noticias necesitan conexión.
+18. **Borrado y registro:** borra algo marcado «[PRUEBA]». ✅ Pide confirmación (cancelable), lo desvincula de lo que lo citaba y lo anota en el registro de acciones.
+19. **App instalada:** instálala y ábrela sin conexión. ✅ La interfaz carga. Las consultas a YouTube y a las noticias necesitan conexión.
 
 ## Si algo falla
 Anota:

@@ -1,8 +1,9 @@
 // Geographic interface: Globe 3D and Map 2D over the same objects, actions and selection as the rest of
 // VideoScope. Loaded on demand (dynamic import) when one of those views opens; nothing else depends on it.
 // Rendering: Canvas 2D (orthographic and equirectangular projections), no WebGL, no tiles, no third-party
-// requests. The optional «Calles» view (geo-streets.js) is the exception: a street map of OpenStreetMap, loaded only
-// when asked. See GEO.md for the technology evaluation and the data-integrity rules.
+// requests. Optional, chosen by the user: the MapLibre engine (geo-gl.js), WebGL with the same data and our own style,
+// and the «Calles» view (geo-streets.js), a street map of OpenStreetMap loaded only when asked.
+// See GEO.md for the technology evaluation and the data-integrity rules.
 // Split into geo-state.js (state and helpers), geo-render.js (canvas) and geo-panel.js (panel and list).
 import { listAllRecords } from './db.js';
 import { buildGraph, isPlaceKey } from './ontology.js';
@@ -16,6 +17,7 @@ import { renderList, renderPanel } from './geo-panel.js';
 import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
 import { initStreets, setStreets, streetsActive, streetsReset, streetsZoom } from './geo-streets.js';
+import { glProblem, initGl, syncGl } from './geo-gl.js';
 
 
 // ---------- data ----------
@@ -85,8 +87,9 @@ export function buildControls() {
     const members = S.countries.filter(inRegion);
     if (S.region && members.length) {
       const lon = members.reduce((s, c) => s + c.label[0], 0) / members.length, lat = members.reduce((s, c) => s + c.label[1], 0) / members.length;
-      if (S.mode === 'globe') S.anim = reduceMotion() ? null : { start: performance.now(), duration: 650, props: { lon0: [S.lon0, S.lon0 + (((lon - S.lon0 + 540) % 360) - 180)], lat0: [S.lat0, Math.max(-60, Math.min(60, lat))] } };
-      if (reduceMotion() && S.mode === 'globe') { S.lon0 = lon; S.lat0 = lat; }
+      if (S.gl) S.gl.center([lon, lat]);
+      else if (S.mode === 'globe') S.anim = reduceMotion() ? null : { start: performance.now(), duration: 650, props: { lon0: [S.lon0, S.lon0 + (((lon - S.lon0 + 540) % 360) - 180)], lat0: [S.lat0, Math.max(-60, Math.min(60, lat))] } };
+      if (reduceMotion() && S.mode === 'globe' && !S.gl) { S.lon0 = lon; S.lat0 = lat; }
       status(`Región: ${region.selectedOptions[0].textContent} · ${members.length} países.`);
     }
     applyFilters();
@@ -98,14 +101,14 @@ export function buildControls() {
   const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) { if (hit.key !== S.selected) selectPlace(hit.key); } else status(`No se encontró «${search.value}».`, true); };
   search.addEventListener('change', go);
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-  // In «Calles» the same buttons act on the street map.
-  $('geo-zoom-in').addEventListener('click', () => (streetsActive() ? streetsZoom(1) : setZoom(S.zoom * 1.4)));
-  $('geo-zoom-out').addEventListener('click', () => (streetsActive() ? streetsZoom(-1) : setZoom(S.zoom / 1.4)));
-  $('geo-reset').addEventListener('click', () => (streetsActive() ? streetsReset() : resetView()));
+  // In «Calles» the same buttons act on the street map; with the MapLibre engine, on its globe or map.
+  $('geo-zoom-in').addEventListener('click', () => (streetsActive() ? streetsZoom(1) : S.gl ? S.gl.zoom(1) : setZoom(S.zoom * 1.4)));
+  $('geo-zoom-out').addEventListener('click', () => (streetsActive() ? streetsZoom(-1) : S.gl ? S.gl.zoom(-1) : setZoom(S.zoom / 1.4)));
+  $('geo-reset').addEventListener('click', () => (streetsActive() ? streetsReset() : S.gl ? S.gl.reset() : resetView()));
   const rotate = $('geo-rotate');
   S.autoRotate = rotate.checked = !reduceMotion() && rotate.checked;
   rotate.addEventListener('change', () => { S.autoRotate = rotate.checked; requestDraw(); });
-  $('geo-nomap').addEventListener('change', e => { S.noMap = e.target.checked; $('geo-stage').hidden = S.noMap; setImmersive(); if (!S.noMap) { resize(); requestDraw(); } });
+  $('geo-nomap').addEventListener('change', e => { S.noMap = e.target.checked; $('geo-stage').hidden = S.noMap; setImmersive(); syncGl(); if (!S.noMap) { resize(); requestDraw(); } });
   // Drawer with view options, layers, filters, legend and the list of places (left side over the globe on wide screens).
   const toggle = $('geo-drawer-toggle'), drawer = $('geo-drawer');
   const setDrawer = open => { toggle.setAttribute('aria-expanded', String(open)); drawer.classList.toggle('open', open); };
@@ -146,8 +149,9 @@ export function setImmersive() { document.body.classList.toggle('geo-immersive',
 
 export function onView(view) {
   setStreets(view === 'map' && document.body.dataset.basemap === 'streets');
-  if (!['globe', 'map'].includes(view)) return;
+  if (!['globe', 'map'].includes(view)) { syncGl(); return; }
   if (S.mode !== view) { S.mode = view; S.zoom = 1; S.panX = 0; S.panY = 0; }
+  syncGl();
   $('geo-canvas').setAttribute('aria-roledescription', view === 'globe' ? 'globo interactivo' : 'mapa interactivo');
   const mode = streetsActive() ? 'streets' : view;
   for (const a of document.querySelectorAll('[data-geo-mode]')) a.setAttribute('aria-current', String(a.dataset.geoMode === mode));
@@ -193,12 +197,13 @@ export async function initGeo() {
   window.addEventListener('videoscope:view-changed', e => onView(e.detail.view));
   window.addEventListener('videoscope:selection-changed', e => onExternalSelection(e.detail));
   initStreets();
+  initGl();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) requestDraw(); });
   await refreshData();
   renderUnresolved();
   const sel = currentSelection();
   if (sel.key) onExternalSelection({ ...sel, origin: sel.origin === 'geo' ? 'restore' : sel.origin });
   onView(document.body.dataset.view);
-  status(`Listo: ${S.countries.length} países y territorios. ${S.places.size} con relaciones.`);
+  status(`Listo: ${S.countries.length} países y territorios. ${S.places.size} con relaciones.${glProblem() ? ` ${glProblem()}` : ''}`, !!glProblem());
 }
 

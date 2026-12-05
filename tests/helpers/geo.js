@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 // On wide screens the view options, layers, filters, legend and list of places live in a drawer over the globe
 // (closed by default). Opens it when it is there and closed; on narrow screens the content is inline and this is a no-op.
 export async function openGeoDrawer(page) {
@@ -11,3 +12,32 @@ export async function openCountrySections(page) {
   // Opening an outer section reveals the inner ones: repeat until none is closed.
   for (let i = 0; i < 20 && await closed.count(); i += 1) await closed.first().click();
 }
+
+// The Globe and the Map 2D have two engines (0.32.0): the classic canvas (default) and MapLibre, chosen in «Vista».
+// The browser specs of those views run with both (see the «maplibre» project in playwright.config.js).
+export const globeEngine = page => page.evaluate(() => (localStorage.getItem('videoscope:globe-engine') === 'gl' ? 'gl' : 'classic'));
+
+/** The surface that draws the globe or the map: the classic canvas, or MapLibre's canvas once that engine is ready. */
+export async function globeSurface(page) {
+  if ((await globeEngine(page)) === 'classic') return page.locator('#geo-canvas');
+  await expect(page.locator('#geo-gl')).toHaveAttribute('data-ready', '', { timeout: 20000 });
+  return page.locator('#geo-gl canvas.maplibregl-canvas');
+}
+
+/**
+ * Colour [r, g, b, a] of the globe or map at a fraction (fx, fy) of its width and height. The classic canvas is read
+ * directly; MapLibre's WebGL canvas through a screenshot of it, decoded in the page.
+ */
+export async function surfacePixel(page, fx = 0.5, fy = 0.5) {
+  if ((await globeEngine(page)) === 'classic') {
+    return page.evaluate(([x, y]) => { const c = document.getElementById('geo-canvas'); const d = c.getContext('2d').getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1).data; return [...d]; }, [fx, fy]);
+  }
+  const png = await (await globeSurface(page)).screenshot();
+  return page.evaluate(async ([b64, x, y]) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    return [...ctx.getImageData(Math.floor(img.width * x), Math.floor(img.height * y), 1, 1).data];
+  }, [png.toString('base64'), fx, fy]);
+}
+export const centrePixel = page => surfacePixel(page);

@@ -1,4 +1,5 @@
 // Canvas drawing of the globe and the map: projection, relief, countries, arcs, labels, input and camera.
+// When the MapLibre engine is on (geo-gl.js sets S.gl), requestDraw, focusPlace and the colour rules here drive it instead.
 import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint } from './geo.js';
 import { audienceInCountry } from './geo-model.js';
 import { geoObservations } from './geo-observations.js';
@@ -32,6 +33,30 @@ export function shadeColor(c) {
   if (!v || !S.shade.max) return COLORS.land;
   const t = 0.25 + 0.75 * (v / S.shade.max);
   return S.shade.mode === 'audiencia' ? `rgba(244,162,97,${t.toFixed(2)})` : `rgba(233,196,106,${t.toFixed(2)})`;
+}
+
+/** Fill colour and opacity of a country, shared by the canvas and the MapLibre engine so both read the same. */
+export function countryLook(c) {
+  const info = S.places.get(c.key);
+  const shaded = !!S.shade && S.shade.mode !== 'relaciones';
+  const plain = c.key !== S.selected && !shaded && !info;
+  const dim = inRegion(c) ? 1 : 0.35;
+  return {
+    fill: c.key === S.selected ? COLORS.selected : shaded ? shadeColor(c) : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land,
+    // With relief, plain land stays almost clear so the terrain shows; countries with evidence keep a tint.
+    alpha: dim * (reliefOn() ? (plain ? 0.08 : 0.6) : 1),
+    dim
+  };
+}
+
+/** Tooltip over the globe or the map for the country under the pointer (x, y relative to the stage). */
+export function hoverTip(c, x, y, width) {
+  const tip = $('geo-hover');
+  if (!tip) return;
+  if (!c) { tip.hidden = true; return; }
+  const info = S.places.get(c.key);
+  tip.textContent = `${c.name}${info ? ` · ${info.dossier} en expediente · ${info.signals} señales` : ' · sin relaciones con los filtros actuales'}`;
+  tip.style.left = `${Math.min(width - 220, x + 12)}px`; tip.style.top = `${y + 12}px`; tip.hidden = false;
 }
 
 // ---------- projection and drawing ----------
@@ -175,13 +200,11 @@ export function draw() {
   for (const c of S.countries) {
     const path = countryPath(c, proj);
     if (!path) continue;
-    const info = S.places.get(c.key);
-    const plain = c.key !== S.selected && !(S.shade && S.shade.mode !== 'relaciones') && !info;
-    // With relief, plain land stays almost clear so the terrain shows; countries with evidence keep a tint.
-    ctx.globalAlpha = (inRegion(c) ? 1 : 0.35) * (reliefOn() ? (plain ? 0.08 : 0.6) : 1);
-    ctx.fillStyle = c.key === S.selected ? COLORS.selected : S.shade && S.shade.mode !== 'relaciones' ? shadeColor(c) : info?.dossier ? COLORS.dossier : info ? COLORS.signal : COLORS.land;
+    const look = countryLook(c);
+    ctx.globalAlpha = look.alpha;
+    ctx.fillStyle = look.fill;
     ctx.fill(path, 'evenodd');
-    ctx.globalAlpha = inRegion(c) ? 1 : 0.35;
+    ctx.globalAlpha = look.dim;
     ctx.lineWidth = 0.6; ctx.strokeStyle = COLORS.border; ctx.stroke(path);
     if (S.dayNight && S.sun && isNightAt(c.label, S.sun)) { ctx.fillStyle = 'rgba(2,6,20,0.5)'; ctx.fill(path, 'evenodd'); }
     if (c.key === S.hover && c.key !== S.selected) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(path); }
@@ -246,7 +269,10 @@ export function setBacking(dpr) {
   S.backing = dpr;
   S.canvas.width = Math.round(S.w * dpr); S.canvas.height = Math.round(S.h * dpr);
 }
-export function requestDraw() { if (!S.frame && S.canvas) S.frame = requestAnimationFrame(tick); }
+export function requestDraw() {
+  if (S.gl) { S.gl.refresh(); return; } // the MapLibre engine is showing: the canvas is hidden and not drawn
+  if (!S.frame && S.canvas) S.frame = requestAnimationFrame(tick);
+}
 
 export function resize() {
   const stage = $('geo-stage');
@@ -274,6 +300,7 @@ export function resize() {
 export function focusPlace(key) {
   const c = countryOf(key);
   if (!c) return;
+  if (S.gl) { S.gl.focus(key); return; }
   const [a, b, cMax, d] = c.bbox, extent = Math.max(cMax - a, (d - b) * 1.3, 1);
   const zoom = Math.max(1, Math.min(S.mode === 'globe' ? 2.2 : 6, (S.mode === 'globe' ? 45 : 120) / extent));
   const props = {};
@@ -338,12 +365,8 @@ export function bindCanvas() {
     }
     const c = placeAtEvent(e.clientX, e.clientY), key = c?.key || '';
     if (key !== S.hover) { S.hover = key; requestDraw(); }
-    const tip = $('geo-hover');
-    if (c) {
-      const info = S.places.get(c.key), rect = S.canvas.getBoundingClientRect();
-      tip.textContent = `${c.name}${info ? ` · ${info.dossier} en expediente · ${info.signals} señales` : ' · sin relaciones con los filtros actuales'}`;
-      tip.style.left = `${Math.min(rect.width - 220, e.clientX - rect.left + 12)}px`; tip.style.top = `${e.clientY - rect.top + 12}px`; tip.hidden = false;
-    } else tip.hidden = true;
+    const rect = S.canvas.getBoundingClientRect();
+    hoverTip(c, e.clientX - rect.left, e.clientY - rect.top, rect.width);
   });
   const end = e => {
     S.pointers.delete(e.pointerId);

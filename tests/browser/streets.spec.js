@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { auditView } from '../helpers/a11y.js';
+import { globeSurface } from '../helpers/geo.js';
 
 // «Calles» with synthetic providers: a minimal style (background and an empty vector source) answered by the test.
 // No request reaches OpenFreeMap or VersaTiles.
@@ -68,7 +69,7 @@ test('calles: aviso antes de cargar, mapa sincronizado con el país elegido, cr�
   // «Mapa 2D»: the Natural Earth canvas and its credits come back; «Calles» again reuses the loaded map.
   await page.click('[data-geo-mode="map"]');
   await expect(page.locator('#geo-streets')).toBeHidden();
-  await expect(page.locator('#geo-canvas')).toHaveCSS('visibility', 'visible');
+  await expect(await globeSurface(page)).toBeVisible();
   await expect(credits).toContainText('Natural Earth 1:110m');
   const styleCalls = ofm.filter(u => u.includes('/styles/')).length;
   await page.click('[data-geo-mode="streets"]');
@@ -93,7 +94,7 @@ test('calles: si el proveedor falla se explica, se ofrece el otro y el resto de 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('videoscope:streets')).provider)).toBe('versatiles');
   await page.click('[data-geo-mode="globe"]');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
-  await expect(page.locator('#geo-canvas')).toBeVisible();
+  await expect(await globeSurface(page)).toBeVisible();
 });
 
 test('calles: «Cargar sin preguntar» y cambio de estilo desde «Capas, vista y lugares»', async ({ page }) => {

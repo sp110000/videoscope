@@ -1,0 +1,260 @@
+// MapLibre engine of the Globe 3D and the Map 2D (optional, «en pruebas»). Same data, selection, panels, colour rules
+// and buttons as the classic canvas (geo-render.js); MapLibre GL JS (BSD-3, served from this site) draws them with WebGL.
+// The style is ours (globe-gl.js): Natural Earth borders and relief from this site, no tiles, no third-party requests.
+// The classic canvas stays: it is the default, and the automatic fallback when WebGL or MapLibre fail.
+// While this engine shows, it sets S.gl, and geo-render's requestDraw / focusPlace and geo-ui's buttons go through it.
+import { $, el, S, COLORS, status, reduceMotion, countryOf, reliefOn, INITIAL } from './geo-state.js';
+import { countryAt, isNightAt, subsolarPoint } from './geo.js';
+import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw } from './geo-render.js';
+import { library, stylesheet, startError } from './maplibre-loader.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom } from './globe-gl.js';
+
+const LOAD_TIMEOUT_MS = 20000;
+const MAX_ZOOM = 6;
+const TITLE = {
+  globe: 'Globo de lugares (motor MapLibre). Arrastra o usa las flechas para girarlo; + y −: acercar o alejar; Inicio: vista inicial; Intro: seleccionar el país del centro; Escape: quitar la selección. La lista de lugares ofrece lo mismo sin mapa.',
+  map: 'Mapa de lugares (motor MapLibre). Arrastra o usa las flechas para desplazarte; + y −: acercar o alejar; Inicio: vista inicial; Intro: seleccionar el país del centro; Escape: quitar la selección. La lista de lugares ofrece lo mismo sin mapa.'
+};
+const NOTE = {
+  classic: 'El de siempre: VideoScope lo dibuja en un lienzo, sin WebGL. «MapLibre» es el motor nuevo, sobre el que podrán añadirse calles y relieve detallado al globo.',
+  gl: 'En pruebas. Dibuja con WebGL las mismas fronteras, colores, relieve, noche y día y selección, con los datos de este sitio y sin servicios externos. Aún no dibuja las conexiones, los puntos ni las burbujas con el número de relaciones: para verlos, vuelve al motor clásico. El Mapa 2D usa la proyección de Mercator, como «Calles».'
+};
+const G = { engine: readEngine(), map: null, ready: false, loading: false, failed: '', looks: new Map(), selected: null, hover: null, projection: '', frame: 0, spin: 0, lastT: 0, pausedUntil: 0, relief: null, timer: 0 };
+
+const wanted = () => G.engine === 'gl' && !G.failed;
+const shown = () => wanted() && ['globe', 'map'].includes(document.body.dataset.view) && document.body.dataset.basemap !== 'streets' && !S.noMap;
+
+function box() {
+  let b = $('geo-gl');
+  if (!b) {
+    b = el('div', undefined, 'geo-gl'); b.id = 'geo-gl'; b.hidden = true;
+    $('geo-canvas').after(b);
+    // Same size as the hidden canvas, which keeps sizing the stage.
+    const fit = () => { b.style.height = `${S.canvas?.offsetHeight || $('geo-canvas').offsetHeight}px`; };
+    if ('ResizeObserver' in window) new ResizeObserver(fit).observe($('geo-canvas')); else window.addEventListener('resize', fit);
+    fit();
+  }
+  return b;
+}
+
+/**
+ * Zoom showing what the classic engine shows at its zoom `factor` around latitude `lat`: on the globe, a disc of
+ * 0.44 × factor × the shorter side; on the map, the world `factor` times as wide as the view.
+ */
+function zoomFor(factor = 1, lat = INITIAL.lat0) {
+  const b = box(), w = b.clientWidth || 800, h = b.clientHeight || 600;
+  const fov = G.map?.getVerticalFieldOfView?.() ?? 36.87;
+  return Math.max(0, S.mode === 'globe' ? globeZoom(0.44 * Math.min(w, h) * factor, h, lat, fov) : Math.log2((w * factor) / 512));
+}
+/** Home view, as in the classic engine: centred on 66° W, 8° N. */
+const home = () => ({ center: [INITIAL.lon0, INITIAL.lat0], zoom: zoomFor() });
+
+// ---------- what the S.gl hooks do ----------
+function refresh() { if (!G.frame) G.frame = requestAnimationFrame(paint); }
+
+function paint() {
+  G.frame = 0;
+  const map = G.map;
+  if (!map || !G.ready || !S.gl) return;
+  setProjection();
+  const sun = S.dayNight ? (S.sun = subsolarPoint(new Date())) : null;
+  for (const c of S.countries) {
+    const look = { ...countryLook(c), night: !!sun && isNightAt(c.label, sun) };
+    if (sameLook(G.looks.get(c.key), look)) continue;
+    G.looks.set(c.key, look);
+    map.setFeatureState({ source: 'countries', id: c.key }, look);
+  }
+  const sel = S.selected || '', hov = S.hover && S.hover !== S.selected ? S.hover : '';
+  if (sel !== G.selected) { G.selected = sel; map.setFilter('selected-line', ['==', ['get', 'key'], sel]); }
+  if (hov !== G.hover) { G.hover = hov; map.setFilter('hover-line', ['==', ['get', 'key'], hov]); }
+  syncRelief();
+  if (S.autoRotate && S.mode === 'globe') startSpin(); else stopSpin();
+}
+
+/** Same framing as the classic engine: the country's label point in the centre, zoom from its extent. */
+function focus(key) {
+  const map = G.map, c = countryOf(key);
+  if (!map || !c) return;
+  const [w, s, e, n] = c.bbox, extent = Math.max(e - w, (n - s) * 1.3, 1);
+  const factor = Math.max(1, Math.min(S.mode === 'globe' ? 2.2 : 6, (S.mode === 'globe' ? 45 : 120) / extent));
+  G.pausedUntil = performance.now() + 8000;
+  map.easeTo({ center: c.label, zoom: zoomFor(factor, c.label[1]), duration: reduceMotion() ? 0 : 650 });
+  box().dataset.focus = key;
+}
+
+function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * Math.log2(1.4), duration: reduceMotion() ? 0 : 250 }); }
+function reset() { G.map?.jumpTo(home()); delete box().dataset.focus; }
+function center([lon, lat]) { G.map?.easeTo({ center: [lon, Math.max(-60, Math.min(60, lat))], duration: reduceMotion() ? 0 : 650 }); }
+
+const API = { refresh, focus, zoom, reset, center };
+
+function setProjection() {
+  if (G.projection === S.mode) return;
+  G.projection = S.mode;
+  G.map.setProjection({ type: S.mode === 'globe' ? 'globe' : 'mercator' });
+  G.map.jumpTo(home());
+  G.map.getCanvas().setAttribute('aria-label', TITLE[S.mode]);
+  box().dataset.projection = S.mode === 'globe' ? 'globe' : 'mercator';
+}
+
+/** Natural Earth relief (the same image as the classic engine), reprojected once to Web Mercator for MapLibre. */
+function reliefCanvas() {
+  const img = S.relief.img, w = img.naturalWidth, h = w; // the Web Mercator world is square
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const x = c.getContext('2d');
+  for (let y = 0; y < h; y += 1) x.drawImage(img, 0, mercatorSourceRow(y, h, img.naturalHeight), w, 1, 0, y, w, 1);
+  return c;
+}
+function syncRelief() {
+  const map = G.map, on = reliefOn();
+  if (on && !map.getSource('relief')) {
+    G.relief ||= reliefCanvas();
+    map.addSource('relief', { type: 'canvas', canvas: G.relief, coordinates: MERCATOR_CORNERS, animate: false });
+    map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 0 } }, 'graticule');
+  }
+  if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', on ? 'visible' : 'none');
+}
+
+// Automatic rotation, as in the classic globe: 6° per second, paused for 8 s after the user moves the globe.
+function startSpin() { if (!G.spin) { G.lastT = 0; G.spin = requestAnimationFrame(spin); } }
+function stopSpin() { cancelAnimationFrame(G.spin); G.spin = 0; }
+function spin(t) {
+  G.spin = 0;
+  const map = G.map;
+  if (!map || !S.gl || !S.autoRotate || S.mode !== 'globe') return;
+  const dt = G.lastT ? Math.min(64, t - G.lastT) : 16;
+  G.lastT = t;
+  if (t > G.pausedUntil && !map.isMoving()) { const c = map.getCenter(); map.jumpTo({ center: [((c.lng + (dt * 6) / 1000 + 540) % 360) - 180, c.lat] }); }
+  G.spin = requestAnimationFrame(spin);
+}
+
+// ---------- lifecycle ----------
+function webgl() {
+  try {
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch { return false; }
+}
+
+function activate() {
+  S.gl = API;
+  $('geo').dataset.engine = 'gl';
+  setProjection(); // now, not on the next frame: a focus that follows (onView) must not be undone by it
+  refresh();
+}
+function deactivate() {
+  const was = !!S.gl;
+  S.gl = null;
+  delete $('geo').dataset.engine;
+  stopSpin();
+  hoverTip(null);
+  if (was) requestDraw(); // the classic canvas draws again
+}
+
+function fail(message) {
+  clearTimeout(G.timer);
+  G.failed = message;
+  if (G.map) { try { G.map.remove(); } catch { /* already gone */ } }
+  G.map = null; G.ready = false; G.loading = false;
+  const b = box(); b.hidden = true; b.replaceChildren(); delete b.dataset.ready;
+  deactivate();
+  status(glProblem(), true);
+  syncOptions();
+}
+
+/** Why the MapLibre engine chosen is not showing (for the «Listo» status of geo-ui), or ''. */
+export const glProblem = () => (G.failed ? `${G.failed} Se muestra el motor clásico, que funciona sin WebGL.` : '');
+
+function bind(map) {
+  const keyAt = point => map.queryRenderedFeatures(point, { layers: ['countries-fill'] })[0]?.properties?.key || '';
+  map.keyboard.disableRotation(); map.touchZoomRotate.disableRotation();
+  map.on('click', e => { const key = keyAt(e.point); selectPlace(key, { focus: !!key }); });
+  map.on('mousemove', e => {
+    const key = keyAt(e.point);
+    if (key !== S.hover) { S.hover = key; refresh(); }
+    hoverTip(countryOf(key), e.point.x, e.point.y, map.getCanvas().clientWidth);
+  });
+  map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
+  map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
+  const canvas = map.getCanvas();
+  canvas.setAttribute('aria-describedby', 'geo-status');
+  // MapLibre handles the arrows and + / −; these keys behave as on the classic globe.
+  canvas.addEventListener('keydown', e => {
+    const act = {
+      Home: reset,
+      Enter: () => { const p = map.getCenter(), c = countryAt([p.lng, p.lat], S.countries); if (c) selectPlace(c.key, { focus: false }); else status('No hay ningún país en el centro de la vista.'); },
+      Escape: () => selectPlace('', { focus: false })
+    }[e.key];
+    if (!act) return;
+    e.preventDefault(); G.pausedUntil = performance.now() + 8000;
+    act();
+  });
+}
+
+async function start() {
+  if (G.loading || G.map) return;
+  if (!webgl()) { fail(startError(new Error('WebGL'))); return; }
+  G.loading = true;
+  let lib;
+  try { stylesheet(); lib = await library(); }
+  catch { fail('No se pudo cargar MapLibre desde este sitio.'); return; }
+  if (!shown()) { G.loading = false; return; } // the view changed while loading: the next syncGl starts again
+  const host = el('div', undefined, 'geo-gl-map'); host.id = 'geo-gl-map';
+  const b = box(); b.replaceChildren(host);
+  let map;
+  const mode = S.mode;
+  try {
+    map = G.map = new lib.Map({
+      container: host, style: baseStyle({ countries: S.countries, graticule: GRATICULE, colors: COLORS, projection: mode === 'globe' ? 'globe' : 'mercator' }),
+      ...home(), minZoom: 0, maxZoom: MAX_ZOOM, attributionControl: false, doubleClickZoom: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration: 0, locale: { 'Map.Title': TITLE[mode] }
+    });
+  } catch (err) { fail(startError(err)); return; }
+  G.timer = setTimeout(() => { if (G.map === map && !G.ready) fail('MapLibre no terminó de cargar en 20 segundos.'); }, LOAD_TIMEOUT_MS);
+  map.on('error', e => { if (G.map === map && !G.ready) fail(startError(e?.error || e)); });
+  map.on('webglcontextlost', () => { if (G.map === map) fail('El navegador retiró el contexto WebGL del mapa.'); });
+  map.on('load', () => {
+    if (G.map !== map) return;
+    clearTimeout(G.timer);
+    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null;
+    G.projection = mode; // paint() switches it if the view changed while loading
+    b.dataset.projection = mode === 'globe' ? 'globe' : 'mercator';
+    b.dataset.ready = '';
+    bind(map);
+    if (!shown()) return;
+    activate();
+    if (S.selected) focus(S.selected);
+  });
+}
+
+/** Shows the MapLibre engine when it is chosen and the Globe or the Map 2D is open; otherwise the classic canvas. */
+export function syncGl() {
+  buildOptions(); syncOptions();
+  const b = box(), on = shown();
+  b.hidden = !on;
+  if (!on) { deactivate(); return; }
+  if (G.ready) activate(); else start();
+}
+
+// ---------- engine choice in «☰ Capas, vista y lugares» › Vista ----------
+function syncOptions() {
+  const s = $('geo-engine'), note = $('geo-engine-note');
+  if (!s) return;
+  s.value = G.engine;
+  note.textContent = G.failed ? `No se pudo usar MapLibre: ${G.failed} Se muestra el motor clásico.` : NOTE[G.engine];
+  note.classList.toggle('error', !!G.failed);
+}
+function buildOptions() {
+  if ($('geo-engine')) return;
+  const fs = document.querySelector('#geo-drawer .geo-view-options');
+  if (!fs) return;
+  const s = document.createElement('select'); s.id = 'geo-engine';
+  for (const [v, t] of Object.entries(ENGINES)) s.append(new Option(t, v));
+  s.addEventListener('change', () => { G.engine = writeEngine(s.value); G.failed = ''; syncGl(); });
+  const l = el('label', 'Motor del Globo y del Mapa 2D', 'form-label'); l.append(s);
+  const note = el('p', '', 'source-note geo-engine-note'); note.id = 'geo-engine-note';
+  fs.append(l, note);
+}
+
+export function initGl() { buildOptions(); syncOptions(); }

@@ -5,8 +5,8 @@
 // provider down), the view says so and the Globe and the Mapa 2D keep working.
 import { $, el, button, S, reduceMotion, status, countryOf, nameOf } from './geo-state.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, writePrefs, styleUrl, cameraFor } from './streets.js';
+import { library, stylesheet, stagePadding, startError } from './maplibre-loader.js';
 
-const VENDOR = new URL('../vendor/maplibre/', import.meta.url);
 const LOAD_TIMEOUT_MS = 30000;
 const T = { lib: null, map: null, ready: false, loading: false, active: false, prefs: readPrefs(), focused: '', credit: null, tileWarnAt: 0, timer: 0, gen: 0, camera: null };
 
@@ -61,25 +61,13 @@ function notice({ error = '', busy = false } = {}) {
 }
 
 // ---------- the map ----------
-function padding() {
-  const stage = $('geo-stage');
-  const w = stage?.clientWidth || 800, h = stage?.clientHeight || 600;
-  const top = Number.parseFloat(getComputedStyle($('geo')).getPropertyValue('--geo-top')) || 24;
-  const panel = $('geo-panel'), drawer = $('geo-drawer');
-  const right = panel && panel.offsetParent && $('geo').hasAttribute('data-panel-open') ? panel.offsetWidth + 24 : 24;
-  const left = drawer?.classList.contains('open') ? drawer.offsetWidth + 24 : 24;
-  // Never ask for more padding than the map has (small screens): MapLibre would not fit the country.
-  const k = Math.min(1, (w * 0.6) / (left + right), (h * 0.6) / (top + 40));
-  return { top: top * k, right: right * k, bottom: 40 * k, left: left * k };
-}
-
 function focus(key) {
   if (!T.map || !T.ready) return;
   const cam = cameraFor(countryOf(key));
   if (!cam) return;
   const duration = reduceMotion() ? 0 : 900;
-  if (cam.bounds) T.map.fitBounds(cam.bounds, { padding: padding(), duration, maxZoom: 9 });
-  else T.map.easeTo({ center: cam.center, zoom: cam.zoom, padding: padding(), duration });
+  if (cam.bounds) T.map.fitBounds(cam.bounds, { padding: stagePadding(), duration, maxZoom: 9 });
+  else T.map.easeTo({ center: cam.center, zoom: cam.zoom, padding: stagePadding(), duration });
   T.focused = key;
   box().dataset.focus = key;
 }
@@ -92,20 +80,6 @@ function fail(message) {
   delete box().dataset.focus;
   notice({ error: message });
   status(message, true);
-}
-
-async function library() {
-  if (!T.lib) {
-    T.lib = import(new URL('maplibre-gl.js', VENDOR).href).then(lib => { lib.setWorkerUrl(new URL('maplibre-gl-worker.js', VENDOR).href); return lib; });
-    T.lib.catch(() => { T.lib = null; });
-  }
-  return T.lib;
-}
-function stylesheet() {
-  if (document.getElementById('maplibre-css')) return;
-  const l = document.createElement('link');
-  l.id = 'maplibre-css'; l.rel = 'stylesheet'; l.href = new URL('maplibre-gl.css', VENDOR).href;
-  document.head.append(l);
 }
 
 /** (Re)loads the street map with the current provider and style. A newer call wins over one still loading. */
@@ -138,7 +112,7 @@ export async function start() {
       locale: { 'Map.Title': `Mapa de calles de OpenStreetMap (${p.label}). Arrastra o usa las flechas para desplazarte; + y − para acercar o alejar.` }
     });
   } catch (err) {
-    fail(/webgl/i.test(String(err?.message)) ? 'Este navegador no puede dibujar el mapa de calles: WebGL no está disponible o está desactivado. El Globo 3D y el Mapa 2D siguen funcionando.' : `No se pudo iniciar el mapa de calles: ${String(err?.message || err).slice(0, 160)}`);
+    fail(`No se pudo dibujar el mapa de calles. ${startError(err)} El Globo 3D y el Mapa 2D siguen funcionando.`);
     return;
   }
   T.timer = setTimeout(() => { if (T.map === map && !T.ready) fail(`${p.label} no respondió en 30 segundos. Prueba de nuevo o con el otro proveedor.`); }, LOAD_TIMEOUT_MS);
