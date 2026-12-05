@@ -30,7 +30,7 @@ Sistema operativo de inteligencia y crecimiento para creadores de video. Es una 
 - **Analista:** preguntas respondidas con herramientas autorizadas y citas verificadas. Las propuestas requieren aprobación. Funciona con Ollama, con LM Studio o sin IA.
 - **Espacio de trabajo:** estudio, notas, radar RSS y respaldo JSON validado. Siguen operativos y sin nuevas ampliaciones.
 
-Documentación: [producto](PRODUCT.md), [arquitectura](ARCHITECTURE.md), [ontología](ONTOLOGY.md), [acciones](ACTIONS.md), [inteligencia geográfica](GEO.md), [proveedores de IA](AI_PROVIDERS.md), [comparación con vidIQ](COMPETITIVE.md), [roadmap](ROADMAP.md) y [continuidad](CONTINUITY.md).
+Documentación: [producto](PRODUCT.md), [arquitectura](ARCHITECTURE.md), [ontología](ONTOLOGY.md), [acciones](ACTIONS.md), [inteligencia geográfica](GEO.md), [proveedores de IA](AI_PROVIDERS.md), [comparación con vidIQ](COMPETITIVE.md), [roadmap](ROADMAP.md), [continuidad](CONTINUITY.md) y [guía de prueba manual](PRUEBAS.md).
 
 ## Ejecutar localmente
 

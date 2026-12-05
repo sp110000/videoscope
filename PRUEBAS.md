@@ -1,0 +1,78 @@
+# Guía de prueba manual de VideoScope y su ontología
+
+Recorrido de punta a punta en https://videoscope.historiasclinicas.net. Cada paso crea un objeto de la ontología ([ONTOLOGY.md](ONTOLOGY.md)) que el siguiente usa. Al final, el grafo permite comprobar que todo quedó enlazado.
+
+Las pruebas automáticas (`npm run test:web` y Playwright) usan datos sintéticos. Esta guía es para probar con datos reales.
+
+## Antes de empezar
+- Comprueba que el pie de página indica la versión actual. Si es anterior, recarga.
+- Haz un respaldo antes de empezar (paso 15) para no mezclar las pruebas con tus datos.
+- Marca con «[PRUEBA]» todo lo que crees, para borrarlo después.
+
+## A. Acceso y datos
+1. **Clave de YouTube**
+   - Pulsa «YouTube: sin clave», pega tu clave de YouTube Data API v3 y acepta el consentimiento. ✅ El botón cambia de estado.
+   - Prueba «Recordar la clave en este dispositivo»: recarga y comprueba que sigue. Después prueba «Olvidar».
+   - Guardarla en el navegador no la cifra de forma segura.
+2. **Descubrir**
+   - Haz una búsqueda.
+   - ✅ Salen publicaciones y canales, cada dato con su procedencia.
+   - Prueba investigar, comparar y guardar desde una tarjeta.
+3. **Canales de referencia**
+   - Añade 2 o 3 canales. ✅ Se guardan sólo su ID y tus notas.
+   - ✅ Aparecen la estructura de títulos, los videos que destacan, las preguntas de la audiencia y las señales de monetización.
+
+## B. De la investigación a la decisión
+4. **Crecimiento:** crea tu perfil de canal y un objetivo. Crea: ChannelProfile → GrowthGoal.
+5. **Investigación**
+   - Créala ligada al objetivo.
+   - Añade videos examinados, evidencias (a favor o en contra) y una oportunidad.
+   - Escribe una nota en la bitácora.
+   - Crea: Research → sirve a → GrowthGoal. La nota es una Observation.
+6. **Recomendaciones:** acepta, descarta o convierte una en «Centro de mando» o «Crecimiento». ✅ Sólo se guardan las que tocaste.
+7. **Laboratorio**
+   - Prepara un plan de contenido: títulos, hasta 6 miniaturas propias, hipótesis y capítulos y descripción desde el guion.
+   - La «Prueba de título en YouTube Studio» es una guía: la prueba A/B real se hace en Studio.
+8. **Decisiones**
+   - Registra una decisión basada en la investigación. ✅ Confirmarla exige el marco completo.
+   - Más adelante registra el veredicto: queda con procedencia «verificado».
+9. **Espacio de trabajo:** crea el proyecto, sus tareas y sus fuentes. Opcional: el plan de lanzamiento de los primeros 3 videos.
+
+## C. Analítica propia
+10. **Analítica**
+    - Importa los CSV de YouTube Studio: exportación completa, serie diaria y «Ubicación geográfica».
+    - ✅ Aparecen gráficos, el periodo detectado y la comprobación cruzada.
+    - Si configuraste Google Cloud ([GOOGLE_CLOUD_SETUP.md](GOOGLE_CLOUD_SETUP.md)), conecta el canal por OAuth. Esos datos se guardan 30 días como máximo y se borran al desconectar.
+
+## D. Globo, mapa y noticias
+11. **Globo 3D o Mapa 2D:** busca un país. ✅ El panel abre con las secciones cerradas. Ábrelas:
+    - «Tu audiencia allí»: viene del CSV de ubicación.
+    - «Qué se ve allí».
+    - «Qué se cuenta allí»:
+      - GDELT en sus dos opciones. Si falla, aparece el botón de los archivos de 15 minutos.
+      - Archivos de 15 minutos, Bluesky, Mastodon y Wikipedia (últimos 7 días).
+      - Pulsa «Usar como evidencia» y comprueba que la noticia aparece en tu investigación.
+    - «Quién compite allí».
+    - «Lo que sabes».
+    - «Plan para llegar»: hipótesis con su criterio de refutación → decisión → proyecto. Crea: Hypothesis y Decision → se refiere a → `geo:country:XX`.
+    - En «☰ Capas, vista y lugares» ✅ las señales del país aparecen como capas.
+12. **Botones de la barra:** con el globo abierto, cada botón abre su panel a la izquierda. ✅ «Ver en el grafo» abre el grafo sin salir del globo.
+
+## E. Comprobar la ontología
+13. **Grafo**
+    - Elige la decisión del paso 8.
+    - ✅ Se ve la cadena a 3 saltos: basada en → Investigación, sirve a → Objetivo, ejecutada en → Proyecto, cita → evidencias, se refiere a → país.
+    - ✅ Cada nodo muestra su procedencia.
+14. **Analista IA:** hazle una pregunta. ✅ Lo que sugiere aparece como «IA», separado de los datos.
+15. **Respaldo**
+    - Exporta un respaldo cifrado con una frase.
+    - Restáuralo. ✅ Con una frase incorrecta no cambia nada; con la correcta vuelve todo.
+    - ✅ La restauración queda anotada.
+16. **Borrado y registro:** borra algo marcado «[PRUEBA]». ✅ Pide confirmación (cancelable), lo desvincula de lo que lo citaba y lo anota en el registro de acciones.
+17. **App instalada:** instálala y ábrela sin conexión. ✅ La interfaz carga. Las consultas a YouTube y a las noticias necesitan conexión.
+
+## Si algo falla
+Anota:
+- el paso;
+- el país o el dato que usaste;
+- el mensaje exacto que aparece.
