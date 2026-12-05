@@ -2,6 +2,11 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.21.0] — 2026-12-05 — Publicada en `main` (caché v40)
+
+- **Menú «Explorar»:** Descubrir, Canales e Investigación se agrupan en un apartado plegable del menú lateral. Se abre solo cuando estás en una de esas vistas (también al llegar por un enlace del asesor, el centro de mando o el grafo). En pantallas estrechas queda abierto, para que ninguna vista quede escondida.
+- **Bitácora en el panel de Investigación:** la bitácora pasa a formar parte de la sección Investigación, así que el panel del globo la incluye. En la vista Investigación sigue debajo de la investigación de temas.
+
 ## [0.20.0] — 2026-12-05 — Publicada en `main` (caché v39)
 
 - **Investigación desde el globo:** botón «Investigación» en la barra flotante de Globo 3D y Mapa 2D; abre la misma investigación de temas como panel desplegable. «Abrir la investigación completa» desde el panel de un país la abre ahí, sin salir del globo. Un panel a la vez. La bitácora sigue en la vista Investigación.

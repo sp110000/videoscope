@@ -26,6 +26,9 @@ export function showView(hash = location.hash, { moveFocus = false } = {}) {
     link.classList.toggle('active', active);
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
+  // «Explorar» groups Descubrir, Canales and Investigación: it opens by itself when one of them is the current view.
+  const group = document.getElementById('nav-explore');
+  if (group) { const inside = Boolean(group.querySelector('a.active')); group.classList.toggle('has-active', inside); if (inside) group.open = true; }
   const label = VIEWS.find(([id]) => id === view)?.[1] || 'Globo 3D';
   const heading = document.getElementById('view-title');
   if (heading) heading.textContent = label;
@@ -47,5 +50,8 @@ export function initViews() {
     event.preventDefault();
     document.getElementById('main')?.focus({ preventScroll: false });
   });
+  // Narrow screens show the menu as one scrolling row: the group stays open there so no view is hidden behind it.
+  const group = document.getElementById('nav-explore'), narrow = window.matchMedia?.('(max-width: 680px)');
+  if (group && narrow) { const sync = () => { if (narrow.matches) group.open = true; }; sync(); narrow.addEventListener?.('change', sync); }
   showView();
 }

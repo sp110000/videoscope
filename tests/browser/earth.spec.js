@@ -1,6 +1,7 @@
 import { test, expect, devices } from '@playwright/test';
 import { openGeoDrawer } from '../helpers/geo.js';
 import { auditView } from '../helpers/a11y.js';
+import { openExplore } from '../helpers/nav.js';
 
 // Owner's vision: the app revolves around the Earth, without removing any view.
 const VIEWS = ['globe', 'map', 'overview', 'graph', 'discover', 'channels', 'research', 'growth', 'analytics', 'content', 'decisions', 'analyst', 'workspace'];
@@ -210,6 +211,7 @@ test('pantalla ancha: el globo ocupa la pantalla, el menú está a la derecha y 
   await page.click('.geo-panel-close');
   await expect(page.locator('#geo-panel')).toBeHidden();
   // Other views keep the usual layout (menu on the left).
+  await openExplore(page);
   await page.click('.sidebar a[href="#discover"]');
   await expect.poll(async () => (await page.locator('.sidebar').boundingBox()).x).toBe(0);
   expect(await auditView(page, { targets: true })).toEqual([]);
@@ -229,6 +231,7 @@ test('acceso a YouTube desde el globo: el botón de estado abre la misma tarjeta
   await expect(page.locator('#youtube-access')).toBeHidden();
   await expect(page.locator('#geo-access-toggle')).toBeFocused();
   // Same element: what was typed on the globe is there in Discover.
+  await openExplore(page);
   await page.click('.sidebar a[href="#discover"]');
   await expect(page.locator('#youtube-access')).toBeVisible();
   await expect(page.locator('#key')).toHaveValue('FAKE-globe-access-key-0000');
@@ -272,6 +275,7 @@ test('canales desde el globo: el botón abre la misma pantalla Canales como pane
   await page.click('#geo-channels-close');
   await expect(panel).toBeHidden();
   // The Canales view is unchanged and keeps what was done on the globe; the close button is only for the globe.
+  await openExplore(page);
   await page.click('.sidebar a[href="#channels"]');
   await expect(panel).toBeVisible();
   await expect(page.locator('#geo-channels-close')).toBeHidden();
@@ -303,9 +307,44 @@ test('investigación desde el globo: el botón abre la misma pantalla como panel
   await expect(page.locator('#geo-research-toggle')).toBeFocused();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'globe');
   // The Investigación view keeps working and shows the same file.
+  await openExplore(page);
   await page.click('.sidebar a[href="#research"]');
   await expect(research).toBeVisible();
   await expect(page.locator('#geo-research-close')).toBeHidden();
   await expect(page.locator('#research-detail')).toContainText('Café de Colombia');
   expect(await auditView(page, { targets: true })).toEqual([]);
+});
+
+test('menú «Explorar»: agrupa Descubrir, Canales e Investigación, se abre solo en esas vistas y la bitácora está en el panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const group = page.locator('#nav-explore');
+  await expect(group).not.toHaveAttribute('open', '');
+  await expect(page.locator('.sidebar nav a[href="#channels"]')).toBeHidden();
+  await page.click('#nav-explore > summary');
+  for (const [href, name] of [['#discover', 'Descubrir'], ['#channels', 'Canales'], ['#research', 'Investigación']]) await expect(group.locator(`a[href="${href}"]`)).toContainText(name);
+  await page.click('#nav-explore > summary');
+  await expect(group).not.toHaveAttribute('open', '');
+  // A link or hash to a grouped view opens the group and marks the view.
+  await page.goto('/#research');
+  await expect(group).toHaveAttribute('open', '');
+  await expect(group.locator('a[href="#research"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#notes-title')).toBeVisible();
+  // On the globe the Investigación panel includes the bitácora.
+  await page.goto('/');
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await expect(page.locator('#notes-title')).toBeHidden();
+  await page.click('#geo-research-toggle');
+  await page.locator('#notes-title').scrollIntoViewIfNeeded();
+  await expect(page.locator('#notes-title')).toBeVisible();
+  await expect(page.locator('#note-form')).toBeVisible();
+});
+
+test('menú «Explorar» en pantalla estrecha: el grupo queda abierto y sus vistas siguen en la fila del menú', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/#overview');
+  await expect(page.locator('#nav-explore')).toHaveAttribute('open', '');
+  await expect(page.locator('#nav-explore > summary')).toBeHidden();
+  await page.locator('.sidebar nav a[href="#channels"]').click();
+  await expect(page.locator('#view-title')).toHaveText('Canales');
 });

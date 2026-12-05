@@ -229,3 +229,14 @@ body.geo-immersive:is([data-view=globe],[data-view=map]) #youtube-access{z-index
 
 /* Research file controls: touch targets of at least 24 px (WCAG 2.5.8), like the other forms. */
 #research-detail select,#research-detail input,#research-detail textarea{min-height:37px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text)}
+
+/* «Explorar» menu group (Descubrir, Canales, Investigación). */
+.nav-group>summary{list-style:none;cursor:pointer}
+.nav-group>summary::-webkit-details-marker{display:none}
+.nav-group>summary::after{content:'▸';margin-left:auto;font-size:11px;transition:transform .15s}
+.nav-group[open]>summary::after{transform:rotate(90deg)}
+.nav-group.has-active:not([open])>summary{background:var(--accent-soft);color:var(--accent)}
+.nav-group-links{display:grid;gap:3px;margin:3px 0 3px 14px;padding-left:8px;border-left:1px solid var(--line)}
+@media(max-width:680px){.nav-group{display:flex;flex:0 0 auto}.nav-group>summary{display:none}.nav-group-links{display:flex;gap:2px;margin:0;padding:0;border:0}}
+/* Bitácora inside the Investigación panel on the globe. */
+#research .notes-section{margin-top:22px}
