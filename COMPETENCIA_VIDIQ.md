@@ -43,6 +43,8 @@ Fuentes: repositorio oficial `vid-io/vidiq-mcp` (README, leído el 05/12/2026) y
 4. **Evidencia geográfica.**
 
 ## Huecos que se pueden cubrir sin coste ni terceros
+
+**Estado:** los cinco están implementados en la versión 0.17.0 (05/12/2026) y se han probado con datos sintéticos; aún no se han validado con datos reales.
 1. **Outliers propios:** por cada canal de referencia, vídeos que superan N veces la mediana de su canal, con el método visible. Usa la API, que ya se usa.
 2. **Preguntas de la audiencia en comentarios:** `commentThreads.list` (1 unidad) y un análisis local de preguntas y temas, sin guardar los comentarios.
 3. **Demanda observable sin volumen inventado** (sin el autocompletado de YouTube, que no forma parte de la API oficial): cuántos resultados recientes hay y la mediana de visitas de los 25 primeros, presentados como observación y no como «volumen».

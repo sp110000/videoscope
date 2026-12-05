@@ -2,6 +2,7 @@
 import { listRecords } from './db.js';
 import { concerns, confirmAndDelete, perform } from './action-runner.js';
 import { researchSummary } from './research.js';
+import { snapshotResearchViews, viewRateText } from './insights-ui.js';
 
 const TYPE = 'research';
 const $ = id => document.getElementById(id);
@@ -155,6 +156,13 @@ async function renderNow() {
     note.addEventListener('change', () => actOrSay('research.annotate-example', { videoId: ex.videoId, note: note.value }));
     root.append(removable([link(`https://www.youtube.com/watch?v=${encodeURIComponent(ex.videoId)}`, ex.videoId)], () => actOrSay('research.remove', { part: 'example', key: ex.videoId }),
       [stanceSelect(ex.stance, v => actOrSay('research.annotate-example', { videoId: ex.videoId, stance: v })), note]));
+    root.append(el('p', viewRateText(ex.views || []), 'module-help view-rate'));
+  }
+  if ((r.examples || []).length) {
+    const measure = el('button', 'Medir vistas ahora', 'button secondary'); measure.type = 'button';
+    measure.title = 'Consulta las vistas públicas actuales (1 unidad de cuota por cada 50 ejemplos) y las anota para calcular el ritmo entre tus mediciones';
+    measure.addEventListener('click', () => snapshotResearchViews(r, status).then(() => render()).catch(err => status(err.message, true)));
+    root.append(measure);
   }
 
   // 3. Channels

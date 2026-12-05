@@ -15,6 +15,7 @@ import { initGraph } from './graph-ui.js';
 import { initAnalyst } from './analyst-ui.js';
 import { initCommand } from './command-ui.js';
 import { clearSessionKey, initApiKey } from './key-ui.js';
+import { initInsights, renderDemand } from './insights-ui.js';
 
 const $ = id => document.getElementById(id);
 const state = { controller: null, items: [], kind: '', pageTokens: [null], pageIndex: 0, nextPageToken: null, meta: null, request: null, focusVideo: null, nextFocus: null };
@@ -321,6 +322,8 @@ function renderResults() {
 function renderTerms() {
   const root = $('result-terms');
   root.replaceChildren();
+  // Observed demand only for a topic search (not a channel's uploads, which say nothing about a topic).
+  renderDemand(state.items, { show: state.kind === 'video' && state.meta?.scope === 'search' });
   root.hidden = !(state.kind === 'video' && state.items.length);
   if (root.hidden) return;
   const result = frequentTerms(state.items.map(i => i.snippet?.title || ''), { exclude: state.request?.mode === 'video' ? state.request.query : '' });
@@ -490,6 +493,7 @@ $('clear').addEventListener('click', () => {
   state.pageIndex = 0;
   $('result-meta').hidden = true;
   $('result-terms').hidden = true;
+  $('result-demand').hidden = true;
   state.comparison = null;
   state.focusVideo = null;
   $('query').value = '';
@@ -533,6 +537,7 @@ initWorkspace().catch(error => console.error('Workspace initialization failed:',
 initGrowth().catch(error => console.error('Growth initialization failed:', error));
 initGraph().catch(error => console.error('Graph initialization failed:', error));
 initAnalyst();
+initInsights({ getKey: () => $('key').value.trim(), hasConsent: () => $('consent').checked });
 initCommand();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

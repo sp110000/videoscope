@@ -2,6 +2,16 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.17.0] — 2026-12-05 — Publicada en `main` (caché v36)
+
+Mejoras propuestas en `COMPETENCIA_VIDIQ.md`, con la API oficial de YouTube y cálculo local, sin servicios de terceros:
+- **Videos que destacan** (Canales): cada subida reciente frente a la mediana de vistas de su propio canal (×2, ×3, ×5 o ×10), con edad y vistas por día. Excluye videos de menos de 7 días y canales con menos de 5 subidas comparables.
+- **Preguntas de la audiencia** (Canales): hasta 100 comentarios principales (commentThreads.list, 1 unidad), las preguntas y sus temas repetidos. En memoria.
+- **Demanda observada** (Descubrir): mediana de vistas y de vistas por día y recencia de la página de resultados. No es el volumen de búsquedas y no cuesta cuota adicional.
+- **Ritmo de vistas** (Investigación): «Medir vistas ahora» anota las vistas públicas de los ejemplos (acción `research.snapshot-views`, hasta 20 por video, incluidas en el respaldo). El ritmo se calcula sólo entre tus mediciones.
+- **Capítulos y descripción** (Laboratorio): desde las secciones «# Título» del guion, con tiempos estimados por palabras y las reglas de YouTube (3 capítulos, 10 s).
+- Las subidas de las referencias se piden ahora con `statistics` (misma llamada y coste).
+
 ## [0.16.0] — 2026-12-05 — Publicada en `main` (caché v35)
 
 - **Clave de API y consentimiento en Globo 3D:** un botón de estado en la barra flotante («YouTube: sin clave», «falta consentimiento», «listo · clave recordada / sólo en esta sesión») abre la misma tarjeta de Descubrir y Canales como panel izquierdo sobre el globo. Escape la cierra.

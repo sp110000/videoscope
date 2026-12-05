@@ -98,11 +98,11 @@ test('subidas recientes: clave en cabecera, cuota observada, vídeos no disponib
       { id: A, snippet: { title: 'Canal A' }, contentDetails: { relatedPlaylists: { uploads: 'UUa' } } },
       { id: B, snippet: { title: 'Canal B' }, contentDetails: { relatedPlaylists: {} } }] });
     if (u.pathname.endsWith('/playlistItems')) return json({ items: [{ contentDetails: { videoId: 'v1' } }, { contentDetails: { videoId: 'gone' } }] });
-    return json({ items: [{ id: 'v1', snippet: { title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z' }, contentDetails: { duration: 'PT3M' } }] });
+    return json({ items: [{ id: 'v1', snippet: { title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z' }, contentDetails: { duration: 'PT3M' }, statistics: { viewCount: '4200' } }] });
   };
   try {
     const result = await fetchRecentUploads([A, B, 'UC' + 'c'.repeat(22), 'no-es-un-id'], 'FAKE-title-test-key-000000');
-    assert.deepEqual(result.items, [{ channelId: A, channelTitle: 'Canal A', videoId: 'v1', title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z', durationSeconds: 180, description: '' }]);
+    assert.deepEqual(result.items, [{ channelId: A, channelTitle: 'Canal A', videoId: 'v1', title: 'Título uno', publishedAt: '2026-01-01T00:00:00Z', durationSeconds: 180, views: 4200, description: '' }]);
     assert.deepEqual(result.withoutUploads, [B]);
     assert.deepEqual(result.missing, ['UC' + 'c'.repeat(22)]);
     assert.deepEqual(calls.map(c => c.endpoint), ['channels', 'playlistItems', 'videos']);

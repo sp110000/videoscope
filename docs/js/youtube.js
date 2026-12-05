@@ -5,8 +5,8 @@ const HANDLE = /^@[A-Za-z0-9._-]{3,100}$/;
 // Quota model per https://developers.google.com/youtube/data/determine_quota_cost (checked 2026-12-04):
 // search.list has its own bucket (default 100 calls/day, 1 per call); other endpoints share 10,000 units/day.
 // These are requests observed by this browser, not the project's effective consumption.
-export const QUOTA_BUCKET = { search: 'search', channels: 'general', videos: 'general', playlistItems: 'general' };
-export const QUOTA_COST = { search: 1, channels: 1, videos: 1, playlistItems: 1 };
+export const QUOTA_BUCKET = { search: 'search', channels: 'general', videos: 'general', playlistItems: 'general', commentThreads: 'general' };
+export const QUOTA_COST = { search: 1, channels: 1, videos: 1, playlistItems: 1, commentThreads: 1 };
 function newLedger() { return { calls: [], search: 0, general: 0 }; }
 
 export class YouTubeApiError extends Error {
@@ -47,6 +47,7 @@ export function channelReference(input) {
 }
 
 function apiError(status, reason) {
+  if (status === 403 && reason === 'commentsDisabled') return new YouTubeApiError('Este video tiene los comentarios desactivados.', { status, reason, category: 'not-found' });
   if (status === 403 && ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded'].includes(reason)) {
     return new YouTubeApiError('La cuota de esta clave se agotó o se superó el límite de frecuencia. La cuota diaria se reinicia a medianoche (hora del Pacífico); revisa el consumo en Google Cloud.', { status, reason, category: 'quota' });
   }
@@ -160,16 +161,43 @@ export async function fetchRecentUploads(channelIds, key, signal) {
     }
     const ids = (playlist?.items || []).map(entry => entry.contentDetails?.videoId).filter(Boolean);
     if (!ids.length) { withoutUploads.push(owner.id); continue; }
-    const details = await request('videos', { part: 'snippet,contentDetails', id: ids.join(','), maxResults: '50' }, key, signal, ledger);
+    const details = await request('videos', { part: 'snippet,contentDetails,statistics', id: ids.join(','), maxResults: '50' }, key, signal, ledger);
     for (const video of orderedById(ids, details.items)) {
       items.push({ channelId: owner.id, channelTitle: owner.snippet?.title || '', videoId: video.id, title: String(video.snippet?.title || '').slice(0, 300),
         publishedAt: video.snippet?.publishedAt || '', durationSeconds: isoDurationSeconds(video.contentDetails?.duration),
+        // Public view count (null when hidden), for the outliers; same call and cost.
+        views: video.statistics?.viewCount !== undefined ? Number(video.statistics.viewCount) : null,
         // Kept in memory only, for the monetization signals (links and mentions); never stored.
         description: String(video.snippet?.description || '').slice(0, 5000) });
     }
   }
   return { items, missing: valid.filter(id => !owners.some(o => o.id === id)), withoutUploads,
     meta: meta(ledger, { source: 'channels.list + playlistItems.list + videos.list', scope: 'reference-uploads' }) };
+}
+
+/**
+ * Up to 100 top-level comments of a video in YouTube's relevance order (commentThreads.list, 1 unit). Plain text,
+ * kept in memory only; replies are not read.
+ */
+export async function fetchTopComments(videoId, key, signal) {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId || '')) throw new YouTubeApiError('ID de video no válido.', { category: 'invalid' });
+  const ledger = newLedger();
+  const body = await request('commentThreads', { part: 'snippet', videoId, order: 'relevance', textFormat: 'plainText', maxResults: '100' }, key, signal, ledger);
+  const items = (body.items || []).map(t => { const c = t.snippet?.topLevelComment?.snippet || {};
+    return { text: String(c.textOriginal || c.textDisplay || '').slice(0, 2000), likes: Number(c.likeCount) || 0, replies: Number(t.snippet?.totalReplyCount) || 0 }; });
+  return { items, more: Boolean(body.nextPageToken), meta: meta(ledger, { source: 'commentThreads.list (order=relevance)', scope: 'top-comments', videoId }) };
+}
+
+/** Current public view counts of up to 50 videos per call (videos.list part=statistics, 1 unit per 50). */
+export async function fetchViewCounts(videoIds, key, signal) {
+  const ledger = newLedger();
+  const valid = [...new Set(videoIds)].filter(id => /^[A-Za-z0-9_-]{11}$/.test(id));
+  const views = {};
+  for (let i = 0; i < valid.length; i += 50) {
+    const body = await request('videos', { part: 'statistics', id: valid.slice(i, i + 50).join(','), maxResults: '50' }, key, signal, ledger);
+    for (const v of body.items || []) if (v.statistics?.viewCount !== undefined) views[v.id] = Number(v.statistics.viewCount);
+  }
+  return { views, unavailable: valid.filter(id => !(id in views)), meta: meta(ledger, { source: 'videos.list (statistics)', scope: 'view-counts' }) };
 }
 
 /**

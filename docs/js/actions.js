@@ -486,6 +486,22 @@ export const ACTION_TYPES = {
     },
     summary: (p, ctx) => `«${researchLabel(p, ctx)}»: ejemplo ${p.videoId}${p.stance !== undefined ? ` (${p.stance})` : ''}${p.note !== undefined ? ', nota editada' : ''}`
   },
+  'research.snapshot-views': {
+    label: 'Anotar vistas de los ejemplos', sensitive: false,
+    criteria: [
+      researchCriterion,
+      p => (!p.views || typeof p.views !== 'object' || !Object.keys(p.views).length ? 'No hay vistas que anotar.' : null),
+      p => (Object.entries(p.views || {}).some(([id, v]) => !VIDEO.test(id) || !Number.isFinite(v) || v < 0 || v > 1e13) ? 'Las vistas no son válidas.' : null),
+      (p, ctx) => (researchOf(p, ctx) && !Object.keys(p.views || {}).some(id => (researchOf(p, ctx).examples || []).some(e => e.videoId === id)) ? 'Esos videos ya no están en la investigación.' : null)
+    ],
+    // Keeps the latest MAX_SNAPSHOTS (20) per example, each with the time of the query that produced it.
+    apply: (p, ctx) => {
+      const r = researchOf(p, ctx);
+      const examples = r.examples.map(e => (!(e.videoId in p.views) ? e : { ...e, views: [...(e.views || []), { at: ctx.now, views: p.views[e.videoId] }].slice(-20) }));
+      return { save: [{ ...r, examples }] };
+    },
+    summary: (p, ctx) => `«${researchLabel(p, ctx)}»: vistas anotadas de ${Object.keys(p.views).length} ejemplo(s) (videos.list)`
+  },
   'research.add-evidence': {
     label: 'Registrar evidencia', sensitive: false,
     criteria: [

@@ -101,7 +101,7 @@ const ONE_OF = values => v => v === undefined || values.includes(v);
 const ISO = v => v === undefined || v === '' || (typeof v === 'string' && v.length <= 64 && Number.isFinite(Date.parse(v)));
 const CHANNEL_ID = v => v === undefined || v === '' || (typeof v === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(v));
 const STRUCTURED = {
-  research: { terms: list(200, { text: str(80), origin: str(20) }), examples: list(500, { videoId: VIDEO, stance: str(10), note: str(300) }),
+  research: { terms: list(200, { text: str(80), origin: str(20) }), examples: list(500, { videoId: VIDEO, stance: str(10), note: str(300), views: list(20, { at: ISO, views: NUM(0, 1e13) }) }),
     channels: list(200, { channelId: v => typeof v === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(v), note: str(300) }),
     evidence: list(500, { id: str(64), text: str(500), stance: str(10), ref: str(300) }), opportunity: str(3000), proposal: obj({ title: str(150), angle: str(2000), format: str(30) }), status: str(20) },
   decision: { status: ONE_OF(['propuesta', 'decidida', 'en preparación', 'publicada', 'revisada']), question: str(300), options: list(10, { id: str(64), text: str(300) }), chosen: str(64), reason: str(2000),
