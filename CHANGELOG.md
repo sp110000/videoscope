@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.30.1] — 2026-12-05 — Publicada en `main` (caché v51)
+
+- **Wikipedia daba pocos o ningún resultado:** se leían 3 páginas diarias (3 consultas seguidas, que Wikipedia limita por ráfaga) y sólo se buscaba el nombre exacto del país. Ahora se lee el portal «Current events», que trae los últimos 7 días en una sola consulta, y se reconoce también el gentilicio en inglés en sus formas más comunes (Colombian, Ukrainian, Mexican, Pakistani…; los irregulares no). Si ningún acontecimiento nombra el país, el panel dice cuántos se revisaron y de cuántos días. Con el portal real del 5 de diciembre de 2026 (96 acontecimientos en 7 días): Colombia 1, Estados Unidos 6, Rusia 10, Ucrania 3, México 3.
+- **GDELT sin resultados:** su API acepta una consulta cada 5 segundos por conexión y, cuando limita, el navegador sólo ve un fallo de conexión. Desde la red de pruebas responde casi siempre 429, así que no se pudo comprobar en vivo. Cuando la consulta falla, el bloque ofrece ahora «Ver en su lugar las noticias de los archivos de 15 minutos (sin límite)», que abre el respaldo y lo descarga sólo con ese clic.
+- Probado con respuestas sintéticas (pruebas unitarias y de navegador) y el análisis de Wikipedia con el HTML real del portal.
+
 ## [0.30.0] — 2026-12-05 — Publicada en `main` (caché v50)
 
 - **Panel del país con las secciones cerradas:** al abrir un país, sus seis secciones (Tu audiencia allí, Qué se ve allí, Qué se cuenta allí, Quién compite allí, Lo que sabes y Plan para llegar) y las fuentes de «Qué se cuenta allí» aparecen cerradas, a petición del propietario. Mientras el país sigue elegido, lo que abras se mantiene abierto aunque el panel se actualice (por ejemplo, al terminar una consulta o al cambiar entre «Medios del país» y «Sobre el país»). Al elegir otro país vuelven a cerrarse.

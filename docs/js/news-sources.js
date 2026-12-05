@@ -25,7 +25,7 @@ export const SOURCE_METHODS = {
   ],
   wikipedia: [
     'Portal «Current events» de la Wikipedia en inglés (licencia CC BY-SA): resumen diario de acontecimientos redactado por voluntarios, cada uno con sus fuentes.',
-    'Se leen los últimos 3 días y se muestran los apartados que nombran el país, con el enlace a su fuente. No es instantáneo: se actualiza a lo largo del día.',
+    'Se leen los últimos 7 días (una sola consulta) y se muestran los apartados que nombran el país o su gentilicio en inglés (Colombian, Ukrainian…), con el enlace a su fuente. Son pocos acontecimientos al día en todo el mundo: es normal que un país no aparezca. No es instantáneo: se actualiza a lo largo del día.',
     'Nombrar el país no significa que el acontecimiento ocurra allí.'
   ]
 };
@@ -120,23 +120,56 @@ export function fetchMastodon(country, { fetchImpl = fetch, now = Date.now, forc
 // ── Wikipedia: Portal:Current events ─────────────────────────────────────
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const currentEventsPage = date => `Portal:Current events/${date.getUTCFullYear()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+/** The portal's main page carries the last 7 days: one request instead of one per day (Wikipedia limits bursts). */
+export const CURRENT_EVENTS_PORTAL = 'Portal:Current events';
 
-/** Leaf items of a day's page that name the country (any of `terms`), with the sources cited in them. */
+/**
+ * Words that name the country: the name and its most common English demonym forms (Colombia → Colombian,
+ * Ukraine → Ukrainian, Mexico → Mexican, China → Chinese, Pakistan → Pakistani). Heuristic: irregular demonyms are missed.
+ */
+export function countryWords(terms) {
+  const out = new Set();
+  for (const t of terms) {
+    out.add(t); out.add(`${t}n`); out.add(`${t}ns`); out.add(`${t}i`); out.add(`${t}is`);
+    if (/e$/.test(t)) { out.add(`${t.slice(0, -1)}ian`); out.add(`${t.slice(0, -1)}ians`); }
+    if (/o$/.test(t)) { out.add(`${t.slice(0, -1)}an`); out.add(`${t.slice(0, -1)}ans`); }
+    if (/a$/.test(t)) out.add(`${t.slice(0, -1)}ese`);
+  }
+  return [...out];
+}
+const dayOfRegion = id => {
+  const m = /^(\d{4})_([A-Z][a-z]+)_(\d{1,2})$/.exec(String(id || ''));
+  const month = m ? MONTHS.indexOf(m[2]) : -1;
+  return month < 0 ? null : new Date(Date.UTC(Number(m[1]), month, Number(m[3])));
+};
+
+/**
+ * Leaf items of the portal (or of one day's page) that name the country (any of `terms` or their demonyms), with the
+ * sources cited in them. Each day of the portal is a region with an id like 2026_December_4; a page without regions
+ * counts as `day`. Returns { items, scanned, days }.
+ */
 export function parseCurrentEvents(html, terms, day) {
   const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
-  const words = terms.map(t => new RegExp(`(^|[^\\p{L}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}]|$)`, 'iu'));
+  const words = countryWords(terms).map(t => new RegExp(`(^|[^\\p{L}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}]|$)`, 'iu'));
+  const regions = [...doc.querySelectorAll('.current-events-main[id]')].map(r => ({ root: r, day: dayOfRegion(r.id) })).filter(r => r.day);
+  const parts = regions.length ? regions : [{ root: doc.body, day }];
   const out = [];
-  const page = `https://en.wikipedia.org/wiki/${encodeURIComponent(currentEventsPage(day).replace(/ /g, '_'))}`;
-  for (const li of doc.querySelectorAll('li')) {
-    if (li.querySelector('ul,ol')) continue;
-    const text = clip(li.textContent, 500);
-    if (!words.some(w => w.test(text))) continue;
-    const sources = [...li.querySelectorAll('a.external[href], a[rel~="nofollow"][href]')].map(a => safeUrl(a.getAttribute('href'))).filter(Boolean);
-    const context = clip([...ancestors(li)].reverse().join(' › '), 160);
-    out.push({ url: sources[0] || `${page}#evento-${out.length + 1}`, title: text.replace(/\s*\([^)]*\)\s*$/, '') || text,
-      author: context, domain: 'Wikipedia · Current events', language: 'en', seenAt: day.toISOString(), link: sources[0] || '', linkTitle: sources.length ? `${sources.length} fuente(s) citada(s)` : '' });
+  let scanned = 0;
+  for (const part of parts) {
+    const page = `https://en.wikipedia.org/wiki/${encodeURIComponent(currentEventsPage(part.day).replace(/ /g, '_'))}`;
+    const content = part.root.querySelector('.current-events-content') || part.root;
+    for (const li of content.querySelectorAll('li')) {
+      if (li.querySelector('ul,ol')) continue;
+      scanned += 1;
+      const text = clip(li.textContent, 500);
+      if (!words.some(w => w.test(text))) continue;
+      const sources = [...li.querySelectorAll('a.external[href], a[rel~="nofollow"][href]')].map(a => safeUrl(a.getAttribute('href'))).filter(Boolean);
+      const context = clip([...ancestors(li)].reverse().join(' › '), 160);
+      out.push({ url: sources[0] || `${page}#evento-${out.length + 1}`, title: text.replace(/\s*\([^)]*\)\s*$/, '') || text,
+        author: context, domain: 'Wikipedia · Current events', language: 'en', seenAt: part.day.toISOString(), link: sources[0] || '', linkTitle: sources.length ? `${sources.length} fuente(s) citada(s)` : '' });
+    }
   }
-  return out;
+  return { items: out, scanned, days: parts.length };
 }
 function* ancestors(li) {
   for (let n = li.parentElement?.closest('li'); n; n = n.parentElement?.closest('li')) {
@@ -145,20 +178,16 @@ function* ancestors(li) {
   }
 }
 
-export function fetchWikipediaEvents(country, { fetchImpl = fetch, now = Date.now, force = false, days = 3 } = {}) {
+export function fetchWikipediaEvents(country, { fetchImpl = fetch, now = Date.now, force = false } = {}) {
   const terms = names([country.en, ...(country.alt || []).filter(a => !a.includes('.'))]);
   return cached(`wiki|${country.code}|${new Date(now()).toISOString().slice(0, 13)}`, now, force, async () => {
-    const lists = [];
-    for (let i = 0; i < days; i += 1) {
-      const day = new Date(Date.UTC(new Date(now()).getUTCFullYear(), new Date(now()).getUTCMonth(), new Date(now()).getUTCDate() - i));
-      const u = new URL(WIKIPEDIA_API);
-      for (const [k, v] of Object.entries({ action: 'parse', page: currentEventsPage(day), prop: 'text', formatversion: '2', format: 'json', origin: '*', redirects: '1' })) u.searchParams.set(k, v);
-      const json = await getJson(u.toString(), { fetchImpl, name: 'Wikipedia', headers: { 'Api-User-Agent': 'VideoScope (https://videoscope.historiasclinicas.net)' } });
-      if (json?.error?.code === 'missingtitle') continue; // the page of today may not exist yet
-      if (json?.error) throw new Error(`Wikipedia respondió: ${clip(json.error.info, 160)}`);
-      lists.push(parseCurrentEvents(json?.parse?.text, terms, day));
-    }
-    return { items: merge(lists).slice(0, 100), fetchedAt: new Date(now()).toISOString(), query: terms.join(' · ') };
+    const u = new URL(WIKIPEDIA_API);
+    for (const [k, v] of Object.entries({ action: 'parse', page: CURRENT_EVENTS_PORTAL, prop: 'text', formatversion: '2', format: 'json', origin: '*', redirects: '1' })) u.searchParams.set(k, v);
+    const json = await getJson(u.toString(), { fetchImpl, name: 'Wikipedia', headers: { 'Api-User-Agent': 'VideoScope (https://videoscope.historiasclinicas.net)' } });
+    if (json?.error) throw new Error(`Wikipedia respondió: ${clip(json.error.info, 160)}`);
+    const today = new Date(Date.UTC(new Date(now()).getUTCFullYear(), new Date(now()).getUTCMonth(), new Date(now()).getUTCDate()));
+    const { items, scanned, days } = parseCurrentEvents(json?.parse?.text, terms, today);
+    return { items: merge([items]).slice(0, 100), fetchedAt: new Date(now()).toISOString(), query: countryWords(terms).slice(0, 6).join(' · '), scanned, days };
   });
 }
 

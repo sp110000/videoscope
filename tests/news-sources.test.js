@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentEventsPage, fetchBluesky, hashtagOf, parseBluesky, resetSources } from '../docs/js/news-sources.js';
+import { countryWords, currentEventsPage, fetchBluesky, hashtagOf, parseBluesky, resetSources } from '../docs/js/news-sources.js';
 
 // Synthetic responses only. Mastodon and Wikipedia parsing needs DOMParser: covered in tests/browser/geo-news.spec.js.
 const post = (n, extra = {}) => ({ uri: `at://did:plc:abc${n}/app.bsky.feed.post/3kpost${n}`, author: { handle: `autor${n}.bsky.social`, displayName: `Autor ficticio ${n}` },
@@ -40,4 +40,7 @@ test('mastodon y wikipedia: etiqueta del país y página del día', () => {
   assert.equal(hashtagOf('Estados Unidos'), 'estadosunidos');
   assert.equal(hashtagOf("Côte d'Ivoire"), 'cotedivoire');
   assert.equal(currentEventsPage(new Date('2026-12-05T03:00:00Z')), 'Portal:Current events/2026 December 5');
+  const w = countryWords(['Colombia', 'Ukraine', 'Mexico', 'Pakistan']);
+  for (const x of ['Colombia', 'Colombian', 'Colombians', 'Ukrainian', 'Mexican', 'Pakistani']) assert.ok(w.includes(x), x);
+  assert.ok(!w.includes('Colombiana'));
 });

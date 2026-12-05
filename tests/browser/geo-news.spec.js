@@ -71,6 +71,16 @@ test('noticias del país: si GDELT limita (429; la versión real llega sin CORS 
   expect(calls).toBe(2);
   await expect(page.locator('#geo-news-pais')).toContainText('usa entonces el respaldo sin límite');
   await expect(page.locator('#geo-news-pais ol')).toHaveCount(0);
+  // The failure offers the 15-minute files instead, downloaded only on that click.
+  await page.route('https://data.gdeltproject.org/**', route => {
+    const url = route.request().url();
+    if (url.endsWith('.txt')) return route.fulfill({ body: `9 a http://data.gdeltproject.org/gdeltv2/20261205054500.${url.includes('translation') ? 'translation.' : ''}gkg.csv.zip` });
+    return route.fulfill({ contentType: 'application/zip', body: zip(gkg(7, '4#Cali, Valle del Cauca, Colombia#CO#CO29#3.4#-76.5#1')) });
+  });
+  await page.locator('#geo-news-fallback-pais').click();
+  await expect(page.locator('#geo-news-batch')).toHaveAttribute('open', '');
+  await expect(page.locator('#geo-news-batch').getByRole('link', { name: '[PRUEBA] Mención 7' })).toBeVisible();
+  expect(await auditView(page)).toEqual([]);
 });
 
 // Synthetic 15-minute batch (GKG 2.1 rows in a ZIP), served for both streams.
@@ -124,10 +134,12 @@ test('noticias del país: Bluesky, Mastodon y Wikipedia, agrupadas por fuente y 
     record: { text: '[PRUEBA] Publicación ficticia sobre Colombia', createdAt: '2026-12-05T10:00:00Z', langs: ['es'] }, embed: { external: { uri: 'https://medio-ficticio.example/enlace', title: 'Nota enlazada ficticia' } } }] }) }));
   await page.route('https://mastodon.social/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ url: 'https://mastodon.social/@ficticio/1', visibility: 'public', created_at: '2026-12-05T09:00:00Z', language: 'es',
     content: '<p>[PRUEBA] Toot <strong>ficticio</strong> <a href="https://mastodon.social/tags/colombia">#colombia</a><script>alert(1)</script></p>', account: { acct: 'ficticio', display_name: 'Cuenta ficticia' } }]) }));
-  const wiki = '<div class="current-events-content"><ul><li><a href="/wiki/Armed_conflicts">Armed conflicts and attacks</a><ul><li>[PRUEBA] Hecho ficticio en Colombia. <a rel="nofollow" class="external text" href="https://fuente-ficticia.example/a">(Fuente)</a></li><li>Otro hecho en Perú.</li></ul></li></ul></div>';
+  const day = (id, body) => `<div role="region" aria-label="d" id="${id}" class="current-events-main vevent"><div class="current-events-content">${body}</div></div>`;
+  const wiki = day('2026_December_4', '<ul><li><a href="/wiki/Armed_conflicts">Armed conflicts and attacks</a><ul><li>[PRUEBA] Hecho ficticio en Colombia. <a rel="nofollow" class="external text" href="https://fuente-ficticia.example/a">(Fuente)</a></li><li>Otro hecho en Perú.</li></ul></li></ul>')
+    + day('2026_December_3', '<ul><li>[PRUEBA] The Colombian government announces a fictitious measure.</li><li>[PRUEBA] Colombiana no es un gentilicio en inglés.</li></ul>');
   const wikiCalls = [];
   await page.route('https://en.wikipedia.org/**', route => { const u = new URL(route.request().url()); wikiCalls.push(u.searchParams.get('page'));
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(wikiCalls.length === 1 ? { parse: { text: wiki } } : { error: { code: 'missingtitle', info: 'no existe' } }) }); });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ parse: { text: wiki } }) }); });
   await openColombia(page);
 
   await page.locator('#geo-news-load-pais').click();
@@ -154,7 +166,21 @@ test('noticias del país: Bluesky, Mastodon y Wikipedia, agrupadas por fuente y 
   await expect(wk.getByRole('link', { name: '[PRUEBA] Hecho ficticio en Colombia.' })).toHaveAttribute('href', 'https://fuente-ficticia.example/a');
   await expect(wk).toContainText('Armed conflicts and attacks');
   await expect(wk).not.toContainText('Otro hecho en Perú');
-  expect(wikiCalls[0]).toMatch(/^Portal:Current events\/\d{4} [A-Z][a-z]+ \d{1,2}$/);
+  await expect(wk).toContainText('The Colombian government announces a fictitious measure');
+  await expect(wk).not.toContainText('Colombiana no es');
+  await expect(wk).toContainText('2 resultado(s)');
+  expect(wikiCalls).toEqual(['Portal:Current events']);
+  // A country absent from the week says how many events were read.
+  await page.fill('#geo-search', 'chile');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Chile');
+  await openCountrySections(page);
+  await page.locator('#geo-news-load-wikipedia').click();
+  await expect(page.locator('#geo-news-wikipedia')).toContainText('Ninguno de los 4 acontecimientos de los últimos 2 días nombra Chile');
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
 
   // All of them are signals of the country in the globe's layers.
   await page.locator('#geo-drawer-toggle').click();

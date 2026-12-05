@@ -15,7 +15,7 @@ import { el, button, S, STANCES, countryOf, collapsible } from './geo-state.js';
 const AUTO_KEY = 'videoscope:news-auto';
 const PAGE = 50;
 const state = { topic: '', span: '24h', scope: 'medios', window: '15m', target: '', stance: 'neutral', pending: new Set(), errors: new Map(),
-  outlet: {}, shown: {}, batchBusy: false, batchError: '', batchProgress: '' };
+  outlet: {}, shown: {}, scanned: new Map(), batchBusy: false, batchError: '', batchProgress: '' };
 const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } };
 const setAuto = on => { try { if (on) localStorage.setItem(AUTO_KEY, '1'); else localStorage.removeItem(AUTO_KEY); } catch { /* storage blocked: stays manual */ } };
 const when = iso => (iso ? new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' }) : 'fecha no indicada');
@@ -40,6 +40,7 @@ async function load(kind, c, rerender, { force = false } = {}) {
   state.pending.add(k); state.errors.delete(k); rerender();
   try {
     const res = await SOURCES[kind].load(c, force);
+    if (Number.isFinite(res.scanned)) state.scanned.set(k, { scanned: res.scanned, days: res.days });
     observeNews({ regionCode: c.code, topic: SOURCES[kind].topicKey(), items: res.items, fetchedAt: res.fetchedAt, kind });
   } catch (err) { state.errors.set(k, err.message); }
   finally { state.pending.delete(k); rerender(); }
@@ -144,10 +145,23 @@ function sourceBlock(kind, c, researches, rerender, { intro, method, extraContro
   const say = el('p', busy ? 'Consultando (puede tardar hasta 15 segundos)…' : state.errors.get(k) || '', `module-status${state.errors.has(k) ? ' error' : ''}`);
   say.setAttribute('role', 'status'); say.id = `geo-news-status-${kind}`;
   det.append(el('p', intro, 'module-help'), go, say);
+  // GDELT's API failed (usually its limit of one query every 5 seconds per connection): offer the 15-minute files,
+  // which have no limit. They are downloaded only on this click (about 7 MB per 15 minutes).
+  if (['pais', 'sobre'].includes(kind) && state.errors.has(k)) {
+    const alt = button(state.batchBusy ? 'Descargando archivos de 15 minutos…' : 'Ver en su lugar las noticias de los archivos de 15 minutos (sin límite)', () => {
+      const b = document.getElementById('geo-news-batch'); if (b && !b.open) b.open = true;
+      loadBatch(rerender);
+    });
+    alt.id = `geo-news-fallback-${kind}`; alt.disabled = state.batchBusy;
+    det.append(alt);
+  }
   if (got) {
     det.append(el('p', `${got.items.length} resultado(s) · consultado ${when(got.fetchedAt)}.`, 'source-note'));
     if (got.items.length) det.append(articleList(kind, got.items, { c, researches, say, label: src.label, rerender }));
-    else det.append(el('p', 'Sin resultados para este país y periodo.', 'notes-empty'));
+    else {
+      const seen = state.scanned.get(k);
+      det.append(el('p', seen ? `Ninguno de los ${seen.scanned} acontecimientos de los últimos ${seen.days} días nombra ${c.name} ni su gentilicio en inglés.` : 'Sin resultados para este país y periodo.', 'notes-empty'));
+    }
   }
   det.append(method);
   return det;
@@ -216,6 +230,6 @@ export function newsBlock(key, rerender) {
   box.append(batchBlock(c, researches, rerender));
   box.append(sourceBlock('bluesky', c, researches, rerender, { intro: `Publicaciones recientes que contienen «${c.name}»${commonName(c) !== c.name ? ` o «${commonName(c)}»` : ''}.`, method: methodBlock(SOURCE_METHODS.bluesky) }));
   box.append(sourceBlock('mastodon', c, researches, rerender, { intro: 'Publicaciones con la etiqueta del país en mastodon.social.', method: methodBlock(SOURCE_METHODS.mastodon) }));
-  box.append(sourceBlock('wikipedia', c, researches, rerender, { intro: 'Acontecimientos de los últimos 3 días que nombran el país, resumidos por la Wikipedia en inglés con sus fuentes.', method: methodBlock(SOURCE_METHODS.wikipedia) }));
+  box.append(sourceBlock('wikipedia', c, researches, rerender, { intro: 'Acontecimientos de los últimos 7 días que nombran el país, resumidos por la Wikipedia en inglés con sus fuentes. Son pocos al día en todo el mundo: muchos países no aparecen.', method: methodBlock(SOURCE_METHODS.wikipedia) }));
   return box;
 }
