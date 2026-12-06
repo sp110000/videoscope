@@ -13,8 +13,9 @@ import { countryAt, isNightAt, subsolarPoint, labelFits, withoutOverlap, bubbleB
 import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js';
 import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
 import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
+import { citiesShown, iso2OfKey } from './cities.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, polarCapsGeoJSON, polarCapsLayers, POLAR_CAP_LAYERS, averageColor, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, citiesGeoJSON, pinsGeoJSON, pinsOf, polarCapsGeoJSON, polarCapsLayers, POLAR_CAP_LAYERS, averageColor, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -107,6 +108,9 @@ function syncData() {
   const shown = on => (on ? 'visible' : 'none');
   for (const id of ['arcs-dossier', 'arcs-channel']) map.setLayoutProperty(id, 'visibility', shown(S.layers.has('conexiones')));
   map.setLayoutProperty('points', 'visibility', shown(S.layers.has('puntos')));
+  if (d.cities !== S.cities && S.cities) { d.cities = S.cities; map.getSource('cities').setData(citiesGeoJSON(S.cities)); }
+  map.setLayoutProperty('cities', 'visibility', shown(S.layers.has('ciudades') && !!S.cities));
+  if (d.pinned !== S.filtered) { d.pinned = S.filtered; map.getSource('pins').setData(pinsGeoJSON(S.filtered)); }
 }
 
 /** How many times bigger than the home view the globe or the map looks now (the classic engine's zoom). */
@@ -131,8 +135,30 @@ function syncLabels() {
       m.setOffset([l.offset, 0]);
     }
   }
+  for (const l of pointLabels()) {
+    keep.add(l.key);
+    let m = G.labels.get(l.key);
+    if (!m) {
+      const span = el('span', l.text, `geo-gl-label ${l.cls}`);
+      span.setAttribute('aria-hidden', 'true'); // the panel and the list say the same
+      m = new G.lib.Marker({ element: span, anchor: 'left', offset: [l.offset, 0], opacityWhenCovered: '0' }).setLngLat(l.at).addTo(map);
+      G.labels.set(l.key, m);
+    }
+  }
   for (const [key, m] of G.labels) if (!keep.has(key)) { m.remove(); G.labels.delete(key); }
   syncDivisionLabels();
+}
+
+// Names of your pins (always) and of the biggest cities in view (layer «Ciudades»), at most 40 so the globe stays light.
+function pointLabels() {
+  const map = G.map, out = [];
+  for (const p of pinsOf(S.filtered)) out.push({ key: `pin:${p.city}:${p.lon}:${p.lat}`, text: `📍 ${p.name}`, at: [p.lon, p.lat], offset: 7, cls: 'geo-gl-pin' });
+  if (S.layers.has('ciudades') && S.cities) {
+    const b = map.getBounds(), z = map.getZoom(), pinned = new Set(out.map(l => l.text.slice(3)));
+    const inView = ([lon, lat]) => b.contains([lon, lat]) || b.contains([lon - 360, lat]) || b.contains([lon + 360, lat]);
+    for (const c of citiesShown(S.cities, z, { inView, limit: 40, iso2: iso2OfKey(S.selected) })) if (!pinned.has(c.name)) out.push({ key: `city:${c.id}`, text: c.name, at: [c.lon, c.lat], offset: 5, cls: c.capital === 2 ? 'geo-gl-city geo-gl-capital' : 'geo-gl-city' });
+  }
+  return out;
 }
 
 // Names of the selected country's divisions, centred on their label points, only where they fit (as on the canvas).
@@ -530,7 +556,7 @@ function bind(map) {
   map.on('mouseout', () => { moved = null; cancelAnimationFrame(hoverFrame); hoverFrame = 0; hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
   map.on('zoom', () => { if (S.gl) { syncLabels(); syncDem(); } }); // numbers appear from 1.4× the home view, as on the classic globe
-  map.on('moveend', () => { if (S.gl) syncTiltButton(); }); // tilted or not, after any drag, key or button
+  map.on('moveend', () => { if (S.gl) { syncTiltButton(); if (S.layers.has('ciudades')) syncLabels(); } }); // tilted or not, after any drag, key or button
   const canvas = map.getCanvas();
   // Announced like the classic canvas: an interactive globe or map that takes the arrow keys.
   canvas.setAttribute('role', 'application');

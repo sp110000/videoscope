@@ -276,3 +276,47 @@ test('«Recordar mis capas»: apagado por defecto; activado, vuelve a poner capa
   await page.uncheck('#geo-remember');
   expect(await page.evaluate(() => localStorage.getItem('videoscope:geo-layers'))).toBeNull();
 });
+
+test('ciudades y pines: capa de Natural Earth sólo al pedirla; fijar una asociación en una ciudad exige justificación y fuente', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const cityRequests = []; page.on('request', r => { if (r.url().includes('cities.json')) cityRequests.push(r.url()); });
+  await seed(page);
+  await show(page, 'globe');
+  await expect(page.locator('#geo-status')).toContainText('Listo', { timeout: 30_000 });
+  expect(cityRequests).toEqual([]); // off by default: nothing downloaded
+  await openGeoDrawer(page);
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  const layer = page.locator('#geo-layers input[value="ciudades"]');
+  await expect(layer).not.toBeChecked();
+  await layer.check();
+  await expect(page.locator('#geo-status')).toContainText('Ciudades: 7342 de Natural Earth');
+  await expect(page.locator('#geo-legend')).toContainText('Natural Earth 1:10m Populated Places');
+  expect(cityRequests.every(u => new URL(u).origin === new URL(page.url()).origin)).toBe(true);
+
+  await page.fill('#geo-search', 'colombia');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await openCountrySections(page);
+  const item = page.locator('#geo-panel .geo-dossier-item').filter({ hasText: 'Café de origen' }).first();
+  await item.getByRole('button', { name: '📍 Fijar en una ciudad' }).click();
+  await expect(page.locator('#geo-pin-city option', { hasText: 'Medellín' })).toHaveCount(1);
+  await page.locator('#geo-pin-city').selectOption({ label: await page.locator('#geo-pin-city option', { hasText: 'Medellín' }).textContent() });
+  await page.getByRole('button', { name: 'Fijar', exact: true }).click();
+  await expect(page.locator('#geo-status')).toContainText('sin justificación no se fija');
+  await page.fill('#geo-pin-note', '[PRUEBA] El café se cultiva cerca de Medellín');
+  await page.getByRole('button', { name: 'Fijar', exact: true }).click();
+  await expect(page.locator('#geo-status')).toContainText('fuente');
+  await page.fill('#geo-pin-source', '[PRUEBA] Referencia sintética');
+  await page.getByRole('button', { name: 'Fijar', exact: true }).click();
+  await expect(page.locator('#geo-status')).toContainText('Fijado en Medellín');
+  await openCountrySections(page);
+  await expect(page.locator('#geo-panel')).toContainText('📍 Medellín · Justificación: [PRUEBA] El café se cultiva cerca de Medellín · Fuente: [PRUEBA] Referencia sintética');
+  await expect(page.locator('#geo-legend')).toContainText('Tus pines');
+  await page.locator('#geo-panel .geo-dossier-item').filter({ hasText: 'Café de origen' }).first().getByRole('button', { name: 'Quitar la ciudad' }).click();
+  await expect(page.locator('#geo-status')).toContainText('la asociación queda en el país');
+  await openCountrySections(page);
+  await expect(page.locator('#geo-panel')).not.toContainText('📍 Medellín');
+  await expect(page.locator('#geo-panel')).toContainText('Café de origen');
+  expect(errors).toEqual([]);
+});

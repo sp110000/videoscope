@@ -167,6 +167,15 @@ test('acciones: asociar exige justificación; hipótesis → decisión → proye
   await runAction('place.link', { recordId: 'r1', key: CO, note: 'Trata La Guajira' }, ctx());
   assert.deepEqual(map.get('r1').places.map(p => [p.key, p.relation, p.by]), [[CO, 'tema', 'usuario']]);
   assert.match(checkAction('place.link', { recordId: 'r1', key: CO, note: 'otra vez' }, ctx()).failures.join(' '), /ya está asociado/);
+  // Pin (0.38.0): a city of that country, with justification and source; removing it keeps the country association.
+  const city = { id: 1159151343, name: 'Medellín', lon: -75.577, lat: 6.277, iso2: 'CO' };
+  assert.match(checkAction('place.pin', { recordId: 'r1', key: CO, city, note: 'ab', source: 'x' }, ctx()).failures.join(' '), /sin justificación no se fija.*fuente|fuente/);
+  assert.match(checkAction('place.pin', { recordId: 'r1', key: CO, city: { ...city, iso2: 'VE' }, note: 'abc', source: 'abc' }, ctx()).failures.join(' '), /no pertenece/);
+  assert.match(checkAction('place.pin', { recordId: 'r1', key: VE, city, note: 'abc', source: 'abc' }, ctx()).failures.join(' '), /Primero asocia/);
+  await runAction('place.pin', { recordId: 'r1', key: CO, city, note: '[PRUEBA] Ocurre en Medellín', source: '[PRUEBA] guion' }, ctx());
+  assert.equal(map.get('r1').places[0].pin.name, 'Medellín');
+  await runAction('place.unpin', { recordId: 'r1', key: CO }, ctx());
+  assert.equal(map.get('r1').places[0].pin, undefined); assert.equal(map.get('r1').places[0].key, CO);
 
   assert.match(checkAction('hypothesis.create', { statement: 'Corta', places: [] }, ctx()).failures.join(' '), /al menos 10/);
   assert.match(checkAction('hypothesis.create', { statement: 'Una hipótesis suficientemente larga', places: [{ key: CO, note: '' }] }, ctx()).failures.join(' '), /refutaría.*justificación|justificación/);

@@ -18,6 +18,8 @@ import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
 import { initStreets, setStreets, streetsActive, streetsReset, streetsView, streetsZoom } from './geo-streets.js';
 import { glProblem, initGl, syncGl } from './geo-gl.js';
+import { loadCities } from './cities.js';
+import { pinsOf } from './globe-gl.js';
 import { readLayerPrefs, writeLayerPrefs, forgetLayerPrefs, VIEW_TOGGLES } from './geo-prefs.js';
 
 
@@ -35,8 +37,14 @@ export function applyFilters() {
   S.places = aggregateByPlace(S.filtered);
   S.arcs = S.layers.has('conexiones') ? connections(S.filtered, geoObservations()).filter(a => countryOf(a.from) && countryOf(a.to)) : [];
   S.shade = shading();
+  if (S.layers.has('ciudades') && !S.cities) {
+    status('Cargando ciudades (Natural Earth, 160 KB comprimidos, desde este mismo sitio)…');
+    loadCities().then(c => { S.cities = c; status(`Ciudades: ${c.length} de Natural Earth (dominio público). Se muestran más al acercar.`); renderLegend(); requestDraw(); window.dispatchEvent(new Event('videoscope:geo-cities')); })
+      .catch(() => status('No se pudieron cargar las ciudades.', true));
+  }
   renderList();
   renderPanel();
+  if (S.canvas) renderLegend(); // cities and pins come and go with the layers and the data
   requestDraw();
 }
 
@@ -127,6 +135,8 @@ export function renderLegend() {
   root.replaceChildren(el('summary', 'Cómo leer el globo y el mapa'));
   const swatch = (color, text) => { const p = el('p', undefined, 'geo-swatch'); const s = el('span'); s.style.background = color; p.append(s, ` ${text}`); return p; };
   if (reliefOn()) root.append(el('p', 'Fondo: relieve sombreado e hipsometría de Natural Earth 1:50m (NE1_50M_SR_W, dominio público), alojado en este sitio y reducido a 2048×1024. Es una ilustración del terreno, no una imagen de satélite ni de una fecha concreta.', 'module-help'));
+  if (S.layers.has('ciudades')) root.append(swatch(COLORS.city, 'Ciudades y pueblos: Natural Earth 1:10m Populated Places (dominio público), alojado en este sitio. Aparecen más al acercar; las capitales, más grandes. Sólo ubican ciudades: no dicen nada de tu audiencia.'));
+  if (pinsOf(S.filtered).length) root.append(swatch(COLORS.pin, 'Tus pines: asociaciones con un país que fijaste en una ciudad, cada una con su justificación y su fuente.'));
   if (S.dayNight) root.append(swatch('rgba(2,6,20,0.9)', `Noche ahora, aproximada (Sol bajo el horizonte en el punto central de cada país, según la hora de este dispositivo; punto subsolar ${S.sun ? `${S.sun.lat.toFixed(1)}°, ${S.sun.lon.toFixed(1)}°` : ''}). Orienta, no mide nada.`));
   if (S.shade?.mode === 'audiencia') root.append(swatch('rgba(244,162,97,1)', `Más intenso: mayor porcentaje de las visualizaciones de tu canal (último informe de país; ${S.shade.map.size} país(es) con datos). Sin informe no se colorea nada.`));
   if (S.shade?.mode === 'oportunidades') root.append(swatch('rgba(233,196,106,1)', `Más intenso: más hipótesis abiertas que asociaste al país (${S.shade.map.size} país(es)). Es tu juicio con evidencia, no una medición.`));

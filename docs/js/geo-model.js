@@ -112,10 +112,18 @@ const TYPE_LABELS = { research: 'Investigación', decision: 'Decisión', 'editor
 export const subjectLabel = type => TYPE_LABELS[type] || type;
 
 const isoDate = v => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : '');
-function make(relation, place, subject, { source, evidence, at, certainty, value, persisted, provenance } = {}) {
+function make(relation, place, subject, { source, evidence, at, certainty, value, persisted, provenance, pin } = {}) {
   const def = GEO_RELATIONS[relation];
   return { place, relation, subject, source: source || '', evidence: evidence || '', at: isoDate(at), certainty: certainty || def?.certainty || '', provenance: provenance || def?.provenance || '',
-    value: value ?? null, persisted: persisted ?? !!def?.persisted };
+    value: value ?? null, persisted: persisted ?? !!def?.persisted, ...(pin ? { pin } : {}) };
+}
+
+/** A pin (0.38.0) is shown only with its city, coordinates, justification and source; otherwise the association stays at country level. */
+export function validPin(pin) {
+  if (!pin || typeof pin !== 'object') return null;
+  const ok = Number.isFinite(pin.lon) && Number.isFinite(pin.lat) && Math.abs(pin.lon) <= 180 && Math.abs(pin.lat) <= 90
+    && String(pin.name || '').trim() && String(pin.note || '').trim().length >= 3 && String(pin.source || '').trim().length >= 3;
+  return ok ? { city: pin.city, name: String(pin.name).trim(), lon: pin.lon, lat: pin.lat, note: String(pin.note).trim(), source: String(pin.source).trim(), at: isoDate(pin.at) } : null;
 }
 
 /** Returns the reasons a relation cannot be shown. An empty list means it is valid. */
@@ -142,7 +150,7 @@ export function collectRelations({ records = [], observations = {}, gazetteer, c
     const subject = { ref: rec.id, kind: 'record', type: rec.type, title: rec.title || rec.statement || rec.id };
     if (PLACEABLE.includes(rec.type)) {
       for (const p of Array.isArray(rec.places) ? rec.places : []) {
-        push(make(p.relation === 'tema' ? 'tema' : p.relation, p.key, subject, { source: `Asociación registrada por ${p.by || 'usuario'}`, evidence: p.note, at: p.at }));
+        push(make(p.relation === 'tema' ? 'tema' : p.relation, p.key, subject, { source: `Asociación registrada por ${p.by || 'usuario'}`, evidence: p.note, at: p.at, pin: validPin(p.pin) }));
       }
     }
     const fields = TEXT_FIELDS[rec.type]?.(rec) || [];

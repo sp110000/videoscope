@@ -193,7 +193,9 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
       arcs: { type: 'geojson', data: collection([]) },
       points: { type: 'geojson', data: collection([]) },
       places: { type: 'geojson', data: collection([]) },
-      divisions: { type: 'geojson', data: collection([]), maxzoom: 10 }
+      divisions: { type: 'geojson', data: collection([]), maxzoom: 10 },
+      cities: { type: 'geojson', data: collection([]) },
+      pins: { type: 'geojson', data: collection([]) }
     },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': colors.sphere } },
@@ -210,9 +212,14 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
       // Connections: solid for an object associated with both places, dashed (5 px, 4 px) for channel → video.
       { id: 'arcs-dossier', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'expediente'], paint: { 'line-color': colors.arcDossier, 'line-width': 1.6 } },
       { id: 'arcs-channel', type: 'line', source: 'arcs', filter: ['==', ['get', 'kind'], 'canal'], paint: { 'line-color': colors.arcChannel, 'line-width': 1.6, 'line-dasharray': [5 / 1.6, 4 / 1.6] } },
+      // Natural Earth cities (layer «Ciudades»): capitals a little bigger; each from the zoom Natural Earth suggests.
+      { id: 'cities', type: 'circle', source: 'cities', layout: { visibility: 'none' }, filter: ['<=', ['get', 'minZoom'], ['+', ['zoom'], 1]],
+        paint: { 'circle-radius': ['match', ['get', 'capital'], 2, 3.6, 1, 2.6, 2], 'circle-color': colors.city, 'circle-stroke-width': ['match', ['get', 'capital'], 2, 1.2, 0.6], 'circle-stroke-color': '#0b1a2e' } },
       { id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': 3.5, 'circle-color': colors.point, 'circle-stroke-width': 1, 'circle-stroke-color': '#000000' } },
       { id: 'places', type: 'circle', source: 'places',
-        paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['case', ['get', 'dossier'], 'rgba(42,157,143,0.9)', 'rgba(110,125,200,0.9)'], 'circle-stroke-width': 1.2, 'circle-stroke-color': colors.text } }
+        paint: { 'circle-radius': ['get', 'r'], 'circle-color': ['case', ['get', 'dossier'], 'rgba(42,157,143,0.9)', 'rgba(110,125,200,0.9)'], 'circle-stroke-width': 1.2, 'circle-stroke-color': colors.text } },
+      // Your pins: an association fixed on a city, with its justification and source.
+      { id: 'pins', type: 'circle', source: 'pins', paint: { 'circle-radius': 5, 'circle-color': colors.pin, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' } }
     ]
   };
 }
@@ -320,4 +327,24 @@ export function averageColor(data) {
   for (let i = 0; i + 3 < data.length; i += 4) if (data[i + 3] > 0) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n += 1; }
   if (!n) return '';
   return `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+}
+
+// ---------- cities and pins (0.38.0) ----------
+/** Natural Earth cities as GeoJSON points (name, capital kind and the zoom from which to show them). */
+export function citiesGeoJSON(cities) {
+  return collection((cities || []).map(c => ({ type: 'Feature', properties: { id: c.id, name: c.name, capital: c.capital, minZoom: c.minZoom }, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } })));
+}
+/** One point per pinned city among the relations shown (several objects on the same city share it). */
+export function pinsOf(relations) {
+  const by = new Map();
+  for (const r of relations || []) {
+    if (!r.pin) continue;
+    const k = `${r.pin.city}|${r.pin.lon}|${r.pin.lat}`;
+    if (!by.has(k)) by.set(k, { ...r.pin, place: r.place, relations: [] });
+    by.get(k).relations.push(r);
+  }
+  return [...by.values()];
+}
+export function pinsGeoJSON(relations) {
+  return collection(pinsOf(relations).map(p => ({ type: 'Feature', properties: { name: p.name, n: p.relations.length, place: p.place }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })));
 }

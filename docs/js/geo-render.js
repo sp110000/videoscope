@@ -3,6 +3,8 @@
 import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint, labelFits, withoutOverlap, bubbleBox } from './geo.js';
 import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js';
 import { audienceInCountry } from './geo-model.js';
+import { citiesShown, iso2OfKey } from './cities.js';
+import { pinsOf } from './globe-gl.js';
 import { geoObservations } from './geo-observations.js';
 import { select } from './selection.js';
 import { $, reduceMotion, COLORS, S, reliefOn, status, visible, countryOf, nameOf, inRegion, INITIAL } from './geo-state.js';
@@ -248,6 +250,7 @@ export function draw() {
       ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fillStyle = COLORS.point; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke();
     }
   }
+  drawCitiesAndPins(ctx, proj);
   ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
   for (const [key, info] of S.places) {
     const c = countryOf(key);
@@ -449,3 +452,29 @@ export function bindCanvas() {
 
 export function setZoom(z) { S.anim = null; S.zoom = Math.max(1, Math.min(S.mode === 'globe' ? 8 : 10, z)); if (S.mode === 'map') clampPan(); requestDraw(); }
 export function resetView() { S.anim = null; S.zoom = 1; S.panX = 0; S.panY = 0; S.lon0 = INITIAL.lon0; S.lat0 = INITIAL.lat0; requestDraw(); }
+
+// Cities (layer «Ciudades», Natural Earth) and your pins, as on the MapLibre engine. The classic zoom (1 = home view)
+// is turned into MapLibre's scale so the same cities appear at the same closeness.
+function drawCitiesAndPins(ctx, proj) {
+  const seen = ([lon, lat]) => { const [x, y, c] = proj.project(lon, lat); return (proj.kind !== 'globe' || c > 0.05) && x >= 0 && y >= 0 && x <= S.w && y <= S.h; };
+  ctx.save();
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  const labels = [];
+  if (S.layers.has('ciudades') && S.cities) {
+    const z = 1.6 + Math.log2(S.zoom || 1);
+    for (const c of citiesShown(S.cities, z, { inView: seen, limit: 400, iso2: iso2OfKey(S.selected) })) {
+      const [x, y] = proj.project(c.lon, c.lat), r = c.capital === 2 ? 3.6 : c.capital ? 2.6 : 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = COLORS.city; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#0b1a2e'; ctx.stroke();
+      if (labels.length < 40) labels.push({ text: c.name, x: x + r + 3 + c.name.length * 3.25, y, px: c.pop, bold: c.capital === 2 });
+    }
+  }
+  for (const p of pinsOf(S.filtered)) {
+    if (!seen([p.lon, p.lat])) continue;
+    const [x, y] = proj.project(p.lon, p.lat);
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fillStyle = COLORS.pin; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    labels.unshift({ text: `📍 ${p.name}`, x: x + 8 + (p.name.length + 2) * 3.25, y, px: Infinity, bold: true });
+  }
+  ctx.fillStyle = COLORS.text; ctx.shadowColor = '#050b14'; ctx.shadowBlur = 3;
+  for (const l of withoutOverlap(labels, 3, [])) { ctx.font = `${l.bold ? 'bold ' : ''}11px system-ui, sans-serif`; ctx.fillText(l.text, l.x, l.y); }
+  ctx.restore();
+}

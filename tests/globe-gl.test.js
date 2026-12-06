@@ -84,14 +84,14 @@ test('motor del globo: el zoom de MapLibre que muestra el globo del tamaño del 
 test('motor del globo: nuestro estilo sólo usa datos en memoria (sin teselas, fuentes, iconos ni servicios de terceros)', async () => {
   const style = baseStyle({ countries: await countries(), graticule: [[[0, -90], [0, 90]]], colors: COLORS, projection: 'mercator' });
   assert.equal(style.projection.type, 'mercator');
-  assert.deepEqual(Object.keys(style.sources).sort(), ['arcs', 'countries', 'divisions', 'graticule', 'places', 'points']);
+  assert.deepEqual(Object.keys(style.sources).sort(), ['arcs', 'cities', 'countries', 'divisions', 'graticule', 'pins', 'places', 'points']);
   for (const s of Object.values(style.sources)) { assert.equal(s.type, 'geojson'); assert.equal(typeof s.data, 'object'); }
   assert.equal(style.sources.countries.promoteId, 'key');
   assert.equal(style.glyphs, undefined);
   assert.equal(style.sprite, undefined);
   assert.doesNotMatch(JSON.stringify(style), /https?:|blob:|data:/);
   // Same order as the classic canvas: countries, then connections, points and place bubbles on top.
-  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'divisions-line', 'hover-line', 'selected-line', 'arcs-dossier', 'arcs-channel', 'points', 'places']);
+  assert.deepEqual(style.layers.map(l => l.id), ['ocean', 'graticule', 'countries-fill', 'countries-night', 'borders', 'divisions-line', 'hover-line', 'selected-line', 'arcs-dossier', 'arcs-channel', 'cities', 'points', 'places', 'pins']);
   // Dashes of the channel connections in pixels, as on the canvas (MapLibre counts them in line widths).
   const dashed = style.layers.find(l => l.id === 'arcs-channel').paint;
   assert.deepEqual(dashed['line-dasharray'].map(d => d * dashed['line-width']), [5, 4]);

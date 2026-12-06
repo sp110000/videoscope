@@ -114,7 +114,10 @@ const STRUCTURED = {
       shares: list(3, { variantId: str(64), share: NUM(0, 100) }), note: str(1000) }),
     thumbnails: list(6, { id: str(64), name: str(60), result: str(300), dataUrl: v => typeof v === 'string' && v.length <= 1600000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) }) }
 };
-const PLACES = list(30, { key: v => typeof v === 'string' && /^geo:(country:[A-Z]{2}|area:[A-Z0-9]{3})$/.test(v), relation: ONE_OF(['tema']), note: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 500, at: ISO, by: ONE_OF(['usuario', 'asistente-ia']) });
+const PLACES = list(30, { key: v => typeof v === 'string' && /^geo:(country:[A-Z]{2}|area:[A-Z0-9]{3})$/.test(v), relation: ONE_OF(['tema']), note: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 500, at: ISO, by: ONE_OF(['usuario', 'asistente-ia']),
+  // 0.38.0: optional pin of the association on a Natural Earth city, with its own justification and source.
+  pin: obj({ city: v => Number.isSafeInteger(v) && v > 0, name: v => typeof v === 'string' && v.trim().length > 0 && v.length <= 80, lon: v => typeof v === 'number' && Math.abs(v) <= 180, lat: v => typeof v === 'number' && Math.abs(v) <= 90,
+    note: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 500, source: v => typeof v === 'string' && v.trim().length >= 3 && v.length <= 300, at: ISO, by: ONE_OF(['usuario', 'asistente-ia']) }) });
 Object.assign(STRUCTURED, {
   research: { ...STRUCTURED.research, goalId: str(64), places: PLACES },
   decision: { ...STRUCTURED.decision, hypothesisId: str(64), places: PLACES },

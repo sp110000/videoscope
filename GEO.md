@@ -250,6 +250,11 @@ Técnicas aplicadas:
 - **Casquetes polares:** MapLibre cierra cada polo (más allá de 85,05°) con el color de los rellenos que tocan el borde del mundo o, si no hay, con el fondo. Dos capas `polar-caps-n` y `polar-caps-s` (banda de 84,9° al borde, color constante por capa) continúan el relieve: el color medio de la fila de la imagen en ese borde, o el de la escala de alturas con el relieve detallado. Van sobre el relieve y bajo la retícula; con el terreno en 3D la orilla de la textura es uniforme y el casquete ya no sale en abanico.
 - **Ligereza:** rotación en pausa fuera de pantalla (`IntersectionObserver`), consulta del ratón limitada a un fotograma y `maxzoom` en las fuentes GeoJSON (países 6, retícula 4, divisiones 10).
 
+## Ciudades y pines (0.38.0)
+- **Datos:** Natural Earth 1:10m Populated Places (dominio público), reducido por `scripts/build-cities.mjs` a id, nombre (NAME_ES o NAME), longitud y latitud (milésimas de grado), MIN_ZOOM, ISO alfa-2, tipo de capital y POP_MAX. Fuente, versión y SHA-256 del GeoJSON de origen van en `docs/data/cities.json`. Se carga sólo con la capa o el formulario de pin (`cities.js`).
+- **Dibujo:** capa `cities` (círculos, filtro por zoom) y nombres en HTML como el resto (máximo 40, los más grandes a la vista) en MapLibre; en el clásico, el mismo criterio con el zoom traducido a la escala de MapLibre.
+- **Pines:** un campo opcional `pin` en la asociación de un objeto con un país (`places[]`): ciudad de Natural Earth de ese país, coordenadas, justificación, fuente, fecha y autor. La relación sigue siendo con el país; el pin sólo la precisa. `validPin` descarta pines incompletos (se dibuja sólo el país). Acciones `place.pin` (exige asociación previa, ciudad del mismo país, justificación y fuente) y `place.unpin`.
+
 ## Accesibilidad y navegación sin mapa
 - **«Ver sin mapa»** oculta el lienzo. Toda la funcionalidad sigue disponible en la tabla «Lugares con relaciones» (botones con `aria-pressed`) y en el panel de contexto.
 - **Teclado en el lienzo:**

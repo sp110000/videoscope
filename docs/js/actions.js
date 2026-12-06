@@ -16,6 +16,7 @@ export const ACTORS = { user: 'usuario', ai: 'asistente-ia', system: 'sistema' }
 /** Objects that can be associated with places, and the justification every association needs. */
 export const PLACEABLE_TYPES = ['research', 'decision', 'editorial-note', 'hypothesis', 'project'];
 const MAX_PLACES = 30;
+const pinCountry = key => /^geo:country:([A-Z]{2})$/.exec(String(key || ''))?.[1] || '';
 const placeEntry = (p, ctx, prefix = '') => ({ key: p.key, relation: 'tema', note: clip(`${prefix}${p.note}`, 500), at: ctx.now, by: ctx.actor });
 const placeFailures = places => {
   if (!Array.isArray(places)) return 'Los lugares no son válidos.';
@@ -219,6 +220,28 @@ export const ACTION_TYPES = {
     ],
     apply: (p, ctx) => { const r = ctx.get(p.recordId); return { save: [{ ...r, places: [...(r.places || []), placeEntry(p, ctx)] }] }; },
     summary: (p, ctx) => `«${clip(ctx.get?.(p.recordId)?.title || ctx.get?.(p.recordId)?.statement, 80)}» asociado a ${p.key}`
+  },
+  'place.pin': {
+    label: 'Fijar una asociación en una ciudad', sensitive: false,
+    criteria: [
+      (p, ctx) => (!(ctx.get?.(p.recordId)?.places || []).some(x => x.key === p.key) ? 'Primero asocia el objeto a ese país.' : null),
+      p => (!Number.isSafeInteger(p.city?.id) || !String(p.city?.name || '').trim() || !Number.isFinite(p.city?.lon) || !Number.isFinite(p.city?.lat) || Math.abs(p.city.lon) > 180 || Math.abs(p.city.lat) > 90 ? 'Elige una ciudad de la lista.' : null),
+      p => (p.city?.iso2 !== pinCountry(p.key) ? 'La ciudad no pertenece a ese país.' : null),
+      p => (String(p.note || '').trim().length < 3 ? 'Explica por qué el objeto se refiere a esa ciudad: sin justificación no se fija el lugar.' : null),
+      p => (String(p.source || '').trim().length < 3 ? 'Indica la fuente (enlace o referencia) que respalda esa ciudad.' : null)
+    ],
+    apply: (p, ctx) => {
+      const r = ctx.get(p.recordId);
+      const pin = { city: p.city.id, name: clip(p.city.name, 80), lon: p.city.lon, lat: p.city.lat, note: clip(p.note, 500), source: clip(p.source, 300), at: ctx.now, by: ctx.actor };
+      return { save: [{ ...r, places: r.places.map(x => (x.key === p.key ? { ...x, pin } : x)) }] };
+    },
+    summary: (p, ctx) => `«${clip(ctx.get?.(p.recordId)?.title || ctx.get?.(p.recordId)?.statement, 80)}» fijado en ${clip(p.city?.name, 80)} (${p.key})`
+  },
+  'place.unpin': {
+    label: 'Quitar la ciudad de una asociación', sensitive: false,
+    criteria: [(p, ctx) => (!(ctx.get?.(p.recordId)?.places || []).some(x => x.key === p.key && x.pin) ? 'Esa asociación no está fijada en una ciudad.' : null)],
+    apply: (p, ctx) => { const r = ctx.get(p.recordId); return { save: [{ ...r, places: r.places.map(x => { if (x.key !== p.key) return x; const { pin, ...rest } = x; return rest; }) }] }; },
+    summary: (p, ctx) => `Ciudad retirada de la asociación de «${clip(ctx.get?.(p.recordId)?.title, 80)}» con ${p.key}`
   },
   'place.unlink': {
     label: 'Quitar la asociación con un lugar', sensitive: false,

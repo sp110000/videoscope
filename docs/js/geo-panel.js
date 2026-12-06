@@ -11,6 +11,7 @@ import { $, el, button, fmt, STANCES, S, status, countryOf, nameOf, collapsible 
 import { selectPlace } from './geo-render.js';
 import { requireAccess } from './geo-access.js';
 import { newsBlock } from './geo-news-ui.js';
+import { citiesOf, iso2OfKey, loadCities, popLabel } from './cities.js';
 
 // ---------- list (navigation without the map) ----------
 export function renderList() {
@@ -100,7 +101,18 @@ export function dossierItem(r, record) {
     actions.append(b, button('Abrir', () => openResearch(record.id), 'button tertiary'));
   } else actions.append(button('Ver en el grafo', () => { select(record.id, 'geo'); openPanel('graph'); }, 'button tertiary'));
   actions.append(button('Quitar asociación', async () => { try { await perform('place.unlink', { recordId: record.id, key: r.place }); status('Asociación retirada.'); } catch (e) { status(e.message, true); } }, 'button tertiary'));
+  if (iso2OfKey(r.place)) {
+    if (r.pin) actions.append(button('Quitar la ciudad', async () => { try { await perform('place.unpin', { recordId: record.id, key: r.place }); status('Ciudad retirada: la asociación queda en el país.'); } catch (e) { status(e.message, true); } }, 'button tertiary'));
+    else {
+      const open = S.pinForm === `${record.id}|${r.place}`;
+      const b = button('📍 Fijar en una ciudad', () => { S.pinForm = open ? '' : `${record.id}|${r.place}`; renderPanel(); }, 'button tertiary');
+      b.setAttribute('aria-expanded', String(open));
+      actions.append(b);
+    }
+  }
+  if (r.pin) li.append(el('p', `📍 ${r.pin.name} · Justificación: ${r.pin.note} · Fuente: ${r.pin.source}${r.pin.at ? ` · ${fmt(r.pin.at)}` : ''}`, 'source-note geo-pin-note'));
   li.append(actions);
+  if (!r.pin && S.pinForm === `${record.id}|${r.place}`) li.append(pinForm(record, r.place));
   if (record.type === 'research' && S.expanded.has(record.id)) li.append(examineResearch(record));
   if (record.type === 'hypothesis') li.append(hypothesisBlock(record));
   if (record.type === 'decision') li.append(decisionBlock(record));
@@ -406,3 +418,32 @@ export function renderPanel() {
 }
 
 // ---------- controls ----------
+
+// Pin an association on a city: only cities of that country (Natural Earth), with a justification and a source. The
+// city is never guessed: the person chooses it and says why.
+function pinForm(record, key) {
+  const form = el('form', undefined, 'geo-pin-form');
+  form.noValidate = true;
+  const city = document.createElement('select'); city.id = 'geo-pin-city'; city.required = true;
+  city.append(new Option('Cargando ciudades…', ''));
+  const note = Object.assign(document.createElement('input'), { id: 'geo-pin-note', maxLength: 500, placeholder: 'Por qué este objeto trata de esa ciudad' });
+  const source = Object.assign(document.createElement('input'), { id: 'geo-pin-source', maxLength: 300, placeholder: 'Enlace o referencia que lo respalda' });
+  const save = Object.assign(document.createElement('button'), { type: 'submit', className: 'button', textContent: 'Fijar' });
+  form.append(field('Ciudad (Natural Earth)', city), field('Justificación', note), field('Fuente', source), save,
+    el('p', 'La asociación sigue en el país; la ciudad sólo la precisa. Sin justificación y fuente no se fija nada.', 'source-note'));
+  let list = [];
+  loadCities().then(all => {
+    list = citiesOf(all, iso2OfKey(key));
+    city.replaceChildren(new Option(list.length ? 'Elige una ciudad' : 'Natural Earth no tiene ciudades de este país', ''), ...list.map(c => new Option(`${c.name}${c.capital === 2 ? ' (capital)' : ''}${c.pop ? ` · ${popLabel(c.pop)}` : ''}`, String(c.id))));
+  }).catch(() => { city.replaceChildren(new Option('No se pudieron cargar las ciudades', '')); });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const c = list.find(x => String(x.id) === city.value);
+    try {
+      await perform('place.pin', { recordId: record.id, key, city: c ? { id: c.id, name: c.name, lon: c.lon, lat: c.lat, iso2: c.iso2 } : null, note: note.value, source: source.value });
+      S.pinForm = '';
+      status(`Fijado en ${c.name}.`);
+    } catch (error) { status(error.message, true); }
+  });
+  return form;
+}

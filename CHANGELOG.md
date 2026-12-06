@@ -2,6 +2,17 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.38.0] — 2026-12-06 — Publicada en `main` (caché v61)
+
+- **Capa «Ciudades (Natural Earth)»** en «Capas y filtros», en los dos motores. Apagada por defecto: sólo al marcarla se descarga `data/cities.json` (400 KB; 160 KB comprimidos) desde este mismo sitio, y queda en la caché para usarla sin conexión.
+  - 7342 ciudades y pueblos de Natural Earth 1:10m Populated Places (dominio público; versión, enlace y huella SHA-256 dentro del archivo; `scripts/build-cities.mjs` lo genera). Nombres en español cuando Natural Earth los trae.
+  - Aparecen más al acercar, según el zoom que sugiere Natural Earth; las capitales, más grandes. Con un país elegido, sus capitales de departamento salen antes. Como mucho 40 nombres a la vez, para no recargar el globo.
+  - Sólo ubican ciudades: no dicen nada de tu audiencia ni de dónde se grabó algo.
+- **Pines: fijar una asociación en una ciudad.** En el panel del país, cada objeto que asociaste tiene «📍 Fijar en una ciudad».
+  - Se elige una ciudad de ese país (lista de Natural Earth, por población). Hacen falta una justificación y una fuente: sin ellas no se fija nada. La ciudad nunca se adivina.
+  - El pin se ve en el globo y el mapa (punto rojo con su nombre), y en el panel con su justificación, fuente y fecha. «Quitar la ciudad» lo retira y la asociación sigue en el país.
+  - Acciones nuevas `place.pin` y `place.unpin` (registradas en el historial de acciones). El respaldo valida el pin (ciudad, coordenadas, justificación y fuente).
+
 ## [0.37.0] — 2026-12-06 — Publicada en `main` (caché v60)
 
 - **«Recordar mis capas en este dispositivo»** (☰ Capas, vista y lugares › Vista). Apagado por defecto.
