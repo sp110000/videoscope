@@ -313,7 +313,7 @@ Técnicas aplicadas:
     - ⟲, el Globo 3D y la auditoría de accesibilidad (que obligó a oscurecer el botón activo, por contraste);
     - al apagar el relieve detallado se apagan el terreno, el botón y la ayuda de teclado;
     - con el clásico, la opción está desactivada y lo explica.
-  - Esa prueba corre al final y sola (proyecto «terreno-3d» de `playwright.config.js`): el terreno dibujado por la WebGL por software de la CI carga tanto la CPU que hacía fallar por tiempo a las pruebas que corrían a la vez.
+  - Esa prueba y las dos del relieve detallado con MapLibre corren al final, una tras otra y sin nada más a la vez (proyecto «webgl-pesado» de `playwright.config.js`): dibujadas por la WebGL por software de la CI, cargan tanto sus dos núcleos que ellas y las pruebas que corrían a la vez fallaban por tiempo.
   - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos inclinados desde el globo, Bogotá y Monserrate con las calles y edificios de OpenFreeMap, giro con el teclado.
 
 ## Límites conocidos

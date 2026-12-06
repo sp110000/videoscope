@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-const TERRAIN = /terreno en 3D \(MapLibre\)/;
+// The heaviest WebGL tests (detailed relief and 3D terrain, drawn by software in the tests).
+const HEAVY_GL = /relieve detallado \(MapLibre\)|relieve detallado sobre el mapa de calles|terreno en 3D \(MapLibre\)/;
 
 export default defineConfig({
   testDir: './tests/browser',
@@ -8,14 +9,14 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:4173', browserName: 'chromium', serviceWorkers: 'block' },
   projects: [
     // Every spec with the classic (canvas) engine of the Globe and the Map 2D chosen.
-    // (Except the 3D terrain, which runs last and alone: see «terreno-3d».)
-    { name: 'clasico', grepInvert: TERRAIN, use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'videoscope:globe-engine', value: 'classic' }] }] } } },
+    // (Except the heaviest WebGL tests, which run last and alone: see «webgl-pesado».)
+    { name: 'clasico', grepInvert: HEAVY_GL, use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'videoscope:globe-engine', value: 'classic' }] }] } } },
     // The specs that go through the Globe, the Map 2D and «Calles» again with the default engine, «Automático», which is
     // MapLibre in this Chromium: both engines must pass them.
     { name: 'maplibre', testMatch: ['geo.spec.js', 'earth.spec.js', 'geo-audience.spec.js', 'geo-news.spec.js', 'streets.spec.js', 'a11y.spec.js', 'acceptance.spec.js', 'own-analytics.spec.js'] },
-    // The 3D terrain drawn by software WebGL loads the CPU so much that tests running next to it time out: it runs
-    // after all the others, on its own.
-    { name: 'terreno-3d', testMatch: ['globe-gl.spec.js'], grep: TERRAIN, dependencies: ['clasico', 'maplibre'] }
+    // The detailed relief and the 3D terrain, drawn by software WebGL, load the CPU so much that they and the tests
+    // running next to them time out on the CI's two cores: they run after all the others, one after another.
+    { name: 'webgl-pesado', testMatch: ['globe-gl.spec.js'], grep: HEAVY_GL, dependencies: ['clasico', 'maplibre'] }
   ],
   webServer: [
     { command: 'python3 -m http.server 4173 --directory docs', port: 4173, reuseExistingServer: !process.env.CI },
