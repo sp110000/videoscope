@@ -13,7 +13,7 @@ Sistema operativo de inteligencia y crecimiento para creadores de video. Es una 
   - sincronizados con el grafo y el centro de mando ([GEO.md](GEO.md));
   - calles de OpenStreetMap (OpenFreeMap o VersaTiles, gratuitos y sin clave), cargadas sólo al pedirlas: con el motor MapLibre, como capa del propio globo y del Mapa 2D hasta el nivel de calle («Calles» es un atajo a esa capa); con el clásico, en la vista «Calles»;
   - departamentos, estados y provincias del país elegido (Natural Earth 1:10m, dominio público, servidos por este sitio), en los dos motores;
-  - relieve: básico (Natural Earth, de este sitio, sin conexión) y, con el motor MapLibre, detallado al acercar (alturas de 30 m de Mapterhorn, gratuito y de código abierto, sólo al pedirlo), también bajo las calles;
+  - relieve: básico (Natural Earth, de este sitio, sin conexión) y, con el motor MapLibre, detallado al acercar (alturas de 30 m de Mapterhorn, gratuito y de código abierto, sólo al pedirlo), también bajo las calles, y terreno en 3D que se inclina y se gira (las mismas alturas);
   - motor MapLibre (WebGL) con la misma base propia y sin terceros, predeterminado («Automático») cuando el navegador dibuja WebGL con aceleración; el motor clásico (canvas, sin WebGL) sigue como respaldo automático y como opción.
 - **Descubrir y Canales:**
   - YouTube Data API v3 con la clave del usuario: filtros enviados a la API, paginación, procedencia y cuota observada;

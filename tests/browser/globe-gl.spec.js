@@ -438,3 +438,83 @@ test('relieve detallado con el motor clásico: desactivado, y dice por qué', as
   await expect(page.locator('#geo-status')).toContainText('Relieve cargado');
   expect(calls).toEqual([]);
 });
+
+// ---------- 3D terrain (0.36.0): the same Mapterhorn heights (answered by the test) lift the ground ----------
+test('terreno en 3D (MapLibre): nada se pide hasta activarlo; trae el relieve detallado, inclina y gira (botón y teclado) y vuelve a plano', async ({ page }) => {
+  test.setTimeout(180_000);
+  // Small: the tests' WebGL is drawn by software, and a tilted terrain is the slowest thing it draws.
+  await page.setViewportSize({ width: 900, height: 700 });
+  await withEngine(page, 'gl');
+  const csp = [];
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
+  const calls = await mapterhorn(page, () => 3000); // flat, at 3000 m: the colour of that height everywhere
+  await page.goto('/#map');
+  await globeSurface(page);
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  const terrain = page.locator('#geo-terrain'), tilt = page.locator('#geo-tilt'), canvas = page.locator('#geo-gl canvas.maplibregl-canvas');
+  await openVista(page);
+  await expect(terrain).not.toBeChecked();
+  await expect(terrain).toBeEnabled();
+  await expect(page.locator('#geo-terrain-note')).toContainText('Levanta las montañas con las mismas alturas del relieve detallado');
+  await expect(tilt).toBeHidden();
+  expect(calls).toEqual([]);
+  // It brings the detailed relief (and the basic one) whose heights it uses.
+  await terrain.check();
+  await expect(page.locator('#geo-relief-detail')).toBeChecked();
+  await expect(page.locator('#geo-relief')).toBeChecked();
+  await expect(page.locator('#geo-status')).toContainText('Terreno en 3D');
+  await page.locator('#geo-drawer-toggle').click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  for (const url of calls) expect(url).toMatch(/^https:\/\/tiles\.mapterhorn\.com\/([0-9]|1[0-2])\/\d+\/\d+\.webp$/);
+  // Turning it on tilts the view once: the «3D» button shows it, and the canvas tells keyboard users how to tilt.
+  await expect(tilt).toBeVisible();
+  await expect(tilt).toHaveAttribute('aria-pressed', 'true');
+  await expect(canvas).toHaveAttribute('aria-label', /Mayúsculas y las flechas arriba y abajo: inclinar/);
+  // Looking straight down again (the button) and closer (from far, the flat Mercator world fills even a tilted view):
+  // the ground everywhere, also in the top corner.
+  await tilt.click();
+  await expect(tilt).toHaveAttribute('aria-pressed', 'false');
+  for (let i = 0; i < 8; i += 1) { await page.click('#geo-zoom-in'); await page.waitForTimeout(350); } // (one level each)
+  const corner = async () => { // the top corner of the map, under the toolbar that floats over it
+    const bar = page.locator('.geo-toolbar');
+    await bar.evaluate(e => { e.style.visibility = 'hidden'; }); // (CSSOM: the page's CSP rightly refuses a <style> tag)
+    try { return await surfacePixel(page, 0.97, 0.03); } finally { await bar.evaluate(e => { e.style.visibility = ''; }); }
+  };
+  await expect.poll(async () => near(await corner(), [170, 146, 125], 20)).toBe(true);
+  // Tilted to the limit with Shift + ↑: the horizon comes into view, with the sky above it.
+  await canvas.focus();
+  // (10° per press, up to 75°; the software WebGL of the tests can drop a press while it draws, so it presses on.)
+  await expect.poll(async () => { await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(400); return near(await corner(), [170, 146, 125], 20); },
+    { timeout: 40_000 }).toBe(false);
+  await expect(tilt).toHaveAttribute('aria-pressed', 'true');
+  // Turned with Shift + ←, then ⟲: the initial view, looking down with the north up.
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.click('#geo-reset');
+  await expect(tilt).toHaveAttribute('aria-pressed', 'false');
+  // The Globe 3D too: it starts looking down and tilts with the button.
+  await page.click('[data-geo-mode="globe"]');
+  await expect(page.locator('#geo-gl')).toHaveAttribute('data-projection', 'globe');
+  await expect(tilt).toHaveAttribute('aria-pressed', 'false');
+  await tilt.click();
+  await expect(tilt).toHaveAttribute('aria-pressed', 'true');
+  expect(await auditView(page)).toEqual([]);
+  // Without the detailed relief there is no terrain: tilting goes away with it.
+  await openVista(page);
+  await page.locator('#geo-relief-detail').uncheck();
+  await expect(terrain).not.toBeChecked();
+  await page.locator('#geo-drawer-toggle').click();
+  await expect(tilt).toBeHidden();
+  await expect(canvas).not.toHaveAttribute('aria-label', /Mayúsculas/);
+  expect(csp).toEqual([]);
+});
+
+test('terreno en 3D con el motor clásico: desactivado, sin botón «3D» y sin pedir nada', async ({ page }) => {
+  await withEngine(page, 'classic');
+  const calls = await mapterhorn(page, () => 0);
+  await page.goto('/#globe');
+  await openVista(page);
+  await expect(page.locator('#geo-terrain')).toBeDisabled();
+  await expect(page.locator('#geo-terrain-note')).toHaveText('Necesita el motor MapLibre (WebGL).');
+  await expect(page.locator('#geo-tilt')).toBeHidden();
+  expect(calls).toEqual([]);
+});

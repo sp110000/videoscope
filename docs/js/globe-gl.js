@@ -146,6 +146,38 @@ export function demBefore(layers) {
 /** Opacity of our Natural Earth relief image: with the detailed relief it gives way to it as soon as one zooms in. */
 export const reliefOpacity = detailed => (detailed ? ['interpolate', ['linear'], ['zoom'], 3, 1, 5, 0] : 1);
 
+// ---------- 3D terrain (0.36.0): the same Mapterhorn heights lift the ground, and the view can be tilted ----------
+/**
+ * Second source of the same tiles, for the terrain mesh: MapLibre draws better with one source for the colour and the
+ * shading and another for the terrain. Same URLs: the browser reuses what it already downloaded (Mapterhorn lets its
+ * tiles be cached for a week).
+ */
+export const TERRAIN_SOURCE = 'dem-terrain';
+export const terrainSource = () => demSource();
+/** Heights × 1.5: the Andes or the Alps read as mountains from a country's view; closer in they still look natural. */
+export const TERRAIN_EXAGGERATION = 1.5;
+export const terrainSpec = () => ({ source: TERRAIN_SOURCE, exaggeration: TERRAIN_EXAGGERATION });
+/** Tilt of the «3D» button (degrees from looking straight down) and the most one can tilt by hand. */
+export const TILT = 60;
+export const MAX_PITCH = 75;
+
+/**
+ * The sky. Without the terrain, MapLibre's own colours (none of them show while the view looks straight down) and the
+ * soft atmosphere around the globe, like the classic halo, fading out when zooming in. With the terrain, a sky and a
+ * haze in the blues of our ocean, so the far mountains fade into it instead of into white.
+ */
+export function skyStyle(terrain = false) {
+  return {
+    'sky-color': terrain ? '#16365a' : '#88C6FC',
+    'horizon-color': terrain ? '#8fb3d6' : '#ffffff',
+    'fog-color': terrain ? '#6f93b8' : '#ffffff',
+    'fog-ground-blend': terrain ? 0.6 : 0.5,
+    'horizon-fog-blend': 0.8,
+    'sky-horizon-blend': 0.8,
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]
+  };
+}
+
 export function baseStyle({ countries, graticule, colors, projection = 'globe' }) {
   const none = ['==', ['get', 'key'], ''];
   const paint = streetsPaint(false);
@@ -153,8 +185,7 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
     version: 8,
     name: 'VideoScope · Natural Earth',
     projection: { type: projection },
-    // A soft atmosphere around the globe, like the classic halo; it fades out when zooming in.
-    sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
+    sky: skyStyle(false),
     sources: {
       countries: { type: 'geojson', data: countriesGeoJSON(countries), promoteId: 'key' },
       graticule: { type: 'geojson', data: linesGeoJSON(graticule) },

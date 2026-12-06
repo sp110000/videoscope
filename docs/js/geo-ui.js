@@ -56,8 +56,10 @@ export function buildControls() {
   if (relief) relief.addEventListener('change', async () => {
     S.relief.on = relief.checked;
     if (S.relief.on && !S.relief.src) {
-      status('Cargando el relieve (250 KB, desde este mismo sitio)…');
-      try { await loadRelief(); status('Relieve cargado: Natural Earth 1:50m, dominio público.'); }
+      const loading = 'Cargando el relieve (250 KB, desde este mismo sitio)…';
+      status(loading);
+      // «Cargado» only if nothing else was said meanwhile (the detailed relief or the 3D terrain, which turn it on).
+      try { await loadRelief(); if ($('geo-status')?.textContent === loading) status('Relieve cargado: Natural Earth 1:50m, dominio público.'); }
       catch { S.relief.on = relief.checked = false; status('No se pudo cargar el relieve.', true); }
     }
     renderLegend(); requestDraw();

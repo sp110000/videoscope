@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, DEM_CREDIT, DEM_HOST, demBefore, demLayers, demSource, divisionsGeoJSON, RELIEF_COLORS, reliefOpacity, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, streetsPaint, unwrap, writeEngine } from '../docs/js/globe-gl.js';
+import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, DEM_CREDIT, DEM_HOST, demBefore, demLayers, demSource, divisionsGeoJSON, RELIEF_COLORS, reliefOpacity, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, skyStyle, streetsPaint, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, terrainSource, terrainSpec, TILT, MAX_PITCH, unwrap, writeEngine } from '../docs/js/globe-gl.js';
 import { decodeCountries, decodeDivisions, labelFits, pointInCountry, withoutOverlap } from '../docs/js/geo.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -309,4 +309,27 @@ test('relieve detallado: la imagen de Natural Earth le cede el sitio al acercar;
   assert.deepEqual(e.slice(0, 3), ['interpolate', ['linear'], ['zoom']]);
   assert.equal(e[4], 1);
   assert.equal(e.at(-1), 0);
+});
+
+test('terreno en 3D: una segunda fuente con las mismas teselas de Mapterhorn, sólo para la malla del terreno', () => {
+  const src = terrainSource();
+  assert.deepEqual(src, demSource(), 'las mismas URL: el navegador reutiliza lo ya descargado');
+  assert.notEqual(src, demSource(), 'un objeto propio por fuente');
+  assert.equal(TERRAIN_SOURCE, 'dem-terrain');
+  assert.notEqual(TERRAIN_SOURCE, demLayers()[0].source, 'MapLibre pide fuentes distintas para el sombreado y el terreno');
+  assert.deepEqual(terrainSpec(), { source: 'dem-terrain', exaggeration: TERRAIN_EXAGGERATION });
+  assert.ok(TERRAIN_EXAGGERATION >= 1 && TERRAIN_EXAGGERATION <= 2, 'algo exagerado, pero sin deformar las montañas');
+  assert.ok(TILT > 0 && TILT <= MAX_PITCH && MAX_PITCH <= 85, 'MapLibre no inclina más de 85°');
+});
+
+test('terreno en 3D: el cielo cambia sólo con el terreno y vuelve exactamente al de antes', () => {
+  const flat = skyStyle(false), terrain = skyStyle(true);
+  assert.deepEqual(Object.keys(terrain).sort(), Object.keys(flat).sort(), 'al apagarlo se reponen todas las propiedades');
+  // Without the terrain: MapLibre's default colours and our atmosphere, the same as before 0.36.0.
+  assert.deepEqual(flat, { 'sky-color': '#88C6FC', 'horizon-color': '#ffffff', 'fog-color': '#ffffff', 'fog-ground-blend': 0.5, 'horizon-fog-blend': 0.8, 'sky-horizon-blend': 0.8,
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] });
+  assert.deepEqual(baseStyle({ countries: [], graticule: [], colors: COLORS }).sky, flat);
+  assert.deepEqual(terrain['atmosphere-blend'], flat['atmosphere-blend']);
+  for (const k of ['sky-color', 'horizon-color', 'fog-color']) assert.match(terrain[k], /^#[0-9a-f]{6}$/);
+  assert.notEqual(terrain['fog-color'], flat['fog-color'], 'la bruma lejana no es blanca');
 });

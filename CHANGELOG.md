@@ -2,6 +2,23 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.36.0] — 2026-12-06 — Publicada en `main` (caché v59)
+
+- **Terreno en 3D (motor MapLibre).** Nueva opción en «☰ Capas, vista y lugares» › Vista, bajo el relieve detallado: «Terreno en 3D: inclinar y girar (Mapterhorn)».
+  - Las montañas se levantan con las mismas alturas del relieve detallado (exageradas × 1,5), y encima se ven los países, las divisiones, las burbujas, los nombres y, con la capa, las calles y sus edificios.
+  - Al activarlo la vista se inclina una vez. Se inclina y se gira con el nuevo botón «3D» (bajo + − ⟲), arrastrando con el botón derecho o con Ctrl, con dos dedos, o con Mayúsculas y las flechas. El botón y ⟲ vuelven a mirar desde arriba con el norte arriba.
+  - Hasta 75° de inclinación: de cerca se ve el horizonte, con un cielo y una bruma en los azules del océano del globo.
+  - Sin el terreno, todo sigue como antes: sin inclinación ni giro y con el mismo cielo.
+- **Datos y privacidad:** las mismas teselas de Mapterhorn que el relieve detallado (el navegador reutiliza lo ya descargado), sin hosts nuevos ni cambios en la política de seguridad. Apagado por defecto, no se recuerda al recargar y necesita el relieve detallado: marcarlo lo activa y apagarlo apaga el terreno. Con el motor clásico aparece desactivado y explica por qué.
+- **Arreglo:** al activar el relieve detallado (o el terreno) con el relieve básico aún sin cargar, el aviso «Relieve cargado» tapaba el del relieve detallado. Ahora sólo aparece si no se dijo nada después.
+- **Accesibilidad:** el botón «3D» indica con `aria-pressed` si la vista está inclinada, con contraste suficiente (la auditoría detectó 3,3:1 en el primer color y se oscureció). El nombre accesible del mapa explica el teclado mientras el terreno está activo.
+- **Pruebas:**
+  - unitarias: fuente del terreno, exageración, límites de inclinación y el cielo con terreno y sin él;
+  - de navegador, con alturas sintéticas (nunca el servicio real): nada se pide antes de activarlo, el botón y el teclado inclinan y giran, aparece el cielo al inclinar (color medido en pantalla), ⟲, Globo 3D, accesibilidad, apagado y estado en el clásico.
+  - Pasan 229 unitarias y 147 de navegador.
+  - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos, y Bogotá y Monserrate con las calles de OpenFreeMap.
+- Ayuda, privacidad, GEO.md, SECURITY.md, README, PRUEBAS.md y CHANGELOG actualizados.
+
 ## [0.35.0] — 2026-12-06 — Publicada en `main` (caché v58)
 
 - **Relieve detallado al acercar (motor MapLibre).** Nueva opción en «☰ Capas, vista y lugares» › Vista, bajo «Relieve».

@@ -14,7 +14,7 @@ import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js'
 import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
 import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -65,7 +65,7 @@ function zoomFor(factor = 1, lat = INITIAL.lat0) {
   return Math.max(0, base + Math.log2(factor));
 }
 /** Home view, as in the classic engine: centred on 66° W, 8° N. */
-const home = () => ({ center: [INITIAL.lon0, INITIAL.lat0], zoom: zoomFor() });
+const home = () => ({ center: [INITIAL.lon0, INITIAL.lat0], zoom: zoomFor(), pitch: 0, bearing: 0 });
 
 // ---------- what the S.gl hooks do ----------
 function refresh() { if (!G.frame) G.frame = requestAnimationFrame(paint); }
@@ -90,6 +90,7 @@ function paint() {
   syncStreets();
   syncRelief();
   syncDem();
+  syncTerrain();
   syncData();
   syncLabels();
   if (S.autoRotate && S.mode === 'globe') startSpin(); else stopSpin();
@@ -199,7 +200,8 @@ const API = { refresh, focus, zoom, reset, center };
 
 function labelCanvas() {
   const p = STREET_PROVIDERS[readPrefs().provider];
-  G.map.getCanvas().setAttribute('aria-label', ST.applied ? `Mapa de calles de OpenStreetMap (${p.label}) sobre el ${S.mode === 'globe' ? 'Globo' : 'Mapa 2D'}, con tus lugares. ${TITLE[S.mode].replace(/^[^.]*\. /, '')}` : TITLE[S.mode]);
+  const tilt = G.map.getTerrain() ? ' Con el terreno en 3D, Mayúsculas y las flechas arriba y abajo: inclinar; a los lados: girar.' : '';
+  G.map.getCanvas().setAttribute('aria-label', `${ST.applied ? `Mapa de calles de OpenStreetMap (${p.label}) sobre el ${S.mode === 'globe' ? 'Globo' : 'Mapa 2D'}, con tus lugares. ${TITLE[S.mode].replace(/^[^.]*\. /, '')}` : TITLE[S.mode]}${tilt}`);
 }
 
 function setProjection() {
@@ -265,10 +267,77 @@ function syncDem() {
 }
 function glDem(on) {
   DEM.on = on;
+  if (!on && T3.on) { T3.on = false; T3.tiltOnce = false; syncTerrainOption(); } // the terrain needs these heights
   const relief = $('geo-relief');
   if (on && relief && !relief.checked) { relief.checked = true; relief.dispatchEvent(new Event('change')); } // loads the basic one too
   if (on) status(navigator.onLine === false ? 'Sin conexión: el relieve detallado necesita internet. Se ve el relieve básico de este sitio.' : 'Relieve detallado: las alturas se descargan de Mapterhorn mientras miras y se dibujan en tu navegador.', navigator.onLine === false);
   syncDemOption();
+  refresh();
+}
+
+// ---------- 3D terrain: the detailed relief's heights lift the ground; tilting and turning come with it ----------
+// Off on every visit, as the detailed relief it needs. Only while it shows can the view be tilted or turned (mouse:
+// right button or Ctrl + drag; touch: two fingers; keyboard: Shift + arrows; or the «3D» button).
+const T3 = { on: false, tiltOnce: false };
+function syncTerrain() {
+  const map = G.map, want = T3.on && !!DEM.key, has = !!map.getTerrain();
+  if (want !== has) {
+    if (want) {
+      if (!map.getSource(TERRAIN_SOURCE)) map.addSource(TERRAIN_SOURCE, terrainSource());
+      map.setTerrain(terrainSpec());
+    } else {
+      map.setTerrain(null);
+      if (map.getSource(TERRAIN_SOURCE)) map.removeSource(TERRAIN_SOURCE);
+      if (isTilted()) map.easeTo({ pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 400 }); // back to looking down, north up
+    }
+    map.setSky(skyStyle(want));
+    tilting(want);
+    labelCanvas();
+  }
+  // Turning it on tilts the view once, so the change shows.
+  if (want && T3.tiltOnce) { T3.tiltOnce = false; if (!isTilted()) map.easeTo({ pitch: TILT, duration: reduceMotion() ? 0 : 900 }); }
+  syncTiltButton();
+}
+function tilting(on) {
+  const map = G.map;
+  map.dragRotate[on ? 'enable' : 'disable']();
+  map.touchPitch[on ? 'enable' : 'disable']();
+  map.keyboard[on ? 'enableRotation' : 'disableRotation']();
+  map.touchZoomRotate[on ? 'enableRotation' : 'disableRotation']();
+}
+const isTilted = () => !!G.map && (G.map.getPitch() > 0.5 || Math.abs(G.map.getBearing()) > 0.5);
+/** The «3D» button under + − ⟲: tilts the view, or brings it back to looking down with the north up. */
+function tiltButton() {
+  let b = $('geo-tilt');
+  if (b) return b;
+  const buttons = document.querySelector('#geo-stage .geo-zoom');
+  if (!buttons) return null;
+  b = el('button', '3D', 'geo-tilt'); b.id = 'geo-tilt'; b.type = 'button'; b.hidden = true;
+  b.setAttribute('aria-label', 'Vista inclinada del terreno en 3D');
+  b.addEventListener('click', () => {
+    const map = G.map;
+    if (!map?.getTerrain()) return;
+    G.pausedUntil = performance.now() + 8000;
+    map.easeTo(isTilted() ? { pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 600 } : { pitch: TILT, duration: reduceMotion() ? 0 : 600 });
+  });
+  buttons.append(b);
+  return b;
+}
+function syncTiltButton() {
+  const b = tiltButton();
+  if (!b) return;
+  const on = !!S.gl && !!G.map?.getTerrain(), tilted = on && isTilted();
+  b.hidden = !on;
+  b.setAttribute('aria-pressed', String(tilted));
+  b.title = tilted ? 'Volver a mirar desde arriba, con el norte arriba' : 'Inclinar la vista para ver el terreno en 3D';
+}
+function glTerrain(on) {
+  T3.on = on; T3.tiltOnce = on;
+  if (on && !DEM.on) glDem(true); // its heights (and the relief, which glDem checks)
+  if (on) status(navigator.onLine === false
+    ? 'Sin conexión: el terreno en 3D necesita internet (las alturas de Mapterhorn).'
+    : 'Terreno en 3D: acerca la vista para ver las montañas. Para inclinar o girar, arrastra con el botón derecho (o Ctrl y arrastrar), con dos dedos, con Mayúsculas y las flechas, o usa el botón «3D».', navigator.onLine === false);
+  syncTerrainOption();
   refresh();
 }
 
@@ -391,6 +460,7 @@ function activate() {
   if (ST.applied) setMapCredits('gl', [...STREET_PROVIDERS[readPrefs().provider].credits, FIX_THE_MAP, NE_CREDIT]);
   setProjection(); // now, not on the next frame: a focus that follows (onView) must not be undone by it
   if (G.handover) { G.handover = false; if (S.selected) focus(S.selected); else fromClassic(); }
+  syncTiltButton();
   refresh();
 }
 function deactivate() {
@@ -400,6 +470,7 @@ function deactivate() {
   setMapCredits('gl', null);
   stopSpin();
   hoverTip(null);
+  syncTiltButton();
   if (was) requestDraw(); // the classic canvas draws again
 }
 
@@ -413,6 +484,7 @@ function fail(message) {
   G.map = null; G.ready = false; G.loading = false;
   ST.gen += 1; ST.applied = ''; ST.loading = ''; ST.ids = []; ST.sources = [];
   DEM.on = false; DEM.key = ''; DEM.opacity = ''; setMapCredits('dem', null);
+  T3.on = false; T3.tiltOnce = false;
   const b = box(); b.hidden = true; b.replaceChildren(); delete b.dataset.ready;
   deactivate();
   // «Automático» falls back quietly (the note in «Vista» says why); MapLibre chosen explicitly says it in the status.
@@ -440,6 +512,7 @@ function bind(map) {
   map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
   map.on('zoom', () => { if (S.gl) { syncLabels(); syncDem(); } }); // numbers appear from 1.4× the home view, as on the classic globe
+  map.on('moveend', () => { if (S.gl) syncTiltButton(); }); // tilted or not, after any drag, key or button
   const canvas = map.getCanvas();
   // Announced like the classic canvas: an interactive globe or map that takes the arrow keys.
   canvas.setAttribute('role', 'application');
@@ -474,7 +547,7 @@ async function start() {
   try {
     map = G.map = new lib.Map({
       container: host, style: baseStyle({ countries: S.countries, graticule: GRATICULE, colors: COLORS, projection: mode === 'globe' ? 'globe' : 'mercator' }),
-      ...home(), minZoom: 0, maxZoom: MAX_ZOOM, attributionControl: false, doubleClickZoom: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+      ...home(), minZoom: 0, maxZoom: MAX_ZOOM, maxPitch: MAX_PITCH, attributionControl: false, doubleClickZoom: false, dragRotate: false, pitchWithRotate: true, touchPitch: false,
       pixelRatio: Math.min(2, window.devicePixelRatio || 1), fadeDuration: 0, locale: { 'Map.Title': TITLE[mode] },
       canvasContextAttributes: { failIfMajorPerformanceCaveat: strict() }
     });
@@ -530,6 +603,7 @@ function syncOptions() {
   note.classList.toggle('error', !!G.failed && G.engine === 'gl');
   syncStreetsOption();
   syncDemOption();
+  syncTerrainOption();
 }
 function buildOptions() {
   if ($('geo-engine')) return;
@@ -565,12 +639,27 @@ function buildOptions() {
     box.addEventListener('change', () => glDem(box.checked));
     const label = el('label', undefined, 'check'); label.append(box, ' Relieve detallado al acercar (Mapterhorn)');
     const hint = el('p', '', 'source-note'); hint.id = 'geo-relief-detail-note';
-    relief.closest('label').after(label, hint);
+    // The 3D terrain, right under the detailed relief whose heights it uses.
+    const t = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'geo-terrain' });
+    t.addEventListener('change', () => glTerrain(t.checked));
+    const tLabel = el('label', undefined, 'check'); tLabel.append(t, ' Terreno en 3D: inclinar y girar (Mapterhorn)');
+    const tHint = el('p', '', 'source-note'); tHint.id = 'geo-terrain-note';
+    relief.closest('label').after(label, hint, tLabel, tHint);
     // Without the relief there is no detailed relief either.
     relief.addEventListener('change', () => { if (!relief.checked && DEM.on) glDem(false); });
   }
   syncStreetsOption();
   syncDemOption();
+}
+
+function syncTerrainOption() {
+  const box = $('geo-terrain'), hint = $('geo-terrain-note');
+  if (!box) return;
+  box.checked = T3.on;
+  box.disabled = !wanted();
+  hint.textContent = wanted()
+    ? 'Levanta las montañas con las mismas alturas del relieve detallado (lo activa). Inclina o gira con el botón «3D», arrastrando con el botón derecho o con dos dedos, o con Mayúsculas y las flechas. Exige más a la tarjeta gráfica.'
+    : 'Necesita el motor MapLibre (WebGL).';
 }
 
 function syncDemOption() {

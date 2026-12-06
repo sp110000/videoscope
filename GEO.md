@@ -194,6 +194,21 @@ Paso 3 del plan: las calles y las divisiones del país dejan de ser un mapa apar
 - **Aviso:** con el relieve básico y el motor MapLibre, al pasar del zoom 5 el estado sugiere una vez activar el detallado.
 - **Clic:** con el relieve detallado y a partir del zoom 7, un clic no selecciona país, igual que con las calles.
 
+### Terreno en 3D (0.36.0, sólo motor MapLibre)
+- **Dónde:** «☰ Capas, vista y lugares» › Vista › «Terreno en 3D: inclinar y girar (Mapterhorn)», bajo el relieve detallado. Apagado por defecto y no se recuerda al recargar. Marcarlo enciende también el relieve detallado (y el básico), porque usa sus mismas alturas; apagar cualquiera de los dos lo apaga.
+- **Qué hace:** MapLibre levanta el suelo con esas alturas (`setTerrain`, exageración × 1,5) y todo lo nuestro se dibuja encima: países, fronteras, divisiones, conexiones, burbujas, nombres y, si está la capa, las calles con sus edificios. Al activarlo la vista se inclina una vez (60°) para que se note. Las montañas se ven a partir de la vista de un país; de lejos el planeta es casi liso, incluso exagerado.
+- **Inclinar y girar** (sólo con el terreno activo; sin él, el mapa sigue mirando desde arriba con el norte arriba, como siempre):
+  - botón «3D» bajo + − ⟲: inclina la vista o vuelve a mirar desde arriba con el norte arriba (`aria-pressed` dice si está inclinada);
+  - ratón: arrastrar con el botón derecho, o con Ctrl;
+  - pantalla táctil: dos dedos;
+  - teclado, con el mapa enfocado: Mayúsculas y ↑ ↓ inclinan, Mayúsculas y ← → giran (el nombre accesible del mapa lo dice);
+  - ⟲ y el cambio entre Globo 3D y Mapa 2D vuelven a la vista inicial, sin inclinación.
+- **Hasta dónde:** 75° como máximo. Inclinado y cerca se ve el horizonte; el cielo y la bruma lejana van en los azules de nuestro océano (`skyStyle(true)` en `globe-gl.js`). Al apagar el terreno se reponen exactamente el cielo y la atmósfera de antes (`skyStyle(false)`).
+- **Datos:** las mismas teselas de Mapterhorn que el relieve detallado, en una segunda fuente (`dem-terrain`), como recomienda MapLibre para no mezclar el sombreado con el terreno. Mapterhorn permite guardarlas una semana en caché (`Cache-Control: public, max-age=604800`), así que el navegador reutiliza lo ya descargado. No hay hosts nuevos ni cambios en la CSP.
+- **Coste:** exige más a la tarjeta gráfica que la vista plana, sobre todo muy inclinado (se ven y descargan más zonas hacia el horizonte).
+- **Sin conexión:** como el relieve detallado, se apaga (vuelve a mirar desde arriba) y vuelve solo al recuperar la conexión.
+- **Clic:** igual que con el relieve detallado: a partir del zoom 7 un clic no selecciona país.
+
 ### Relieve básico en el motor clásico (0.35.0)
 El motor clásico no puede usar las alturas (no tiene WebGL), pero ya no se ve pixelado. Antes pintaba el disco entero a 900 px como máximo y lo ampliaba. Ahora pinta sólo la parte visible del globo, a la resolución de la pantalla (hasta 1100×1100 en reposo y 480×480 en movimiento), con interpolación bilineal (`paintOrthographic` con ventana y `smooth`). De cerca sigue borroso, porque la imagen tiene unos 20 km por píxel, pero ya no hay bloques.
 
@@ -288,6 +303,17 @@ Técnicas aplicadas:
     - sobre las calles, la sombra de una ladera se ve encima del suelo del proveedor (la prueba falla sin el arreglo);
     - con el clásico, la opción está desactivada y lo explica.
   - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos y sierra de Perijá desde el globo hasta el zoom 12, y sobre el mapa de calles de OpenFreeMap.
+- Terreno en 3D (0.36.0):
+  - `tests/globe-gl.test.js`: segunda fuente con las mismas teselas (y distinta de la del sombreado), exageración e inclinación dentro de límites, y el cielo con terreno y sin él (sin él, el mismo de antes, con las mismas propiedades para poder reponerlo);
+  - `tests/browser/globe-gl.spec.js`, con alturas sintéticas (nunca el servicio real):
+    - nada se pide hasta marcarlo, y marcarlo enciende el relieve detallado y el básico;
+    - sólo teselas de Mapterhorn hasta el zoom 12, sin violaciones de CSP;
+    - el botón «3D» aparece, la vista se inclina una vez y el nombre accesible explica el teclado;
+    - mirando desde arriba, la esquina superior es suelo; inclinada al máximo con Mayúsculas y ↑, aparece el cielo (color medido en pantalla);
+    - ⟲, el Globo 3D y la auditoría de accesibilidad (que obligó a oscurecer el botón activo, por contraste);
+    - al apagar el relieve detallado se apagan el terreno, el botón y la ayuda de teclado;
+    - con el clásico, la opción está desactivada y lo explica.
+  - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos inclinados desde el globo, Bogotá y Monserrate con las calles y edificios de OpenFreeMap, giro con el teclado.
 
 ## Límites conocidos
 - La resolución 1:110m omite microestados e islas pequeñas: las coordenadas que caen ahí no se asignan a ningún país.
