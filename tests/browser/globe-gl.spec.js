@@ -353,6 +353,7 @@ async function openVista(page) {
 }
 
 test('relieve detallado (MapLibre): nada se pide a Mapterhorn hasta activarlo; color por altura, créditos y vuelta al relieve básico', async ({ page }) => {
+  test.setTimeout(120_000); // (software WebGL in the CI)
   await page.setViewportSize({ width: 1280, height: 900 });
   await withEngine(page, 'gl');
   const csp = [];
@@ -380,20 +381,22 @@ test('relieve detallado (MapLibre): nada se pide a Mapterhorn hasta activarlo; c
   await expect(credits.getByRole('link', { name: 'Relieve detallado: Mapterhorn (fuentes de las alturas)' })).toHaveAttribute('href', 'https://mapterhorn.com/attribution');
   await expect(credits).toContainText('Natural Earth');
   // 3000 m is between #a58a72 (2800 m) and #bdb3aa (3800 m): about rgb(170, 146, 125). (Off the centre: no grid line.)
-  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20)).toBe(true);
+  // (Up to 30 s: the CI's software WebGL can be slow to draw the heights.)
+  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20), { timeout: 30_000 }).toBe(true);
   // Turning the relief off turns the detailed one off too: the globe as before, with its own credits.
   await openVista(page);
   await page.locator('#geo-relief').uncheck();
   await expect(detail).not.toBeChecked();
   await page.locator('#geo-drawer-toggle').click();
   await expect(credits).toContainText('Natural Earth 1:110m');
-  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20)).toBe(false);
+  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20), { timeout: 30_000 }).toBe(false);
   expect(csp).toEqual([]);
   await expect(surface).toBeVisible();
   expect(await auditView(page)).toEqual([]);
 });
 
 test('relieve detallado sobre el mapa de calles: sombrea las laderas por encima del suelo del proveedor', async ({ page }) => {
+  test.setTimeout(120_000); // (software WebGL in the CI: streets and heights are slow to draw)
   await page.setViewportSize({ width: 1280, height: 900 });
   await withEngine(page, 'gl');
   // A synthetic street map whose ground is #123456, and a slope (heights growing east): its shade must show over it.
@@ -424,7 +427,7 @@ test('relieve detallado sobre el mapa de calles: sombrea las laderas por encima 
   await openVista(page);
   await page.locator('#geo-relief-detail').uncheck();
   await page.locator('#geo-drawer-toggle').click();
-  await expect.poll(async () => near(await centrePixel(page), [0x12, 0x34, 0x56], 6)).toBe(true);
+  await expect.poll(async () => near(await centrePixel(page), [0x12, 0x34, 0x56], 6), { timeout: 30_000 }).toBe(true);
 });
 
 test('relieve detallado con el motor clásico: desactivado, y dice por qué', async ({ page }) => {
@@ -441,7 +444,7 @@ test('relieve detallado con el motor clásico: desactivado, y dice por qué', as
 
 // ---------- 3D terrain (0.36.0): the same Mapterhorn heights (answered by the test) lift the ground ----------
 test('terreno en 3D (MapLibre): nada se pide hasta activarlo; trae el relieve detallado, inclina y gira (botón y teclado) y vuelve a plano', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   // Small: the tests' WebGL is drawn by software, and a tilted terrain is the slowest thing it draws.
   await page.setViewportSize({ width: 900, height: 700 });
   await withEngine(page, 'gl');
@@ -486,7 +489,7 @@ test('terreno en 3D (MapLibre): nada se pide hasta activarlo; trae el relieve de
   await canvas.focus();
   // (10° per press, up to 75°; the software WebGL of the tests can drop a press while it draws, so it presses on.)
   await expect.poll(async () => { await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(400); return near(await corner(), [170, 146, 125], 20); },
-    { timeout: 40_000 }).toBe(false);
+    { timeout: 90_000 }).toBe(false);
   await expect(tilt).toHaveAttribute('aria-pressed', 'true');
   // Turned with Shift + ←, then ⟲: the initial view, looking down with the north up.
   await page.keyboard.press('Shift+ArrowLeft');
