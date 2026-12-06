@@ -1,15 +1,21 @@
 import { defineConfig } from '@playwright/test';
 
+const TERRAIN = /terreno en 3D \(MapLibre\)/;
+
 export default defineConfig({
   testDir: './tests/browser',
   testMatch: ['newsroom.spec.js', 'cors-harness.spec.js', 'explorer.spec.js', 'own-analytics.spec.js', 'oauth.spec.js', 'journey.spec.js', 'migration.spec.js', 'acceptance.spec.js', 'geo.spec.js', 'api-key.spec.js', 'discover.spec.js', 'a11y.spec.js', 'titles.spec.js', 'workspace-actions.spec.js', 'monetization.spec.js', 'geo-audience.spec.js', 'earth.spec.js', 'launch-plan.spec.js', 'insights.spec.js', 'geo-news.spec.js', 'streets.spec.js', 'globe-gl.spec.js'],
   use: { baseURL: 'http://127.0.0.1:4173', browserName: 'chromium', serviceWorkers: 'block' },
   projects: [
     // Every spec with the classic (canvas) engine of the Globe and the Map 2D chosen.
-    { name: 'clasico', use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'videoscope:globe-engine', value: 'classic' }] }] } } },
+    // (Except the 3D terrain, which runs last and alone: see «terreno-3d».)
+    { name: 'clasico', grepInvert: TERRAIN, use: { storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'videoscope:globe-engine', value: 'classic' }] }] } } },
     // The specs that go through the Globe, the Map 2D and «Calles» again with the default engine, «Automático», which is
     // MapLibre in this Chromium: both engines must pass them.
-    { name: 'maplibre', testMatch: ['geo.spec.js', 'earth.spec.js', 'geo-audience.spec.js', 'geo-news.spec.js', 'streets.spec.js', 'a11y.spec.js', 'acceptance.spec.js', 'own-analytics.spec.js'] }
+    { name: 'maplibre', testMatch: ['geo.spec.js', 'earth.spec.js', 'geo-audience.spec.js', 'geo-news.spec.js', 'streets.spec.js', 'a11y.spec.js', 'acceptance.spec.js', 'own-analytics.spec.js'] },
+    // The 3D terrain drawn by software WebGL loads the CPU so much that tests running next to it time out: it runs
+    // after all the others, on its own.
+    { name: 'terreno-3d', testMatch: ['globe-gl.spec.js'], grep: TERRAIN, dependencies: ['clasico', 'maplibre'] }
   ],
   webServer: [
     { command: 'python3 -m http.server 4173 --directory docs', port: 4173, reuseExistingServer: !process.env.CI },
