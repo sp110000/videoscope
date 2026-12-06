@@ -6,9 +6,10 @@ let src = null;
 self.onmessage = ({ data }) => {
   if (data.type === 'texture') { src = { width: data.width, height: data.height, data: new Uint8ClampedArray(data.buffer) }; return; }
   if (data.type !== 'paint' || !src) return;
-  const { n, lon0, lat0, key } = data;
-  const out = { width: n, height: n, data: new Uint8ClampedArray(n * n * 4) };
+  // The visible part (w × h) of the disc of radius r, whose square starts at (x0, y0), with bilinear sampling.
+  const { w, h, r, x0, y0, lon0, lat0, key } = data;
+  const out = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
   const t = performance.now();
-  paintOrthographic(src, out, { lon0, lat0 });
-  self.postMessage({ key, n, ms: performance.now() - t, buffer: out.data.buffer }, [out.data.buffer]);
+  paintOrthographic(src, out, { lon0, lat0, r, x0, y0, smooth: true });
+  self.postMessage({ key, w, h, ms: performance.now() - t, buffer: out.data.buffer }, [out.data.buffer]);
 };

@@ -110,6 +110,42 @@ export function providerStyle(style, host) {
   return { sources, layers, glyphs: onHost(style.glyphs) ? style.glyphs : null, sprite };
 }
 
+// ---------- detailed relief: heights from Mapterhorn, coloured and shaded by MapLibre in the browser ----------
+/**
+ * Mapterhorn (https://mapterhorn.com): open-source project (BSD-3) serving open terrain data (30 m worldwide, finer in
+ * some countries; sources CC-BY-like or freer), free, without key or rate limit. Terrarium-encoded WebP tiles of 512 px,
+ * zoom 0–12 everywhere (13–17 only in some countries, so MapLibre over-zooms 12). Its sea is at 0 m.
+ */
+export const DEM_HOST = 'https://tiles.mapterhorn.com';
+export const DEM_CREDIT = ['Relieve detallado: Mapterhorn (fuentes de las alturas)', 'https://mapterhorn.com/attribution'];
+export const demSource = () => ({ type: 'raster-dem', tiles: [`${DEM_HOST}/{z}/{x}/{y}.webp`], tileSize: 512, encoding: 'terrarium', maxzoom: 12 });
+
+/** Colour by height (m), lowlands green to snow; 0 m (the sea in Mapterhorn) is transparent, so our ocean shows. */
+export const RELIEF_COLORS = [
+  [-500, '#a9c98f'], [-0.5, '#a9c98f'], [0, 'rgba(0,0,0,0)'], [0.5, '#a9c98f'], [200, '#c3d697'], [500, '#dcd9a0'],
+  [1000, '#d7bf8a'], [1800, '#bf9f73'], [2800, '#a58a72'], [3800, '#bdb3aa'], [5000, '#f4f4f2']
+];
+const SHADE = { 'hillshade-method': 'igor', 'hillshade-shadow-color': '#3d3527', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5c4f3a' };
+
+/** The layers of the detailed relief: colour and shading on our globe; with the street map, only a lighter shading. */
+export function demLayers({ streets = false } = {}) {
+  const shade = { id: 'dem-shade', type: 'hillshade', source: 'dem', paint: { ...SHADE, 'hillshade-exaggeration': streets ? 0.35 : 0.6 } };
+  if (streets) return [shade];
+  const ramp = ['interpolate', ['linear'], ['elevation'], ...RELIEF_COLORS.flat()];
+  return [{ id: 'dem-color', type: 'color-relief', source: 'dem', paint: { 'color-relief-color': ramp } }, shade];
+}
+
+// What stays above the shading on a street map: roads, buildings, borders and airports (OpenMapTiles schema of
+// OpenFreeMap; Shortbread schema of VersaTiles), and every name or 3D building.
+const OVER_SHADE = new Set(['transportation', 'transportation_name', 'building', 'boundary', 'aeroway', 'streets', 'street_polygons', 'street_labels', 'buildings', 'boundaries', 'bridges', 'aerialways', 'ferries']);
+/** Where the shading goes over a street map: above its ground, land cover and water, under its first road, building or name. */
+export function demBefore(layers) {
+  return (layers || []).find(l => String(l?.id).startsWith('osm:') && (['symbol', 'fill-extrusion'].includes(l.type) || OVER_SHADE.has(l['source-layer'])))?.id || 'graticule';
+}
+
+/** Opacity of our Natural Earth relief image: with the detailed relief it gives way to it as soon as one zooms in. */
+export const reliefOpacity = detailed => (detailed ? ['interpolate', ['linear'], ['zoom'], 3, 1, 5, 0] : 1);
+
 export function baseStyle({ countries, graticule, colors, projection = 'globe' }) {
   const none = ['==', ['get', 'key'], ''];
   const paint = streetsPaint(false);

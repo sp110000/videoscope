@@ -2,6 +2,27 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.35.0] — 2026-12-06 — Publicada en `main` (caché v58)
+
+- **Relieve detallado al acercar (motor MapLibre).** Nueva opción en «☰ Capas, vista y lugares» › Vista, bajo «Relieve».
+  - En vez de una imagen, se descargan alturas del terreno (30 m en todo el mundo). El navegador calcula con ellas el color según la altura y el sombreado de las montañas, así que se ve nítido a cualquier zoom.
+  - Con él, el Globo 3D y el Mapa 2D se acercan hasta el zoom 12 (antes 6), y las fronteras simplificadas se desvanecen al acercar.
+  - Sobre la capa de calles sombrea las laderas por debajo de carreteras, edificios y nombres, como un mapa topográfico.
+- **Datos:** Mapterhorn (código abierto BSD-3, datos abiertos), gratuito, sin clave ni límite de uso. Créditos en el pie del mapa con enlace a las fuentes de las alturas.
+- **Privacidad:**
+  - apagado por defecto y no se recuerda al recargar;
+  - nada se pide a Mapterhorn hasta marcarlo, y la nota avisa de que recibe tu IP y la zona que miras;
+  - la política de seguridad sólo añade `tiles.mapterhorn.com`;
+  - sin conexión se ve el relieve básico de este sitio, como hasta ahora.
+- **El relieve básico ya no se ve pixelado en el motor clásico:** se pinta sólo la parte visible del globo, a la resolución de la pantalla y con interpolación. De cerca sigue borroso, porque es una imagen de unos 20 km por píxel; el detallado necesita WebGL.
+- **Arreglo:** el sombreado puesto antes que las calles quedaba debajo del mapa de calles hasta el siguiente redibujado. Una prueba lo comprueba y falla sin el arreglo.
+- **Pruebas:**
+  - unitarias: fuente de alturas, colores por altura, orden de capas con los esquemas de OpenFreeMap y VersaTiles, CSP, y pintura por ventana y bilineal del clásico;
+  - de navegador, con alturas sintéticas (nunca el servicio real): nada se pide antes de activarlo, color medido en pantalla, créditos, sombreado sobre las calles y estado en el clásico.
+  - Pasan 227 unitarias y 145 de navegador.
+  - Comprobado a mano con Mapterhorn real en Chromium (Andes colombianos).
+- Ayuda, privacidad, GEO.md, SECURITY.md, README, PRUEBAS.md y CHANGELOG actualizados.
+
 ## [0.34.1] — 2026-12-05 — Publicada en `main` (caché v57)
 
 - **Los botones + − ⟲ ya no quedan debajo del panel del país.** En pantallas anchas, con un país elegido, el panel tapaba los botones de zoom y costaba acercarse hasta las calles. Ahora se colocan a la izquierda del panel, y vuelven a su sitio al cerrarlo. La prueba de las divisiones lo comprueba en los dos motores (falla sin el arreglo).

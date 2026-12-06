@@ -123,7 +123,7 @@ Motor de dibujo con WebGL, para poder añadir más adelante calles y relieve det
   - sin teselas, fuentes, iconos ni servicios de terceros, y la CSP no cambia;
   - MapLibre (la misma copia de `docs/vendor/maplibre/` que usa «Calles») se descarga de este sitio la primera vez que se abre el globo o el mapa con este motor (unos 470 KB comprimidos, 1,7 MB sin comprimir, contando el programa, su worker y su hoja de estilos);
   - el Service Worker lo guarda entonces para la próxima vez.
-- **Relieve:** la misma imagen de Natural Earth 1:50m, reproyectada una vez a Web Mercator (2048×2048, hasta ±85,05°) en el navegador y dibujada como fuente `canvas`.
+- **Relieve:** la misma imagen de Natural Earth 1:50m, reproyectada una vez a Web Mercator (2048×2048, hasta ±85,05°) en el navegador y dibujada como fuente `canvas`. Es pequeña (unos 20 km por píxel): de cerca se ve borrosa. Para verlo nítido está el relieve detallado (0.35.0, abajo).
 - **Interacción:**
   - un clic selecciona el país y un clic fuera del globo quita la selección;
   - al pasar el ratón, el país se resalta y aparece la misma etiqueta que en el clásico;
@@ -174,6 +174,28 @@ Paso 3 del plan: las calles y las divisiones del país dejan de ser un mapa apar
   - a partir del zoom 7, con la capa puesta, un clic no selecciona país, porque las fronteras 1:110m no coinciden con el detalle de calle; la búsqueda, la lista y el teclado sí;
   - la calidad y la disponibilidad dependen del proveedor (servicios gratuitos sin garantía);
   - el relieve detallado (modelo de elevación) aún no existe: es el siguiente paso.
+
+### Relieve detallado (0.35.0, sólo motor MapLibre)
+- **Por qué:** el relieve básico es una imagen de 2048 px para todo el planeta. Al acercarse se veía borroso (MapLibre) o pixelado (clásico).
+- **Dónde:** «☰ Capas, vista y lugares» › Vista › «Relieve detallado al acercar (Mapterhorn)», bajo «Relieve». Apagado por defecto; marcarlo enciende también el relieve básico, y apagar el relieve apaga los dos. No se recuerda al recargar.
+- **Qué hace:** MapLibre descarga alturas (no imágenes) y en el navegador calcula, para cada píxel de la pantalla:
+  - un color según la altura (verde en las tierras bajas, ocre y marrón en las montañas, blanco por encima de 5000 m; `color-relief`);
+  - el sombreado de las laderas (`hillshade`, método «igor»).
+  
+  Por eso es nítido a cualquier zoom. Con él, el zoom del globo y del Mapa 2D llega a 12 (sin él, a 6), las fronteras 1:110m se desvanecen al acercar como con las calles, y la imagen de Natural Earth se desvanece entre los zooms 3 y 5. Mapterhorn pone el mar a 0 m: esa altura es transparente y se ve nuestro océano.
+- **Con la capa de calles:** sólo el sombreado, más suave, encima del suelo, la vegetación y el agua del proveedor, y debajo de sus carreteras, edificios, fronteras y nombres (`demBefore` en `globe-gl.js`, para los esquemas de OpenFreeMap y VersaTiles). El resultado parece un mapa topográfico.
+- **Datos:** [Mapterhorn](https://mapterhorn.com), proyecto de código abierto (BSD-3) de datos abiertos de elevación: 30 m en todo el mundo y más detalle en algunos países.
+  - Teselas Terrarium en WebP de 512 px en `https://tiles.mapterhorn.com/{z}/{x}/{y}.webp`, hasta el zoom 12 en todo el mundo (por encima, MapLibre amplía el 12).
+  - Gratuito, sin clave y, según su FAQ, sin límite de uso; permite uso comercial y guardar las teselas. Funciona gracias a donaciones y a Cloudflare: no garantiza disponibilidad.
+  - Las fuentes de las alturas piden atribución: el pie del mapa enlaza a [mapterhorn.com/attribution](https://mapterhorn.com/attribution).
+- **Privacidad:** nada se pide a Mapterhorn hasta marcar la opción, cuya nota lo dice. Su política de privacidad indica que guarda hasta 30 días la IP, la página de origen, el navegador y la ruta de cada petición (la zona que se mira).
+- **CSP:** sólo se añadió `https://tiles.mapterhorn.com` a `connect-src`. Comprobado en Chromium: ninguna violación.
+- **Fallos:** sin conexión, el estado lo dice y se ve el relieve básico (vuelve solo al recuperar la conexión). Un error de Mapterhorn se avisa como mucho una vez cada 30 s. Un 404 es mar abierto sin tesela, y no se avisa.
+- **Aviso:** con el relieve básico y el motor MapLibre, al pasar del zoom 5 el estado sugiere una vez activar el detallado.
+- **Clic:** con el relieve detallado y a partir del zoom 7, un clic no selecciona país, igual que con las calles.
+
+### Relieve básico en el motor clásico (0.35.0)
+El motor clásico no puede usar las alturas (no tiene WebGL), pero ya no se ve pixelado. Antes pintaba el disco entero a 900 px como máximo y lo ampliaba. Ahora pinta sólo la parte visible del globo, a la resolución de la pantalla (hasta 1100×1100 en reposo y 480×480 en movimiento), con interpolación bilineal (`paintOrthographic` con ventana y `smooth`). De cerca sigue borroso, porque la imagen tiene unos 20 km por píxel, pero ya no hay bloques.
 
 ### Capa «Departamentos, estados y provincias» (los dos motores)
 - **Dónde:** «☰ Capas» › «Departamentos, estados y provincias del país elegido». Encendida por defecto.
@@ -254,6 +276,18 @@ Técnicas aplicadas:
     - con el clásico, la capa aparece desactivada con su nota.
   - `tests/browser/globe-gl.spec.js` comprueba en los dos motores que las divisiones se piden sólo al elegir un país, sólo al propio sitio, que la etiqueta dice «división: Meta» en el centro de Colombia y que la capa las quita.
   - Además se comprobó a mano con OpenFreeMap real en Chromium: calles sobre el globo y a nivel de calle en Antioquia, sin otros hosts.
+- Relieve detallado (0.35.0):
+  - `tests/globe-gl.test.js`: fuente de alturas (sólo el host de Mapterhorn, Terrarium, 512 px, zoom 12), colores por altura (el mar transparente), capas con y sin calles, posición bajo las carreteras de los dos esquemas de proveedor, desvanecimiento de la imagen básica;
+  - `tests/streets.test.js`: la CSP incluye Mapterhorn y ningún comodín;
+  - `tests/geo.test.js`: la pintura por ventana del clásico coincide con la del disco entero y el muestreo bilineal mezcla texeles (también a través del antimeridiano);
+  - `tests/browser/globe-gl.spec.js`, con alturas sintéticas generadas por la prueba (nunca el servicio real):
+    - nada se pide a Mapterhorn hasta marcarlo;
+    - sólo teselas de su host hasta el zoom 12;
+    - el color medido en pantalla es el de la altura servida;
+    - créditos y vuelta al relieve básico, sin violaciones de CSP;
+    - sobre las calles, la sombra de una ladera se ve encima del suelo del proveedor (la prueba falla sin el arreglo);
+    - con el clásico, la opción está desactivada y lo explica.
+  - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos y sierra de Perijá desde el globo hasta el zoom 12, y sobre el mapa de calles de OpenFreeMap.
 
 ## Límites conocidos
 - La resolución 1:110m omite microestados e islas pequeñas: las coordenadas que caen ahí no se asignan a ningún país.
@@ -262,11 +296,11 @@ Técnicas aplicadas:
 - Las señales de YouTube viven en memoria: se pierden al recargar, por diseño (políticas de retención).
 - Los módulos de investigación anteriores todavía escriben directamente en IndexedDB. Las asociaciones de lugar, las hipótesis y las decisiones creadas desde el globo sí pasan por acciones.
 
-## Relieve (0.11.0)
+## Relieve básico (0.11.0)
 - **Origen:** Natural Earth 1:50m «Natural Earth I with Shaded Relief and Water» (`NE1_50M_SR_W.zip`, descargado de naciscdn.org el 2026-12-04). SHA-256 del zip: `9e85417223414bbed425aea5dca0f0b4c5661fc94d4f14494140a21a08dfa450`; del TIFF 10800×5400: `22a4d66193002df6d4f1fa59655196cde48eba232fd7f60ed2f3bba5004a65ee`.
 - **Transformación:** reducido con Lanczos a 2048×1024 y guardado como JPEG de calidad 82 (`docs/data/relief-ne1-50m-2048.jpg`, 250 KB).
 - **Licencia:** dominio público. Se atribuye igualmente en el pie del mapa.
-- **Uso:** opcional, sin servicios externos en ejecución. Es una ilustración cartográfica, no una imagen de satélite.
+- **Uso:** opcional, sin servicios externos en ejecución. Es una ilustración cartográfica, no una imagen de satélite. Para el detalle al acercar, ver «Relieve detallado» (0.35.0).
 
 ## Rendimiento del relieve (0.13.1)
 - La textura se proyecta en `relief-worker.js` (Web Worker de módulo). El hilo principal sólo dibuja el último disco calculado. Se pide un cálculo cada vez: a 480 px mientras el globo se mueve y a 900 px cuando para.

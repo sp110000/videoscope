@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cameraFor, DEFAULT_PREFS, readPrefs, STREET_PROVIDERS, streetHosts, styleUrl, writePrefs } from '../docs/js/streets.js';
 import { viewForHash } from '../docs/js/views.js';
+import { DEM_HOST } from '../docs/js/globe-gl.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), dump: () => Object.fromEntries(m) }; };
@@ -41,11 +42,14 @@ test('calles: encuadre del país; los que cruzan el antimeridiano se centran en 
   assert.equal(cameraFor({ bbox: [Number.NaN, 0, 1, 1] }), null);
 });
 
-test('calles: la política de seguridad permite exactamente los proveedores del mapa de calles', async () => {
+test('calles y relieve detallado: la política de seguridad permite exactamente sus proveedores', async () => {
   const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
   const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
   const connect = csp.match(/connect-src ([^;]+)/)[1].split(/\s+/);
   for (const host of streetHosts()) assert.ok(connect.includes(host), host);
+  // The detailed relief (Mapterhorn heights), and nothing broader.
+  assert.ok(connect.includes(DEM_HOST), DEM_HOST);
+  assert.ok(!connect.some(h => h.includes('*')), 'sin comodines');
   // No wildcard or blob: needed: MapLibre's worker is a module from this same site.
   assert.doesNotMatch(csp, /blob:/);
   assert.doesNotMatch(csp, /worker-src/);

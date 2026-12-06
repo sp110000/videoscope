@@ -14,7 +14,7 @@ import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js'
 import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
 import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -89,6 +89,7 @@ function paint() {
   if (hov !== G.hover) { G.hover = hov; map.setFilter('hover-line', ['==', ['get', 'key'], hov]); }
   syncStreets();
   syncRelief();
+  syncDem();
   syncData();
   syncLabels();
   if (S.autoRotate && S.mode === 'globe') startSpin(); else stopSpin();
@@ -190,7 +191,7 @@ function focus(key) {
 }
 
 // Each step is the classic engine's (× 1.4); with streets, a whole level (× 2), to reach street level in a few clicks.
-function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * (ST.applied ? 1 : Math.log2(1.4)), duration: reduceMotion() ? 0 : 250 }); }
+function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * (ST.applied || DEM.key ? 1 : Math.log2(1.4)), duration: reduceMotion() ? 0 : 250 }); }
 function reset() { G.map?.jumpTo(home()); delete box().dataset.focus; }
 function center([lon, lat]) { G.map?.easeTo({ center: [lon, Math.max(-60, Math.min(60, lat))], duration: reduceMotion() ? 0 : 650 }); }
 
@@ -227,6 +228,48 @@ function syncRelief() {
     map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 0 } }, 'graticule');
   }
   if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', on ? 'visible' : 'none');
+}
+
+// ---------- detailed relief (Mapterhorn heights): off on every visit; turning it on is what asks Mapterhorn ----------
+const DEM = { on: false, key: '', opacity: '', warnAt: 0, hinted: false, offline: false };
+const DEM_MAX_ZOOM = 12;
+function syncDem() {
+  const map = G.map, online = navigator.onLine !== false;
+  const key = DEM.on && reliefOn() && online ? (ST.applied ? 'streets' : 'globe') : '';
+  if (key !== DEM.key) {
+    for (const id of ['dem-color', 'dem-shade']) if (map.getLayer(id)) map.removeLayer(id);
+    if (key) {
+      if (!map.getSource('dem')) map.addSource('dem', demSource());
+      // On our globe, over the Natural Earth image and under everything of ours; over a street map, under its roads.
+      const before = key === 'streets' ? demBefore(map.getStyle().layers) : 'graticule';
+      for (const layer of demLayers({ streets: key === 'streets' })) map.addLayer(layer, before);
+    }
+    // On our globe, the detailed relief lets one zoom in further (its heights go to zoom 12); the 1:110m borders fade
+    // out as with the street map. The street map sets its own look and zoom.
+    if (!ST.applied) {
+      for (const [id, props] of Object.entries(streetsPaint(key === 'globe'))) for (const [prop, value] of Object.entries(props)) map.setPaintProperty(id, prop, value);
+      map.setMaxZoom(key === 'globe' ? DEM_MAX_ZOOM : MAX_ZOOM);
+    }
+    DEM.key = key;
+    setMapCredits('dem', key ? [NE_CREDIT, DEM_CREDIT] : null);
+  }
+  const opacity = key === 'globe' ? 'fade' : 'full';
+  if (map.getLayer('relief') && opacity !== DEM.opacity) { map.setPaintProperty('relief', 'raster-opacity', reliefOpacity(key === 'globe')); DEM.opacity = opacity; }
+  if (DEM.on && reliefOn() && !online && !DEM.offline) status('Sin conexión: el relieve detallado necesita internet. Se ve el relieve básico de este sitio.', true);
+  DEM.offline = DEM.on && !online;
+  // The basic relief is a small world image: past zoom 5 it blurs. Say once where the sharp one is.
+  if (reliefOn() && !DEM.on && !ST.applied && wanted() && !DEM.hinted && map.getZoom() >= 5) {
+    DEM.hinted = true;
+    status('De cerca, el relieve básico se ve borroso: para verlo nítido, activa «Relieve detallado al acercar» en «☰ Capas, vista y lugares» › Vista.');
+  }
+}
+function glDem(on) {
+  DEM.on = on;
+  const relief = $('geo-relief');
+  if (on && relief && !relief.checked) { relief.checked = true; relief.dispatchEvent(new Event('change')); } // loads the basic one too
+  if (on) status(navigator.onLine === false ? 'Sin conexión: el relieve detallado necesita internet. Se ve el relieve básico de este sitio.' : 'Relieve detallado: las alturas se descargan de Mapterhorn mientras miras y se dibujan en tu navegador.', navigator.onLine === false);
+  syncDemOption();
+  refresh();
 }
 
 // Automatic rotation, as in the classic globe: 6° per second, paused for 8 s after the user moves the globe.
@@ -285,6 +328,7 @@ async function loadStreets(url, prefs) {
     addStreets(style);
     ST.applied = url;
     labelCanvas();
+    syncDem(); // the detailed relief moves under the streets' roads
     if (S.gl) setMapCredits('gl', [...p.credits, FIX_THE_MAP, NE_CREDIT]);
     status(`Mapa de calles de ${p.label}, estilo «${STREET_STYLES[prefs.style]}». Datos de OpenStreetMap.${S.selected ? ` Seleccionado: ${nameOf(S.selected)}.` : ''}`);
   } catch (err) {
@@ -368,6 +412,7 @@ function fail(message) {
   if (G.map) { try { G.map.remove(); } catch { /* already gone */ } }
   G.map = null; G.ready = false; G.loading = false;
   ST.gen += 1; ST.applied = ''; ST.loading = ''; ST.ids = []; ST.sources = [];
+  DEM.on = false; DEM.key = ''; DEM.opacity = ''; setMapCredits('dem', null);
   const b = box(); b.hidden = true; b.replaceChildren(); delete b.dataset.ready;
   deactivate();
   // «Automático» falls back quietly (the note in «Vista» says why); MapLibre chosen explicitly says it in the status.
@@ -384,7 +429,7 @@ function bind(map) {
   map.keyboard.disableRotation(); map.touchZoomRotate.disableRotation();
   map.on('click', e => {
     // At street level the 1:110m borders no longer match the streets: a click there does not pick a country.
-    if (ST.applied && map.getZoom() >= 7) return;
+    if ((ST.applied || DEM.key) && map.getZoom() >= 7) return; // the 1:110m borders are too coarse this close
     const key = keyAt(e.point); selectPlace(key, { focus: !!key });
   });
   map.on('mousemove', e => {
@@ -394,7 +439,7 @@ function bind(map) {
   });
   map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
-  map.on('zoom', () => { if (S.gl) syncLabels(); }); // numbers appear from 1.4× the home view, as on the classic globe
+  map.on('zoom', () => { if (S.gl) { syncLabels(); syncDem(); } }); // numbers appear from 1.4× the home view, as on the classic globe
   const canvas = map.getCanvas();
   // Announced like the classic canvas: an interactive globe or map that takes the arrow keys.
   canvas.setAttribute('role', 'application');
@@ -444,10 +489,17 @@ async function start() {
     const code = e?.error?.status ? ` (error ${e.error.status})` : '';
     status(`Algunas partes del mapa de calles no se pudieron descargar de ${STREET_PROVIDERS[readPrefs().provider].label}${code}.`, true);
   });
+  map.on('error', e => {
+    // 404: Mapterhorn has no tile there (open sea), nothing is missing.
+    if (G.map !== map || !G.ready || e?.sourceId !== 'dem' || e?.error?.status === 404 || Date.now() - DEM.warnAt < 30000) return;
+    DEM.warnAt = Date.now();
+    const code = e?.error?.status ? ` (error ${e.error.status})` : '';
+    status(`Algunas partes del relieve detallado no se pudieron descargar de Mapterhorn${code}.`, true);
+  });
   map.on('load', () => {
     if (G.map !== map) return;
     clearTimeout(G.timer);
-    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null; G.data = {}; ST.applied = ''; ST.loading = '';
+    G.ready = true; G.loading = false; G.looks.clear(); G.selected = G.hover = null; G.data = {}; ST.applied = ''; ST.loading = ''; DEM.key = ''; DEM.opacity = '';
     G.projection = mode; // paint() switches it if the view changed while loading
     b.dataset.projection = mode === 'globe' ? 'globe' : 'mercator';
     b.dataset.ready = '';
@@ -477,6 +529,7 @@ function syncOptions() {
     : `${NOTE[G.engine]}${now}`;
   note.classList.toggle('error', !!G.failed && G.engine === 'gl');
   syncStreetsOption();
+  syncDemOption();
 }
 function buildOptions() {
   if ($('geo-engine')) return;
@@ -505,7 +558,29 @@ function buildOptions() {
     const hint = el('p', '', 'source-note'); hint.id = 'geo-streets-layer-note';
     layers.append(label, hint);
   }
+  // The detailed relief, right under the basic one in «Vista».
+  const relief = $('geo-relief');
+  if (relief) {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'geo-relief-detail' });
+    box.addEventListener('change', () => glDem(box.checked));
+    const label = el('label', undefined, 'check'); label.append(box, ' Relieve detallado al acercar (Mapterhorn)');
+    const hint = el('p', '', 'source-note'); hint.id = 'geo-relief-detail-note';
+    relief.closest('label').after(label, hint);
+    // Without the relief there is no detailed relief either.
+    relief.addEventListener('change', () => { if (!relief.checked && DEM.on) glDem(false); });
+  }
   syncStreetsOption();
+  syncDemOption();
+}
+
+function syncDemOption() {
+  const box = $('geo-relief-detail'), hint = $('geo-relief-detail-note');
+  if (!box) return;
+  box.checked = DEM.on;
+  box.disabled = !wanted();
+  hint.textContent = wanted()
+    ? 'Color y sombra de las montañas calculados en tu navegador con alturas de 30 m: nítidos a cualquier zoom. Al activarlo se descargan de Mapterhorn (gratis, sin clave, de código abierto), que recibe tu IP y la zona que miras.'
+    : 'Necesita el motor MapLibre (WebGL).';
 }
 
 function syncStreetsOption() {
@@ -520,4 +595,7 @@ function syncStreetsOption() {
     : 'Necesita el motor MapLibre (WebGL). Con el motor clásico, usa la vista «Calles».';
 }
 
-export function initGl() { buildOptions(); syncOptions(); }
+export function initGl() {
+  buildOptions(); syncOptions();
+  window.addEventListener('online', () => { if (G.map && G.ready) refresh(); }); // the detailed relief comes back
+}

@@ -144,9 +144,9 @@ export function reliefWorker() {
     w.postMessage({ type: 'texture', width: S.relief.src.width, height: S.relief.src.height, buffer: copy.buffer }, [copy.buffer]);
     w.onmessage = ({ data }) => {
       S.relief.pending = '';
-      const c = S.relief.cache && S.relief.cache.width === data.n ? S.relief.cache : Object.assign(document.createElement('canvas'), { width: data.n, height: data.n });
-      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), data.n, data.n), 0, 0);
-      S.relief.cache = c; S.relief.key = data.key; S.relief.lastMs = data.ms;
+      const c = S.relief.cache && S.relief.cache.width === data.w && S.relief.cache.height === data.h ? S.relief.cache : Object.assign(document.createElement('canvas'), { width: data.w, height: data.h });
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data.buffer), data.w, data.h), 0, 0);
+      S.relief.cache = c; S.relief.key = data.key; S.relief.lastMs = data.ms; S.relief.place = S.relief.next;
       requestDraw();
     };
     w.onerror = () => { w.terminate(); S.relief.worker = null; S.relief.pending = ''; requestDraw(); };
@@ -156,24 +156,37 @@ export function reliefWorker() {
 }
 export function drawReliefGlobe(ctx, proj) {
   const moving = Boolean(S.drag || S.autoRotate || S.anim);
-  const n = Math.max(64, Math.min(moving ? 480 : 900, Math.round(2 * proj.r * S.backing)));
-  const key = `${n}|${proj.lon0.toFixed(2)}|${proj.lat0.toFixed(2)}`;
+  // Only the visible part of the sphere is painted, at screen resolution (up to a cap) and with bilinear sampling: zoomed
+  // in, the relief stays smooth instead of showing the texture's pixels as blocks.
+  const left = Math.max(0, proj.cx - proj.r), top = Math.max(0, proj.cy - proj.r);
+  const right = Math.min(S.w, proj.cx + proj.r), bottom = Math.min(S.h, proj.cy + proj.r);
+  if (right - left < 1 || bottom - top < 1) return;
+  const k = Math.min(S.backing, (moving ? 480 : 1100) / Math.sqrt((right - left) * (bottom - top))); // pixels per CSS pixel
+  const w = Math.max(1, Math.round((right - left) * k)), h = Math.max(1, Math.round((bottom - top) * k));
+  const view = { r: proj.r * k, x0: (left - (proj.cx - proj.r)) * k, y0: (top - (proj.cy - proj.r)) * k, lon0: proj.lon0, lat0: proj.lat0 };
+  const key = `${w}x${h}|${view.r.toFixed(1)}|${view.x0.toFixed(1)}|${view.y0.toFixed(1)}|${proj.lon0.toFixed(2)}|${proj.lat0.toFixed(2)}`;
+  // Where that part sits, in CSS pixels relative to the disc's square (to draw it while a newer one is being painted).
+  const place = { r: proj.r, ox: left - (proj.cx - proj.r), oy: top - (proj.cy - proj.r), w: right - left, h: bottom - top };
   if (S.relief.key !== key) {
     const worker = reliefWorker();
     if (worker) {
-      // One request at a time; the next frame asks again with the orientation of that moment.
-      if (!S.relief.pending) { S.relief.pending = key; worker.postMessage({ type: 'paint', n, lon0: proj.lon0, lat0: proj.lat0, key }); }
+      // One request at a time; the next frame asks again with the view of that moment.
+      if (!S.relief.pending) { S.relief.pending = key; S.relief.next = place; worker.postMessage({ type: 'paint', w, h, ...view, key }); }
     } else {
-      if (!S.relief.cache || S.relief.cache.width !== n) { S.relief.cache = document.createElement('canvas'); S.relief.cache.width = S.relief.cache.height = n; }
-      const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(n, n);
+      if (!S.relief.cache || S.relief.cache.width !== w || S.relief.cache.height !== h) S.relief.cache = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const cx = S.relief.cache.getContext('2d'), out = cx.createImageData(w, h);
       const t = performance.now();
-      paintOrthographic(S.relief.src, out, { lon0: proj.lon0, lat0: proj.lat0 });
+      paintOrthographic(S.relief.src, out, { ...view, smooth: true });
       S.relief.lastMs = performance.now() - t;
-      cx.putImageData(out, 0, 0); S.relief.key = key;
+      cx.putImageData(out, 0, 0); S.relief.key = key; S.relief.place = place;
     }
   }
   if (moving && !S.relief.sharpen) S.relief.sharpen = setTimeout(() => { S.relief.sharpen = 0; requestDraw(); }, 250);
-  if (S.relief.cache) ctx.drawImage(S.relief.cache, proj.cx - proj.r, proj.cy - proj.r, 2 * proj.r, 2 * proj.r);
+  const p = S.relief.place;
+  if (S.relief.cache && p) {
+    const s = proj.r / p.r; // an image painted for a smaller or larger sphere scales with it
+    ctx.drawImage(S.relief.cache, proj.cx - proj.r + p.ox * s, proj.cy - proj.r + p.oy * s, p.w * s, p.h * s);
+  }
 }
 
 export function draw() {

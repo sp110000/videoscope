@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, divisionsGeoJSON, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, streetsPaint, unwrap, writeEngine } from '../docs/js/globe-gl.js';
+import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, DEM_CREDIT, DEM_HOST, demBefore, demLayers, demSource, divisionsGeoJSON, RELIEF_COLORS, reliefOpacity, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, streetsPaint, unwrap, writeEngine } from '../docs/js/globe-gl.js';
 import { decodeCountries, decodeDivisions, labelFits, pointInCountry, withoutOverlap } from '../docs/js/geo.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -262,4 +262,51 @@ test('calles sobre el globo: los países se aclaran y las fronteras 1:110m se de
   assert.equal(on.borders['line-opacity'].at(-1), 0, 'las fronteras 1:110m desaparecen a nivel de calle');
   assert.equal(on['selected-line']['line-opacity'].at(-1), 0.45, 'el país elegido sigue marcado');
   assert.deepEqual(baseStyle({ countries: [], graticule: [], colors: COLORS }).layers.find(l => l.id === 'countries-fill').paint['fill-opacity'], off['countries-fill']['fill-opacity']);
+});
+
+test('relieve detallado: alturas de Mapterhorn (Terrarium, 512 px, hasta el zoom 12) pedidas sólo a su host', () => {
+  assert.equal(DEM_HOST, 'https://tiles.mapterhorn.com');
+  const src = demSource();
+  assert.deepEqual({ type: src.type, encoding: src.encoding, tileSize: src.tileSize, maxzoom: src.maxzoom }, { type: 'raster-dem', encoding: 'terrarium', tileSize: 512, maxzoom: 12 });
+  assert.deepEqual(src.tiles, ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp']);
+  assert.equal(src.url, undefined, 'sin TileJSON: nada más que las teselas');
+  assert.deepEqual(DEM_CREDIT, ['Relieve detallado: Mapterhorn (fuentes de las alturas)', 'https://mapterhorn.com/attribution']);
+});
+
+test('relieve detallado: color por altura (el mar, a 0 m, transparente) y sombreado; sobre las calles, sólo el sombreado', () => {
+  const [color, shade] = demLayers();
+  assert.deepEqual([color.id, color.type, color.source, shade.id, shade.type, shade.source], ['dem-color', 'color-relief', 'dem', 'dem-shade', 'hillshade', 'dem']);
+  const ramp = color.paint['color-relief-color'];
+  assert.deepEqual(ramp.slice(0, 3), ['interpolate', ['linear'], ['elevation']]);
+  const stops = ramp.slice(3).filter((_, i) => i % 2 === 0);
+  assert.deepEqual(stops, [...stops].sort((a, b) => a - b), 'alturas en orden');
+  assert.deepEqual(stops, RELIEF_COLORS.map(([h]) => h));
+  assert.equal(RELIEF_COLORS.find(([h]) => h === 0)[1], 'rgba(0,0,0,0)', 'Mapterhorn pone el mar a 0 m: se ve nuestro océano');
+  for (const h of [-0.5, 0.5]) assert.match(RELIEF_COLORS.find(([x]) => x === h)[1], /^#[0-9a-f]{6}$/, 'la tierra junto al mar es opaca');
+  assert.equal(RELIEF_COLORS.at(-1)[1], '#f4f4f2', 'nieve en lo más alto');
+  const streets = demLayers({ streets: true });
+  assert.deepEqual(streets.map(l => l.type), ['hillshade'], 'el mapa de calles ya tiene sus colores');
+  assert.ok(streets[0].paint['hillshade-exaggeration'] < shade.paint['hillshade-exaggeration'], 'sombra más suave bajo las calles');
+});
+
+test('relieve detallado: sobre el mapa de calles va encima del suelo y el agua y debajo de carreteras, edificios y nombres', () => {
+  // Synthetic layer lists with the order and schemas of OpenFreeMap (OpenMapTiles) and VersaTiles (Shortbread).
+  const omt = [['background', 'background'], ['natural_earth', 'raster'], ['park', 'fill', 'park'], ['park_outline', 'line', 'park'], ['landcover_wood', 'fill', 'landcover'],
+    ['waterway_river', 'line', 'waterway'], ['water', 'fill', 'water'], ['aeroway_fill', 'fill', 'aeroway'], ['road_minor', 'line', 'transportation'], ['place_city', 'symbol', 'place']];
+  const shortbread = [['background', 'background'], ['landcover-land-forest', 'fill', 'landcover'], ['water-river', 'line', 'water_lines'], ['water-area', 'fill', 'water_polygons'],
+    ['airport-area', 'fill', 'street_polygons'], ['building', 'fill', 'buildings'], ['street-minor', 'line', 'streets']];
+  const list = rows => [{ id: 'ocean', type: 'background' }, ...rows.map(([id, type, layer]) => ({ id: `osm:${id}`, type, ...(layer ? { 'source-layer': layer } : {}) })), { id: 'graticule', type: 'line' }];
+  assert.equal(demBefore(list(omt)), 'osm:aeroway_fill');
+  assert.equal(demBefore(list(shortbread)), 'osm:airport-area');
+  assert.equal(demBefore(list([['fondo', 'background'], ['nombres', 'symbol', 'place']])), 'osm:nombres');
+  assert.equal(demBefore(list([])), 'graticule');
+  assert.equal(demBefore(undefined), 'graticule');
+});
+
+test('relieve detallado: la imagen de Natural Earth le cede el sitio al acercar; sin él, no cambia', () => {
+  assert.equal(reliefOpacity(false), 1);
+  const e = reliefOpacity(true);
+  assert.deepEqual(e.slice(0, 3), ['interpolate', ['linear'], ['zoom']]);
+  assert.equal(e[4], 1);
+  assert.equal(e.at(-1), 0);
 });

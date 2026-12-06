@@ -20,7 +20,7 @@ export const S = {
   expanded: new Set(), hypothesisResearch: '',
   layers: new Set([...Object.keys(GEO_RELATIONS), ...Object.keys(LAYERS_EXTRA)]),
   filters: { topic: '', from: '', to: '', groups: Object.keys(PROVENANCE_GROUPS), coverage: 'todos' },
-  relief: { on: false, src: null, img: null, cache: null, key: '', loading: null, worker: undefined, pending: '', lastMs: 0, sharpen: 0 }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
+  relief: { on: false, src: null, img: null, cache: null, key: '', place: null, next: null, loading: null, worker: undefined, pending: '', lastMs: 0, sharpen: 0 }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
 };
 
 export const reliefOn = () => S.relief.on && !!S.relief.src;

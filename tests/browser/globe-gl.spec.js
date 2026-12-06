@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { crc32, deflateSync } from 'node:zlib';
 import { auditView } from '../helpers/a11y.js';
 import { centrePixel, globeSurface, openGeoDrawer, surfacePixel } from '../helpers/geo.js';
 
@@ -324,3 +325,116 @@ for (const engine of ['classic', 'gl']) {
     expect(await auditView(page)).toEqual([]);
   });
 }
+
+// ---------- detailed relief (0.35.0): Mapterhorn heights answered by the test, never the real service ----------
+/** A 512 px Terrarium PNG (what MapLibre decodes; Mapterhorn serves WebP) with the height `metres(x, y)`. */
+function terrarium(metres) {
+  const w = 512, row = w * 3 + 1, raw = Buffer.alloc(row * w);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const v = Math.round((metres(x, y) + 32768) * 256);
+    raw.set([(v >> 16) & 255, (v >> 8) & 255, v & 255], y * row + 1 + x * 3);
+  }
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'latin1');
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(w, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+async function mapterhorn(page, metres) {
+  const calls = [], body = terrarium(metres);
+  await page.route('https://tiles.mapterhorn.com/**', route => { calls.push(route.request().url()); return route.fulfill({ contentType: 'image/png', body }); });
+  return calls;
+}
+async function openVista(page) {
+  await expect(page.locator('#geo-drawer-toggle')).toBeVisible();
+  await openGeoDrawer(page);
+}
+
+test('relieve detallado (MapLibre): nada se pide a Mapterhorn hasta activarlo; color por altura, créditos y vuelta al relieve básico', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await withEngine(page, 'gl');
+  const csp = [];
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
+  const calls = await mapterhorn(page, () => 3000); // flat, at 3000 m: only the colour of that height, no shade
+  await page.goto('/#globe');
+  const surface = await globeSurface(page);
+  await expect(page.locator('#geo-status')).toContainText('Listo');
+  await openVista(page);
+  const detail = page.locator('#geo-relief-detail');
+  await expect(detail).not.toBeChecked();
+  await expect(detail).toBeEnabled();
+  await expect(page.locator('#geo-relief-detail-note')).toContainText('se descargan de Mapterhorn (gratis, sin clave, de código abierto), que recibe tu IP y la zona que miras');
+  expect(calls).toEqual([]);
+  await detail.check();
+  await expect(page.locator('#geo-relief')).toBeChecked(); // the basic relief comes with it (and stays under it)
+  await page.locator('#geo-drawer-toggle').click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  for (const url of calls) {
+    const m = url.match(/^https:\/\/tiles\.mapterhorn\.com\/(\d+)\/\d+\/\d+\.webp$/);
+    expect(m, url).toBeTruthy();
+    expect(Number(m[1])).toBeLessThanOrEqual(12);
+  }
+  const credits = page.locator('#geo-stage .geo-attribution');
+  await expect(credits.getByRole('link', { name: 'Relieve detallado: Mapterhorn (fuentes de las alturas)' })).toHaveAttribute('href', 'https://mapterhorn.com/attribution');
+  await expect(credits).toContainText('Natural Earth');
+  // 3000 m is between #a58a72 (2800 m) and #bdb3aa (3800 m): about rgb(170, 146, 125). (Off the centre: no grid line.)
+  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20)).toBe(true);
+  // Turning the relief off turns the detailed one off too: the globe as before, with its own credits.
+  await openVista(page);
+  await page.locator('#geo-relief').uncheck();
+  await expect(detail).not.toBeChecked();
+  await page.locator('#geo-drawer-toggle').click();
+  await expect(credits).toContainText('Natural Earth 1:110m');
+  await expect.poll(async () => near(await surfacePixel(page, 0.53, 0.46), [170, 146, 125], 20)).toBe(false);
+  expect(csp).toEqual([]);
+  await expect(surface).toBeVisible();
+  expect(await auditView(page)).toEqual([]);
+});
+
+test('relieve detallado sobre el mapa de calles: sombrea las laderas por encima del suelo del proveedor', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await withEngine(page, 'gl');
+  // A synthetic street map whose ground is #123456, and a slope (heights growing east): its shade must show over it.
+  await page.route('https://tiles.openfreemap.org/**', route => (route.request().url().endsWith('.pbf')
+    ? route.fulfill({ status: 200, contentType: 'application/x-protobuf', body: Buffer.alloc(0) })
+    : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: 8, sources: { calles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/prueba/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+      layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': '#123456' } }, { id: 'vias', type: 'line', source: 'calles', 'source-layer': 'transportation' }] }) })));
+  const calls = await mapterhorn(page, x => x * 40);
+  await page.goto('/#globe');
+  await globeSurface(page);
+  // The detailed relief first, then closer (each + is one zoom level with it: a slope of 40 m per height pixel is steep)…
+  await openVista(page);
+  await page.locator('#geo-relief-detail').check();
+  await page.locator('#geo-drawer-toggle').click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await page.locator('#geo-gl canvas.maplibregl-canvas').focus();
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press('+');
+  // …then the streets: the shade moves over their ground (it stayed under the street map, unseen, before this fix).
+  await openVista(page);
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  await page.locator('#geo-streets-layer').check();
+  await expect(page.locator('#geo-status')).toContainText('Mapa de calles de OpenFreeMap', { timeout: 20000 });
+  await page.locator('#geo-drawer-toggle').click();
+  await page.waitForTimeout(1500);
+  const px = await centrePixel(page);
+  expect(near(px, [0x12, 0x34, 0x56], 6), `centro ${px}`).toBe(false);
+  // Without the detailed relief, the plain ground of the street map.
+  await openVista(page);
+  await page.locator('#geo-relief-detail').uncheck();
+  await page.locator('#geo-drawer-toggle').click();
+  await expect.poll(async () => near(await centrePixel(page), [0x12, 0x34, 0x56], 6)).toBe(true);
+});
+
+test('relieve detallado con el motor clásico: desactivado, y dice por qué', async ({ page }) => {
+  await withEngine(page, 'classic');
+  const calls = await mapterhorn(page, () => 0);
+  await page.goto('/#globe');
+  await openVista(page);
+  await expect(page.locator('#geo-relief-detail')).toBeDisabled();
+  await expect(page.locator('#geo-relief-detail-note')).toHaveText('Necesita el motor MapLibre (WebGL).');
+  await page.locator('#geo-relief').check();
+  await expect(page.locator('#geo-status')).toContainText('Relieve cargado');
+  expect(calls).toEqual([]);
+});

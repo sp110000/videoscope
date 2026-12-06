@@ -249,6 +249,33 @@ test('punto subsolar aproximado y noche: equinoccio, solsticio y mediodía UTC',
   assert.equal(isNightAt([180, 0], eq), true, 'el antimeridiano a mediodía UTC es de noche');
 });
 
+test('paintOrthographic: una ventana de la esfera es la misma parte de la esfera entera; con «smooth», mezcla texeles vecinos', async () => {
+  const { paintOrthographic } = await import('../docs/js/geo.js');
+  const sw = 16, sh = 8, data = new Uint8ClampedArray(sw * sh * 4);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) data.set([x * 16, y * 32, (x * 7 + y * 13) % 256, 255], (y * sw + x) * 4);
+  const src = { width: sw, height: sh, data };
+  const n = 60, full = { width: n, height: n, data: new Uint8ClampedArray(n * n * 4) };
+  paintOrthographic(src, full, { lon0: 20, lat0: 30 });
+  // The window [12, 12) + 25 × 18 of that disc, painted on its own.
+  const w = 25, h = 18, win = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+  paintOrthographic(src, win, { lon0: 20, lat0: 30, r: n / 2, x0: 12, y0: 12 });
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = [...win.data.slice((y * w + x) * 4, (y * w + x) * 4 + 4)], b = [...full.data.slice(((y + 12) * n + x + 12) * 4, ((y + 12) * n + x + 12) * 4 + 4)];
+    assert.deepEqual(a, b, `(${x}, ${y})`);
+  }
+  // Bilinear sampling: two texels, black and white, on the equator; between them the colour is a mix, not one of them.
+  const two = { width: 2, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]) };
+  const one = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  paintOrthographic(two, one, { lon0: 0, lat0: 0, smooth: true }); // midway between the centres of the two texels (−90° and 90°)
+  assert.ok(one.data[0] > 100 && one.data[0] < 155, `mezcla ${one.data[0]}`);
+  assert.equal(one.data[3], 255);
+  paintOrthographic(two, one, { lon0: 0, lat0: 0 });
+  assert.ok([0, 255].includes(one.data[0]), 'sin «smooth», el texel más cercano');
+  // Wraps around the antimeridian: at 180° it mixes the last and the first texel.
+  paintOrthographic(two, one, { lon0: 180, lat0: 0, smooth: true });
+  assert.ok(one.data[0] > 100 && one.data[0] < 155, `antimeridiano ${one.data[0]}`);
+});
+
 test('paintOrthographic maps the texture with the same geometry as orthographic().invert', async () => {
   const { paintOrthographic, orthographic: ortho } = await import('../docs/js/geo.js');
   // Synthetic texture: west half red, east half blue, northern quarter green row band.

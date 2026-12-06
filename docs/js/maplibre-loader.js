@@ -33,8 +33,8 @@ export function stagePadding() {
   return { top: top * k, right: right * k, bottom: 40 * k, left: left * k };
 }
 
-// Credits of the street map in the stage's attribution line, written here (never the provider's HTML). Two owners can
-// show a street map: the «Calles» view's own map (geo-streets.js) and the MapLibre engine (geo-gl.js).
+// Credits of third-party map data in the stage's attribution line, written here (never the provider's HTML). Owners: the
+// «Calles» view's own map (geo-streets.js), and the street map and the detailed relief of the MapLibre engine (geo-gl.js).
 const credits = { original: null, by: new Map() };
 const link = (text, href) => { const a = document.createElement('a'); a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
 /** Shows `parts` ([[text, url], …]) for `owner`, or removes them (null); with none left, the original line comes back. */
@@ -43,8 +43,9 @@ export function setMapCredits(owner, parts) {
   if (!p) return;
   if (credits.original === null) credits.original = p.textContent;
   if (parts) credits.by.set(owner, parts); else credits.by.delete(owner);
-  const shown = [...credits.by.values()].at(-1);
-  if (!shown) { p.textContent = credits.original; return; }
+  // Every owner's credits (streets, detailed relief…), each one once.
+  const seen = new Set(), shown = [...credits.by.values()].flat().filter(([t, h]) => !seen.has(`${t}\n${h}`) && seen.add(`${t}\n${h}`));
+  if (!shown.length) { p.textContent = credits.original; return; }
   const links = shown.map(([t, h]) => link(t, h));
   p.replaceChildren(...links.flatMap((a, i) => (i ? [' · ', a] : [a])));
 }

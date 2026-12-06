@@ -252,14 +252,15 @@ export function isNightAt([lon, lat], sun) {
  * orthographic disc that fills `out` (square RGBA buffer), centred on lon0/lat0. Pixels outside the disc stay
  * transparent. Nearest-neighbour sampling; pure, so it is tested in Node.
  */
-export function paintOrthographic(src, out, { lon0 = 0, lat0 = 0 } = {}) {
-  const n = out.width, r = n / 2, sp0 = Math.sin(lat0 * RAD), cp0 = Math.cos(lat0 * RAD);
+export function paintOrthographic(src, out, { lon0 = 0, lat0 = 0, r = out.width / 2, x0 = 0, y0 = 0, smooth = false } = {}) {
+  // out is the part of the disc of radius r (in out's pixels) whose top-left corner is at (x0, y0) of the disc's square.
+  const W = out.width, H = out.height || W, sp0 = Math.sin(lat0 * RAD), cp0 = Math.cos(lat0 * RAD);
   const sw = src.width, sh = src.height, s = src.data, o = out.data;
   o.fill(0);
-  for (let y = 0; y < n; y++) {
-    const py = -((y + 0.5) - r) / r;
-    for (let x = 0; x < n; x++) {
-      const px = ((x + 0.5) - r) / r, rho2 = px * px + py * py;
+  for (let y = 0; y < H; y++) {
+    const py = -((y0 + y + 0.5) - r) / r;
+    for (let x = 0; x < W; x++) {
+      const px = ((x0 + x + 0.5) - r) / r, rho2 = px * px + py * py;
       if (rho2 > 1) continue;
       const rho = Math.sqrt(rho2), cc = Math.sqrt(1 - rho2); // sin c = rho, cos c = cc
       let lat, lon;
@@ -268,9 +269,20 @@ export function paintOrthographic(src, out, { lon0 = 0, lat0 = 0 } = {}) {
         lon = lon0 + Math.atan2(px * rho, rho * cp0 * cc - py * sp0 * rho) * DEG;
       }
       lon = ((lon + 540) % 360) - 180;
-      const sx = Math.min(sw - 1, Math.floor(((lon + 180) / 360) * sw)), sy = Math.min(sh - 1, Math.floor(((90 - lat) / 180) * sh));
-      const si = (sy * sw + sx) * 4, oi = (y * n + x) * 4;
-      o[oi] = s[si]; o[oi + 1] = s[si + 1]; o[oi + 2] = s[si + 2]; o[oi + 3] = 255;
+      const oi = (y * W + x) * 4;
+      if (smooth) {
+        // Bilinear: zoomed in, the texture's pixels blend instead of showing as blocks (wraps east–west).
+        const fx = ((lon + 180) / 360) * sw - 0.5, fy = Math.max(0, Math.min(sh - 1, ((90 - lat) / 180) * sh - 0.5));
+        const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+        const xa = ((ix % sw) + sw) % sw, xb = (xa + 1) % sw, ya = iy, yb = Math.min(sh - 1, iy + 1);
+        const a = (ya * sw + xa) * 4, b = (ya * sw + xb) * 4, c = (yb * sw + xa) * 4, d = (yb * sw + xb) * 4;
+        for (let k = 0; k < 3; k++) o[oi + k] = (s[a + k] * (1 - tx) + s[b + k] * tx) * (1 - ty) + (s[c + k] * (1 - tx) + s[d + k] * tx) * ty;
+      } else {
+        const sx = Math.min(sw - 1, Math.floor(((lon + 180) / 360) * sw)), sy = Math.min(sh - 1, Math.floor(((90 - lat) / 180) * sh));
+        const si = (sy * sw + sx) * 4;
+        o[oi] = s[si]; o[oi + 1] = s[si + 1]; o[oi + 2] = s[si + 2];
+      }
+      o[oi + 3] = 255;
     }
   }
   return out;
