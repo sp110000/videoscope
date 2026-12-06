@@ -42,3 +42,18 @@ test('un pin sólo se muestra con ciudad, coordenadas, justificación y fuente; 
   assert.equal(pinsOf(rels).length, 1); assert.equal(pinsOf(rels)[0].relations.length, 2);
   assert.equal(pinsGeoJSON(rels).features[0].properties.n, 2);
 });
+
+test('búsqueda de ciudades sin conexión: acentos, prefijos, población y «ciudad, país»', async () => {
+  const { searchCities } = await import('../docs/js/cities.js');
+  const cities = decodeCities(json);
+  assert.equal(searchCities('medellin', cities)[0].city.name, 'Medellín');
+  assert.equal(searchCities('medellin', cities)[0].score, 0);
+  assert.equal(searchCities('bogo', cities)[0].city.name, 'Bogotá');
+  const names = { CO: ['Colombia'], ES: ['España'] };
+  const cart = searchCities('Cartagena, España', cities, { countryNames: i => names[i] || [] });
+  assert.ok(cart.length && cart.every(h => h.city.iso2 === 'ES'));
+  assert.ok(searchCities('Cartagena, Colombia', cities, { countryNames: i => names[i] || [] }).every(h => h.city.iso2 === 'CO'));
+  assert.deepEqual(searchCities('', cities), []);
+  assert.deepEqual(searchCities('zzzzqqq', cities), []);
+  assert.equal(searchCities('san', cities, { limit: 3 }).length, 3);
+});

@@ -53,3 +53,29 @@ export function loadCities(fetchImpl = globalThis.fetch) {
     .catch(e => { loading = null; throw e; });
   return loading;
 }
+
+// ---------- search (0.39.0): offline, over the same Natural Earth data ----------
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/**
+ * Cities whose name matches the query (accents and case ignored): exact, then start, then a word start, then (3+
+ * letters) anywhere; ties go to the bigger city. «Nombre, país» narrows by country (`countryName(iso2)` gives its
+ * names). Returns [{ city, score }].
+ */
+export function searchCities(query, cities, { limit = 8, countryNames = () => [] } = {}) {
+  const [cityPart, ...rest] = String(query || '').split(',');
+  const q = norm(cityPart), where = norm(rest.join(' '));
+  if (!q) return [];
+  const out = [];
+  for (const c of cities || []) {
+    const n = c.norm ||= norm(c.name);
+    let score = Infinity;
+    if (n === q) score = 0;
+    else if (n.startsWith(q)) score = 1;
+    else if (n.split(' ').some(w => w.startsWith(q))) score = 2;
+    else if (q.length >= 3 && n.includes(q)) score = 3;
+    if (score === Infinity) continue;
+    if (where && !countryNames(c.iso2).map(norm).some(x => x.startsWith(where) || x === where)) continue;
+    out.push({ city: c, score });
+  }
+  return out.sort((a, b) => a.score - b.score || b.city.pop - a.city.pop || a.city.name.localeCompare(b.city.name, 'es')).slice(0, limit);
+}

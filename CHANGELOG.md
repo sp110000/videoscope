@@ -2,6 +2,13 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.39.0] — 2026-12-06 — Publicada en `main` (caché v62)
+
+- **Buscar ciudades.** El buscador del globo («Buscar país o ciudad») encuentra también las 7342 ciudades y pueblos de Natural Earth, sin conexión una vez descargados (desde este mismo sitio, al escribir dos letras o al buscar).
+  - Sugiere «Ciudad, País» mientras escribes. Sin acentos ni mayúsculas: «medellin» encuentra Medellín.
+  - Al elegir una ciudad se selecciona su país, la vista se acerca a ella (lo más que permite el mapa) y queda marcada con un círculo amarillo y su nombre. El estado dice su población como estimación de Natural Earth.
+  - El nombre exacto de un país sigue ganando («Perú», «México»); «Ciudad, País» busca siempre la ciudad de ese país («Cartagena, España»).
+
 ## [0.38.0] — 2026-12-06 — Publicada en `main` (caché v61)
 
 - **Capa «Ciudades (Natural Earth)»** en «Capas y filtros», en los dos motores. Apagada por defecto: sólo al marcarla se descarga `data/cities.json` (400 KB; 160 KB comprimidos) desde este mismo sitio, y queda en la caché para usarla sin conexión.

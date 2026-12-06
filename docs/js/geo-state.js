@@ -19,7 +19,7 @@ export const S = {
   zoom: 1, panX: 0, panY: 0, selected: '', hover: '', region: '', recordContext: '',
   expanded: new Set(), hypothesisResearch: '',
   layers: new Set([...Object.keys(GEO_RELATIONS), ...Object.keys(LAYERS_EXTRA)].filter(l => l !== 'ciudades')), // cities: off until asked (400 KB)
-  cities: null,
+  cities: null, found: null, // found: the city of the last search (marked on the globe and the map)
   filters: { topic: '', from: '', to: '', groups: Object.keys(PROVENANCE_GROUPS), coverage: 'todos' },
   relief: { on: false, src: null, img: null, cache: null, key: '', place: null, next: null, loading: null, worker: undefined, pending: '', lastMs: 0, sharpen: 0 }, autoRotate: false, noMap: false, canvas: null, ctx: null, w: 0, h: 0, dpr: 1, backing: 0, frame: 0, last: 0, anim: null, pointers: new Map(), drag: null, pausedUntil: 0
 };

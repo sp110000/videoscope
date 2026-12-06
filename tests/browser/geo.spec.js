@@ -320,3 +320,35 @@ test('ciudades y pines: capa de Natural Earth sólo al pedirla; fijar una asocia
   await expect(page.locator('#geo-panel')).toContainText('Café de origen');
   expect(errors).toEqual([]);
 });
+
+test('buscar ciudades sin conexión: «Medellín» elige Colombia y acerca la ciudad; los países siguen ganando con su nombre exacto', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/#globe');
+  await expect(page.locator('#geo-status')).toContainText('Listo', { timeout: 30_000 });
+  await page.fill('#geo-search', 'medel');
+  await expect(page.locator('#geo-places option[value="Medellín, Colombia"]')).toHaveCount(1);
+  await page.fill('#geo-search', 'medellin');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-status')).toContainText('Ciudad: Medellín, Colombia');
+  await expect(page.locator('#geo-status')).toContainText('estimación de Natural Earth');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Colombia');
+  await page.fill('#geo-search', 'Perú');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('Perú');
+  // Offline: the cities were already downloaded from this site. (Without the divisions layer, whose files for a country
+  // not yet visited cannot come offline and would say so in the same status line.)
+  await openGeoDrawer(page);
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  await page.uncheck('#geo-layers input[value="divisiones"]');
+  await context.setOffline(true);
+  await page.fill('#geo-search', 'Cartagena, España');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-status')).toContainText('Ciudad: Cartagena, España');
+  await expect(page.locator('#geo-panel h3').first()).toHaveText('España');
+  await page.fill('#geo-search', 'qqqzzz');
+  await page.press('#geo-search', 'Enter');
+  await expect(page.locator('#geo-status')).toContainText('No se encontró «qqqzzz» entre países ni ciudades');
+  await context.setOffline(false);
+  expect(errors).toEqual([]);
+});

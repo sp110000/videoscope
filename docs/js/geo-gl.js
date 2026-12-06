@@ -152,6 +152,7 @@ function syncLabels() {
 // Names of your pins (always) and of the biggest cities in view (layer «Ciudades»), at most 40 so the globe stays light.
 function pointLabels() {
   const map = G.map, out = [];
+  if (S.found) out.push({ key: `found:${S.found.id}`, text: `◉ ${S.found.name}`, at: [S.found.lon, S.found.lat], offset: -5, cls: 'geo-gl-pin geo-gl-found' });
   for (const p of pinsOf(S.filtered)) out.push({ key: `pin:${p.city}:${p.lon}:${p.lat}`, text: `📍 ${p.name}`, at: [p.lon, p.lat], offset: 7, cls: 'geo-gl-pin' });
   if (S.layers.has('ciudades') && S.cities) {
     const b = map.getBounds(), z = map.getZoom(), pinned = new Set(out.map(l => l.text.slice(3)));
@@ -222,7 +223,13 @@ function zoom(step) { G.map?.easeTo({ zoom: G.map.getZoom() + step * (ST.applied
 function reset() { G.map?.jumpTo(home()); delete box().dataset.focus; }
 function center([lon, lat]) { G.map?.easeTo({ center: [lon, Math.max(-60, Math.min(60, lat))], duration: reduceMotion() ? 0 : 650 }); }
 
-const API = { refresh, focus, zoom, reset, center };
+/** A found city: as close as this map allows (6 on our globe, 12 with the detailed relief, 18 with streets), up to 8. */
+function point([lon, lat]) {
+  const map = G.map; if (!map) return;
+  G.pausedUntil = performance.now() + 8000;
+  map.easeTo({ center: [lon, lat], zoom: Math.min(8, map.getMaxZoom()), duration: reduceMotion() ? 0 : 900 });
+}
+const API = { refresh, focus, zoom, reset, center, point };
 
 function labelCanvas() {
   const p = STREET_PROVIDERS[readPrefs().provider];

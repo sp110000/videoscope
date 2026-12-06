@@ -7,18 +7,18 @@
 // Split into geo-state.js (state and helpers), geo-render.js (canvas) and geo-panel.js (panel and list).
 import { listAllRecords } from './db.js';
 import { buildGraph, isPlaceKey } from './ontology.js';
-import { decodeCountries, GEO_DATA_URL, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
+import { decodeCountries, GEO_DATA_URL, normalizeText, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
 import { aggregateByPlace, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
 import { geoObservations } from './geo-observations.js';
 import { currentSelection } from './selection.js';
 import { $, el, reduceMotion, LAYERS_EXTRA, COLORS, S, reliefOn, status, visible, countryOf, inRegion } from './geo-state.js';
-import { shading, loadRelief, requestDraw, resize, focusPlace, selectPlace, bindCanvas, setZoom, resetView } from './geo-render.js';
+import { shading, loadRelief, requestDraw, resize, focusPlace, focusPoint, selectPlace, bindCanvas, setZoom, resetView } from './geo-render.js';
 import { renderList, renderPanel } from './geo-panel.js';
 import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
 import { initStreets, setStreets, streetsActive, streetsReset, streetsView, streetsZoom } from './geo-streets.js';
 import { glProblem, initGl, syncGl } from './geo-gl.js';
-import { loadCities } from './cities.js';
+import { loadCities, searchCities, popLabel } from './cities.js';
 import { pinsOf } from './globe-gl.js';
 import { readLayerPrefs, writeLayerPrefs, forgetLayerPrefs, VIEW_TOGGLES } from './geo-prefs.js';
 
@@ -109,8 +109,33 @@ export function buildControls() {
   names.replaceChildren(...S.countries.map(c => new Option(c.name)));
   const search = $('geo-search');
   // Enter and leaving the field both fire: a place already selected is not selected again (that rewrote the panel and its status).
-  const go = () => { const hit = searchPlaces(search.value, S.countries)[0]; if (hit) { if (hit.key !== S.selected) selectPlace(hit.key); } else status(`No se encontró «${search.value}».`, true); };
+  // An exact country name wins; then an exact city name; then the best country; then the best city (Natural Earth,
+  // offline, from this site). «Ciudad, País» always looks for a city.
+  const goCountry = c => { S.found = null; if (c.key !== S.selected) selectPlace(c.key); else requestDraw(); };
+  const go = async () => {
+    const value = search.value.trim();
+    if (!value) return;
+    const country = searchPlaces(value, S.countries)[0], comma = value.includes(',');
+    const q = normalizeText(value);
+    if (country && !comma && [country.name, country.neName, country.en, ...(country.alt || []), country.code, country.a3].filter(Boolean).map(normalizeText).includes(q)) { goCountry(country); return; }
+    const city = await bestCity(value);
+    if (city && (comma || city.score === 0 || !country)) { if (S.found?.id !== city.city.id) goCity(city.city); return; }
+    if (country) { goCountry(country); return; }
+    status(`No se encontró «${value}» entre países ni ciudades.`, true);
+  };
   search.addEventListener('change', go);
+  // Suggestions: countries, and (from two letters) the cities that match, as «Ciudad, País».
+  let typed = 0;
+  search.addEventListener('input', () => {
+    const value = search.value, mine = ++typed;
+    if (normalizeText(value).length < 2 || value.includes(',')) { if (names.dataset.cities) { names.replaceChildren(...S.countries.map(c => new Option(c.name))); delete names.dataset.cities; } return; }
+    loadCities().then(cities => {
+      if (mine !== typed) return;
+      const hits = searchCities(value, cities, { limit: 8 }).map(h => new Option(cityLabel(h.city), cityLabel(h.city)));
+      names.replaceChildren(...hits, ...S.countries.map(c => new Option(c.name)));
+      names.dataset.cities = '1';
+    }).catch(() => {});
+  });
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
   // In «Calles» with the classic engine the same buttons act on its own street map; with the MapLibre engine, on its
   // globe or map (with or without streets).
@@ -253,4 +278,21 @@ export function initLayerMemory() {
     if (!input || input.disabled || input.checked || !saved.on.includes(id)) continue;
     input.checked = true; input.dispatchEvent(new Event('change', { bubbles: false }));
   }
+}
+
+// ---------- city search (0.39.0) ----------
+const countryNamesOf = iso2 => { const c = S.byKey.get(`geo:country:${iso2}`); return c ? [c.name, c.neName, c.en, ...(c.alt || [])].filter(Boolean) : []; };
+const cityLabel = c => `${c.name}, ${countryNamesOf(c.iso2)[0] || 'sin país'}`;
+/** The best city for the query ({ city, score }: 0 exact … 3 contained), or null. */
+async function bestCity(value) {
+  try { return searchCities(value, await loadCities(), { limit: 1, countryNames: countryNamesOf })[0] || null; } catch { return null; }
+}
+function goCity(city) {
+  S.found = city;
+  const key = `geo:country:${city.iso2}`;
+  if (S.byKey.has(key)) selectPlace(key, { focus: false });
+  focusPoint([city.lon, city.lat]);
+  const pop = popLabel(city.pop);
+  status(`Ciudad: ${cityLabel(city)}${city.capital === 2 ? ' (capital)' : ''}${pop ? ` · ${pop} (estimación de Natural Earth)` : ''}. Natural Earth, dominio público.`);
+  requestDraw();
 }

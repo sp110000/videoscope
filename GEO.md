@@ -255,6 +255,11 @@ Técnicas aplicadas:
 - **Dibujo:** capa `cities` (círculos, filtro por zoom) y nombres en HTML como el resto (máximo 40, los más grandes a la vista) en MapLibre; en el clásico, el mismo criterio con el zoom traducido a la escala de MapLibre.
 - **Pines:** un campo opcional `pin` en la asociación de un objeto con un país (`places[]`): ciudad de Natural Earth de ese país, coordenadas, justificación, fuente, fecha y autor. La relación sigue siendo con el país; el pin sólo la precisa. `validPin` descarta pines incompletos (se dibuja sólo el país). Acciones `place.pin` (exige asociación previa, ciudad del mismo país, justificación y fuente) y `place.unpin`.
 
+## Búsqueda de ciudades (0.39.0)
+- `searchCities` (en `cities.js`): sin acentos ni mayúsculas; exacta, comienzo, comienzo de palabra o (3+ letras) contenida; desempate por población. «Ciudad, País» filtra por los nombres del país.
+- Orden en el buscador: nombre exacto de país → nombre exacto de ciudad → mejor país → mejor ciudad. La ciudad elegida selecciona su país y queda en `S.found` (círculo amarillo en el clásico, «◉ nombre» en MapLibre).
+- Los datos son los de la capa «Ciudades» (`data/cities.json`, en la caché del Service Worker): funciona sin conexión.
+
 ## Accesibilidad y navegación sin mapa
 - **«Ver sin mapa»** oculta el lienzo. Toda la funcionalidad sigue disponible en la tabla «Lugares con relaciones» (botones con `aria-pressed`) y en el panel de contexto.
 - **Teclado en el lienzo:**

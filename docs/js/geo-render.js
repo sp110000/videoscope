@@ -369,6 +369,18 @@ export function focusPlace(key) {
 }
 
 // ---------- selection ----------
+/** Centres a point (a found city) as close as the view allows. */
+export function focusPoint([lon, lat]) {
+  if (S.gl) { S.gl.point([lon, lat]); return; }
+  const zoom = S.mode === 'globe' ? 8 : 10, props = { zoom: [S.zoom, zoom] };
+  if (S.mode === 'globe') Object.assign(props, { lon0: [S.lon0, S.lon0 + (((lon - S.lon0 + 540) % 360) - 180)], lat0: [S.lat0, Math.max(-60, Math.min(60, lat))] });
+  else { const k = (S.w / 360) * zoom; Object.assign(props, { panX: [S.panX, -lon * k], panY: [S.panY, lat * k] }); }
+  S.pausedUntil = performance.now() + 8000;
+  if (reduceMotion()) { for (const [p, [, v]] of Object.entries(props)) S[p] = v; if (S.mode === 'map') clampPan(); requestDraw(); return; }
+  S.anim = { start: performance.now(), duration: 900, props };
+  requestDraw();
+}
+
 export function selectPlace(key, { origin = 'geo', focus = true } = {}) {
   S.selected = key || '';
   if (origin === 'geo') { S.recordContext = ''; select(S.selected, 'geo'); }
@@ -473,6 +485,11 @@ function drawCitiesAndPins(ctx, proj) {
     const [x, y] = proj.project(p.lon, p.lat);
     ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fillStyle = COLORS.pin; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
     labels.unshift({ text: `📍 ${p.name}`, x: x + 8 + (p.name.length + 2) * 3.25, y, px: Infinity, bold: true });
+  }
+  if (S.found && seen([S.found.lon, S.found.lat])) {
+    const [x, y] = proj.project(S.found.lon, S.found.lat);
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd166'; ctx.stroke();
+    labels.unshift({ text: S.found.name, x: x + 10 + S.found.name.length * 3.25, y, px: Infinity, bold: true });
   }
   ctx.fillStyle = COLORS.text; ctx.shadowColor = '#050b14'; ctx.shadowBlur = 3;
   for (const l of withoutOverlap(labels, 3, [])) { ctx.font = `${l.bold ? 'bold ' : ''}11px system-ui, sans-serif`; ctx.fillText(l.text, l.x, l.y); }
