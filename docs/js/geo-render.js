@@ -303,7 +303,7 @@ export function tick(t) {
     const k = visible() ? Math.min(1, (t - S.anim.start) / S.anim.duration) : 1, e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
     for (const [prop, [a, b]] of Object.entries(S.anim.props)) S[prop] = a + (b - a) * e;
     if (k >= 1) S.anim = null; else again = true;
-  } else if (S.autoRotate && S.mode === 'globe' && !document.hidden && t > S.pausedUntil && !S.drag) {
+  } else if (S.autoRotate && S.mode === 'globe' && !document.hidden && !S.offscreen && t > S.pausedUntil && !S.drag) {
     S.lon0 = ((S.lon0 + (dt * 6) / 1000 + 540) % 360) - 180;
     again = true;
   }

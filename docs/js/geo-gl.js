@@ -14,7 +14,7 @@ import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js'
 import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } from './geo-render.js';
 import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, polarCapsGeoJSON, polarCapsLayers, POLAR_CAP_LAYERS, averageColor, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -228,8 +228,13 @@ function syncRelief() {
     G.relief ||= reliefCanvas();
     map.addSource('relief', { type: 'canvas', canvas: G.relief, coordinates: MERCATOR_CORNERS, animate: false });
     map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 0 } }, 'graticule');
+    // The poles beyond 85° continue the relief's own colour there (see polarCapsGeoJSON).
+    const x = G.relief.getContext('2d'), w = G.relief.width, h = G.relief.height, rows = Math.max(1, Math.round(h / 256));
+    G.caps = { north: averageColor(x.getImageData(0, 0, w, rows).data) || COLORS.sphere, south: averageColor(x.getImageData(0, h - rows, w, rows).data) || COLORS.sphere };
+    map.addSource('polar-caps', { type: 'geojson', data: polarCapsGeoJSON(G.caps.north, G.caps.south), maxzoom: 4 });
+    for (const layer of polarCapsLayers(G.caps, DEM.key === 'globe')) map.addLayer(layer, 'graticule');
   }
-  if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', on ? 'visible' : 'none');
+  for (const id of ['relief', ...POLAR_CAP_LAYERS]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
 }
 
 // ---------- detailed relief (Mapterhorn heights): off on every visit; turning it on is what asks Mapterhorn ----------
@@ -243,7 +248,8 @@ function syncDem() {
     if (key) {
       if (!map.getSource('dem')) map.addSource('dem', demSource());
       // On our globe, over the Natural Earth image and under everything of ours; over a street map, under its roads.
-      const before = key === 'streets' ? demBefore(map.getStyle().layers) : 'graticule';
+      // Under the polar band, which closes the poles with one colour (see polarCapsGeoJSON).
+      const before = key === 'streets' ? demBefore(map.getStyle().layers) : map.getLayer(POLAR_CAP_LAYERS[0]) ? POLAR_CAP_LAYERS[0] : 'graticule';
       for (const layer of demLayers({ streets: key === 'streets' })) map.addLayer(layer, before);
     }
     // On our globe, the detailed relief lets one zoom in further (its heights go to zoom 12); the 1:110m borders fade
@@ -253,6 +259,7 @@ function syncDem() {
       map.setMaxZoom(key === 'globe' ? DEM_MAX_ZOOM : MAX_ZOOM);
     }
     DEM.key = key;
+    if (G.caps && map.getLayer(POLAR_CAP_LAYERS[0])) for (const l of polarCapsLayers(G.caps, key === 'globe')) map.setPaintProperty(l.id, 'fill-color', l.paint['fill-color']);
     setMapCredits('dem', key ? [NE_CREDIT, DEM_CREDIT] : null);
   }
   const opacity = key === 'globe' ? 'fade' : 'full';
@@ -354,7 +361,8 @@ function spin(t) {
   if (!map || !S.gl || !S.autoRotate || S.mode !== 'globe') return;
   const dt = G.lastT ? Math.min(64, t - G.lastT) : 16;
   G.lastT = t;
-  if (t > G.pausedUntil && !map.isMoving()) { const c = map.getCenter(); map.jumpTo({ center: [((c.lng + (dt * 6) / 1000 + 540) % 360) - 180, c.lat] }); }
+  // Off screen (scrolled away) the globe does not turn: no frame is drawn for nobody.
+  if (t > G.pausedUntil && !G.offscreen && !map.isMoving()) { const c = map.getCenter(); map.jumpTo({ center: [((c.lng + (dt * 6) / 1000 + 540) % 360) - 180, c.lat] }); }
   G.spin = requestAnimationFrame(spin);
 }
 
@@ -508,12 +516,18 @@ function bind(map) {
     if ((ST.applied || DEM.key) && map.getZoom() >= 7) return; // the 1:110m borders are too coarse this close
     const key = keyAt(e.point); selectPlace(key, { focus: !!key });
   });
-  map.on('mousemove', e => {
+  // At most one hit test per frame: the mouse fires faster than the screen redraws.
+  let moved = null, hoverFrame = 0;
+  const hoverNow = () => {
+    hoverFrame = 0;
+    const e = moved; moved = null;
+    if (!e || G.map !== map) return;
     const key = keyAt(e.point);
     if (key !== S.hover) { S.hover = key; refresh(); }
     hoverTip(countryOf(key), e.point.x, e.point.y, map.getCanvas().clientWidth, key && key === S.selected ? divisionAt([e.lngLat.lng, e.lngLat.lat]) : null);
-  });
-  map.on('mouseout', () => { hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
+  };
+  map.on('mousemove', e => { moved = e; if (!hoverFrame) hoverFrame = requestAnimationFrame(hoverNow); });
+  map.on('mouseout', () => { moved = null; cancelAnimationFrame(hoverFrame); hoverFrame = 0; hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
   map.on('zoom', () => { if (S.gl) { syncLabels(); syncDem(); } }); // numbers appear from 1.4× the home view, as on the classic globe
   map.on('moveend', () => { if (S.gl) syncTiltButton(); }); // tilted or not, after any drag, key or button
@@ -690,5 +704,6 @@ function syncStreetsOption() {
 
 export function initGl() {
   buildOptions(); syncOptions();
+  if ('IntersectionObserver' in window && $('geo-stage')) new IntersectionObserver(entries => { const was = S.offscreen; S.offscreen = G.offscreen = !entries.at(-1).isIntersecting; if (was && !S.offscreen) requestDraw(); }).observe($('geo-stage'));
   window.addEventListener('online', () => { if (G.map && G.ready) refresh(); }); // the detailed relief comes back
 }

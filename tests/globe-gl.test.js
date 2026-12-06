@@ -333,3 +333,18 @@ test('terreno en 3D: el cielo cambia sólo con el terreno y vuelve exactamente a
   for (const k of ['sky-color', 'horizon-color', 'fog-color']) assert.match(terrain[k], /^#[0-9a-f]{6}$/);
   assert.notEqual(terrain['fog-color'], flat['fog-color'], 'la bruma lejana no es blanca');
 });
+
+test('casquetes polares: dos bandas hasta el borde Mercator y colores constantes por capa', async () => {
+  const { polarCapsGeoJSON, polarCapsLayers, averageColor, POLAR_EDGE } = await import('../docs/js/globe-gl.js');
+  const fc = polarCapsGeoJSON('rgb(1, 2, 3)', 'rgb(4, 5, 6)');
+  assert.equal(fc.features.length, 2);
+  const lats = fc.features.flatMap(f => f.geometry.coordinates[0].map(p => p[1]));
+  assert.equal(Math.max(...lats), POLAR_EDGE); assert.equal(Math.min(...lats), -POLAR_EDGE);
+  const plain = polarCapsLayers({ north: 'red', south: 'blue' });
+  assert.deepEqual(plain.map(l => l.paint['fill-color']), ['red', 'blue']);
+  const detailed = polarCapsLayers({ north: 'red', south: 'blue' }, true);
+  assert.equal(detailed[0].paint['fill-color'][0], 'interpolate');
+  assert.equal(typeof detailed[1].paint['fill-color'], 'string');
+  assert.equal(averageColor(new Uint8ClampedArray([10, 20, 30, 255, 30, 40, 50, 255, 0, 0, 0, 0])), 'rgb(20, 30, 40)');
+  assert.equal(averageColor(new Uint8ClampedArray([0, 0, 0, 0])), '');
+});

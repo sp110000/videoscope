@@ -187,12 +187,13 @@ export function baseStyle({ countries, graticule, colors, projection = 'globe' }
     projection: { type: projection },
     sky: skyStyle(false),
     sources: {
-      countries: { type: 'geojson', data: countriesGeoJSON(countries), promoteId: 'key' },
-      graticule: { type: 'geojson', data: linesGeoJSON(graticule) },
+      // maxzoom: the 1:110m and 1:10m lines gain nothing from deeper tiles; MapLibre overzooms them (less work when close).
+      countries: { type: 'geojson', data: countriesGeoJSON(countries), promoteId: 'key', maxzoom: 6 },
+      graticule: { type: 'geojson', data: linesGeoJSON(graticule), maxzoom: 4 },
       arcs: { type: 'geojson', data: collection([]) },
       points: { type: 'geojson', data: collection([]) },
       places: { type: 'geojson', data: collection([]) },
-      divisions: { type: 'geojson', data: collection([]) }
+      divisions: { type: 'geojson', data: collection([]), maxzoom: 10 }
     },
     layers: [
       { id: 'ocean', type: 'background', paint: { 'background-color': colors.sphere } },
@@ -286,3 +287,37 @@ export function divisionsGeoJSON(list) {
 
 /** Same fill, opacity and night flag as before: lets geo-gl.js skip setFeatureState calls that would change nothing. */
 export const sameLook = (a, b) => !!a && !!b && a.fill === b.fill && a.alpha === b.alpha && a.dim === b.dim && a.night === b.night && a.plain === b.plain;
+
+// ---------- polar caps ----------
+// Web Mercator stops at 85.05°: on the globe MapLibre closes each pole with the colour of the fills that reach the
+// edge of the world, or with the background. Under the relief that left a dark disc (and a stretched fan with the 3D
+// terrain). A thin band at each edge, coloured like the relief there, makes the cap continue the ground instead.
+export const POLAR_EDGE = 85.06;
+/** Two bands (north, south) from `from`° to the edge of the Mercator world, each with its colour. */
+export function polarCapsGeoJSON(north, south, from = 84.9) {
+  const band = (a, b, color, pole) => ({ type: 'Feature', properties: { color, pole }, geometry: { type: 'Polygon', coordinates: [[[-180, a], [180, a], [180, b], [-180, b], [-180, a]]] } });
+  return { type: 'FeatureCollection', features: [band(from, POLAR_EDGE, north, 'N'), band(-POLAR_EDGE, -from, south, 'S')] };
+}
+const COLORS_SEA = '#0b1a2e'; // our ocean: Mapterhorn's sea (0 m) is transparent over it
+const POLAR_PLATEAU = '#c3ab8b'; // the ramp near 2800 m (the Antarctic plateau at 85° S) as the shading lightens it
+/** Cap colour: the relief image's own; with the detailed relief, its colours once the image has faded out (zoom 5). */
+/**
+ * The two cap layers (one per pole, constant colours: MapLibre closes the pole with a layer's colour, not a feature's).
+ * With the detailed relief Antarctica takes the ramp's colour at every zoom; the Arctic sea is transparent there, so the
+ * image's colour shows until the image fades out (zoom 3–5), then our ocean.
+ */
+export function polarCapsLayers({ north, south }, detailed = false) {
+  const fade = (from, to) => ['interpolate', ['linear'], ['zoom'], 3, from, 5, to];
+  return [
+    { id: 'polar-caps-n', type: 'fill', source: 'polar-caps', filter: ['==', ['get', 'pole'], 'N'], paint: { 'fill-color': detailed ? fade(north, COLORS_SEA) : north, 'fill-antialias': false } },
+    { id: 'polar-caps-s', type: 'fill', source: 'polar-caps', filter: ['==', ['get', 'pole'], 'S'], paint: { 'fill-color': detailed ? POLAR_PLATEAU : south, 'fill-antialias': false } }
+  ];
+}
+export const POLAR_CAP_LAYERS = ['polar-caps-n', 'polar-caps-s'];
+/** Average colour of RGBA pixels (as from getImageData), as a CSS colour; transparent pixels do not count. */
+export function averageColor(data) {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) if (data[i + 3] > 0) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n += 1; }
+  if (!n) return '';
+  return `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+}

@@ -247,3 +247,32 @@ test.describe('móvil', () => {
     await expect.poll(() => surface.evaluate(c => Math.round((c.width / c.clientWidth) * 10) / 10)).toBe(2);
   });
 });
+
+test('«Recordar mis capas»: apagado por defecto; activado, vuelve a poner capas y vista al recargar, y se puede olvidar', async ({ page }) => {
+  await page.goto('/#globe');
+  await expect(page.locator('#geo-status')).toContainText('Listo', { timeout: 30_000 });
+  await openGeoDrawer(page);
+  const remember = page.locator('#geo-remember');
+  await expect(remember).not.toBeChecked();
+  await page.check('#geo-daynight');
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  await page.uncheck('#geo-layers input[value="conexiones"]');
+  await page.reload();
+  await expect(page.locator('#geo-status')).toContainText('Listo', { timeout: 30_000 });
+  await expect(page.locator('#geo-daynight')).not.toBeChecked(); // sin pedirlo, nada se recuerda
+  await openGeoDrawer(page);
+  await page.check('#geo-daynight');
+  await page.locator('#geo-drawer details.geo-filters > summary').click();
+  await page.uncheck('#geo-layers input[value="conexiones"]');
+  await page.check('#geo-remember');
+  await page.reload();
+  await expect(page.locator('#geo-status')).toContainText('Listo', { timeout: 30_000 });
+  await expect(page.locator('#geo-remember')).toBeChecked();
+  await expect(page.locator('#geo-daynight')).toBeChecked();
+  await expect(page.locator('#geo-layers input[value="conexiones"]')).not.toBeChecked();
+  await expect(page.locator('#geo-layers input[value="puntos"]')).toBeChecked();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('videoscope:geo-layers')))).toMatchObject({ v: 1, on: ['geo-daynight'] });
+  await openGeoDrawer(page);
+  await page.uncheck('#geo-remember');
+  expect(await page.evaluate(() => localStorage.getItem('videoscope:geo-layers'))).toBeNull();
+});

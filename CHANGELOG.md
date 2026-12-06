@@ -2,6 +2,18 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.37.0] — 2026-12-06 — Publicada en `main` (caché v60)
+
+- **«Recordar mis capas en este dispositivo»** (☰ Capas, vista y lugares › Vista). Apagado por defecto.
+  - Activado, guarda en este navegador (localStorage, sin cuenta ni red) qué opciones de vista y capas dejaste: noche y día, relieve, relieve detallado, terreno en 3D, calles sobre el globo y las capas de «Capas y filtros». Al volver a abrir el globo las vuelve a marcar, exactamente como si lo hicieras a mano.
+  - Las capas que descargan de terceros (Mapterhorn, el proveedor de calles) los contactan igual que al marcarlas; con el motor clásico esas opciones siguen desactivadas y no se restauran.
+  - Desmarcarlo borra lo guardado. Datos guardados dañados o de otra versión se ignoran.
+- **Polos sin círculo.** Más allá de 85° el globo MapLibre cerraba los polos con el color del océano (un disco oscuro con el relieve) o con un abanico de rayas con el terreno en 3D. Ahora una banda fina al borde del mundo continúa el color del relieve en cada polo (el de la imagen de Natural Earth, o el de la escala de alturas con el relieve detallado), y el casquete sale de un color uniforme. Se pierde a la vista una franja de unos 17 km junto a los 85°.
+- **Más ligero, sin perder nada:**
+  - La rotación automática (ambos motores) se detiene mientras el globo está fuera de la pantalla (al desplazarte por la página) y sigue al volver.
+  - El paso del ratón sobre el globo MapLibre hace como mucho una consulta por fotograma.
+  - Fronteras, retícula y divisiones dejan de generarse en teselas más finas de lo que su escala (1:110m, 1:10m) aporta: MapLibre amplía las ya hechas.
+
 ## [0.36.0] — 2026-12-06 — Publicada en `main` (caché v59)
 
 - **Terreno en 3D (motor MapLibre).** Nueva opción en «☰ Capas, vista y lugares» › Vista, bajo el relieve detallado: «Terreno en 3D: inclinar y girar (Mapterhorn)».

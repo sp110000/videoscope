@@ -245,6 +245,11 @@ Técnicas aplicadas:
 - **Descarte de la cara oculta** para países compactos.
 - **Accesibilidad del movimiento:** la rotación automática viene apagada y se respeta `prefers-reduced-motion`.
 
+## Recordar capas, polos y ligereza (0.37.0)
+- **Recordar mis capas** (opcional, apagado por defecto): `geo-prefs.js` guarda en `localStorage` (`videoscope:geo-layers`, versión 1) qué interruptores de «Vista» y capas quedaron marcados. Al cargar se vuelven a marcar disparando el mismo evento `change`, así cada capa se comporta como al marcarla a mano (las de terceros los contactan entonces). Lo dañado se ignora; desmarcar la opción lo borra.
+- **Casquetes polares:** MapLibre cierra cada polo (más allá de 85,05°) con el color de los rellenos que tocan el borde del mundo o, si no hay, con el fondo. Dos capas `polar-caps-n` y `polar-caps-s` (banda de 84,9° al borde, color constante por capa) continúan el relieve: el color medio de la fila de la imagen en ese borde, o el de la escala de alturas con el relieve detallado. Van sobre el relieve y bajo la retícula; con el terreno en 3D la orilla de la textura es uniforme y el casquete ya no sale en abanico.
+- **Ligereza:** rotación en pausa fuera de pantalla (`IntersectionObserver`), consulta del ratón limitada a un fotograma y `maxzoom` en las fuentes GeoJSON (países 6, retícula 4, divisiones 10).
+
 ## Accesibilidad y navegación sin mapa
 - **«Ver sin mapa»** oculta el lienzo. Toda la funcionalidad sigue disponible en la tabla «Lugares con relaciones» (botones con `aria-pressed`) y en el panel de contexto.
 - **Teclado en el lienzo:**

@@ -18,6 +18,7 @@ import { initAccess } from './geo-access.js';
 import { initPanels } from './geo-panels.js';
 import { initStreets, setStreets, streetsActive, streetsReset, streetsView, streetsZoom } from './geo-streets.js';
 import { glProblem, initGl, syncGl } from './geo-gl.js';
+import { readLayerPrefs, writeLayerPrefs, forgetLayerPrefs, VIEW_TOGGLES } from './geo-prefs.js';
 
 
 // ---------- data ----------
@@ -201,6 +202,7 @@ export async function initGeo() {
   window.addEventListener('videoscope:selection-changed', e => onExternalSelection(e.detail));
   initStreets();
   initGl();
+  initLayerMemory();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) requestDraw(); });
   await refreshData();
   renderUnresolved();
@@ -210,3 +212,35 @@ export async function initGeo() {
   status(`Listo: ${S.countries.length} países y territorios. ${S.places.size} con relaciones.${glProblem() ? ` ${glProblem()}` : ''}`, !!glProblem());
 }
 
+
+// ---------- «Recordar mis capas» (opt-in, this device only) ----------
+const layerIds = () => [...Object.keys(GEO_RELATIONS), ...Object.keys(LAYERS_EXTRA)];
+function snapshot() {
+  return { on: VIEW_TOGGLES.filter(id => $(id)?.checked), layers: [...S.layers].filter(id => layerIds().includes(id)) };
+}
+export function initLayerMemory() {
+  const fs = document.querySelector('#geo-drawer .geo-view-options');
+  if (!fs || $('geo-remember')) return;
+  const box = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'geo-remember' });
+  const label = el('label', undefined, 'check'); label.append(box, ' Recordar mis capas en este dispositivo');
+  const hint = el('p', 'Guarda qué capas y opciones de vista dejaste activadas (sólo aquí, sin cuenta) y las vuelve a activar al abrir el globo. Las que descargan de terceros (relieve detallado, terreno, calles) los contactan igual que al marcarlas a mano.', 'source-note');
+  fs.append(label, hint);
+  const saved = readLayerPrefs(layerIds());
+  box.checked = !!saved;
+  const save = () => { if (box.checked) writeLayerPrefs(snapshot(), layerIds()); };
+  box.addEventListener('change', () => { if (box.checked) save(); else forgetLayerPrefs(); });
+  $('geo-drawer').addEventListener('change', e => { if (e.target !== box) save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  if (!saved) return;
+  // Replays the same checkboxes, so each layer behaves exactly as when ticked by hand.
+  for (const input of $('geo-layers').querySelectorAll('input[type=checkbox][value]')) {
+    if (!layerIds().includes(input.value)) continue;
+    const want = saved.layers.includes(input.value);
+    if (input.checked !== want) { input.checked = want; input.dispatchEvent(new Event('change')); }
+  }
+  for (const id of VIEW_TOGGLES) {
+    const input = $(id);
+    if (!input || input.disabled || input.checked || !saved.on.includes(id)) continue;
+    input.checked = true; input.dispatchEvent(new Event('change', { bubbles: false }));
+  }
+}
