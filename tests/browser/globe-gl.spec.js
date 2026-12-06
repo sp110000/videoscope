@@ -480,7 +480,8 @@ test('terreno en 3D (MapLibre): nada se pide hasta activarlo; trae el relieve de
     await bar.evaluate(e => { e.style.visibility = 'hidden'; }); // (CSSOM: the page's CSP rightly refuses a <style> tag)
     try { return await surfacePixel(page, 0.97, 0.03); } finally { await bar.evaluate(e => { e.style.visibility = ''; }); }
   };
-  await expect.poll(async () => near(await corner(), [170, 146, 125], 20)).toBe(true);
+  // (Up to 30 s: the CI's software WebGL can take a while to draw the closer tiles.)
+  await expect.poll(async () => near(await corner(), [170, 146, 125], 20), { timeout: 30_000 }).toBe(true);
   // Tilted to the limit with Shift + ↑: the horizon comes into view, with the sky above it.
   await canvas.focus();
   // (10° per press, up to 75°; the software WebGL of the tests can drop a press while it draws, so it presses on.)
