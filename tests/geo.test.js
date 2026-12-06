@@ -304,3 +304,22 @@ test('paintOrthographic maps the texture with the same geometry as orthographic(
   const expected = p[1] >= 45 ? [0, 255, 0, 255] : p[0] < 0 ? [255, 0, 0, 255] : [0, 0, 255, 255];
   assert.deepEqual(px(30, 12), expected);
 });
+
+test('leyenda de audiencia: cifras del último informe, sin estimar, y cambios sólo con un periodo anterior comparable', async () => {
+  const { audienceSummary } = await import('../docs/js/geo-model.js');
+  const rep = (start, end, rows, channelLabel = 'Canal [PRUEBA]') => ({ reportType: 'country', source: 'youtube-analytics-api', channelLabel, periodStart: start, periodEnd: end, countries: Object.entries(rows).map(([country, views]) => ({ country, metrics: { views } })) });
+  assert.equal(audienceSummary([]), null);
+  const one = audienceSummary([rep('2026-11-01', '2026-11-30', { CO: 600, MX: 300, ZZ: 50, PE: 100 })]);
+  assert.equal(one.total, 1000); assert.equal(one.days, 30);
+  assert.deepEqual(one.top.map(r => [r.code, r.views]), [['CO', 600], ['MX', 300], ['PE', 100]]);
+  assert.equal(one.top[0].share, 0.6);
+  assert.equal(one.previous, null); assert.match(one.reason, /Sólo hay un informe/);
+  assert.deepEqual(one.changes, []);
+  const two = audienceSummary([rep('2026-11-01', '2026-11-30', { CO: 600, MX: 300, PE: 100 }), rep('2026-10-02', '2026-10-31', { CO: 400, MX: 500, AR: 10 })]);
+  assert.equal(two.previous.periodEnd, '2026-10-31');
+  assert.deepEqual(two.rises.map(r => [r.code, r.change]), [['CO', 200]]);
+  assert.deepEqual(two.falls.map(r => [r.code, r.change]), [['MX', -200]]);
+  assert.ok(!two.changes.some(c => c.code === 'PE' || c.code === 'AR')); // missing in one report: not compared
+  const other = audienceSummary([rep('2026-11-01', '2026-11-30', { CO: 600 }), rep('2026-10-01', '2026-10-31', { CO: 400 })]);
+  assert.equal(other.previous, null); assert.match(other.reason, /número de días distinto/);
+});

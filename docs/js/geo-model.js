@@ -269,6 +269,7 @@ export function connections(relations, observations = {}) {
   return out;
 }
 
+const identified = code => /^[A-Z]{2}$/.test(code || '') && code !== 'ZZ';
 const periodDays = r => Math.round((Date.parse(`${r.periodEnd}T00:00:00Z`) - Date.parse(`${r.periodStart}T00:00:00Z`)) / 86400000) + 1;
 
 /**
@@ -281,7 +282,7 @@ export function audienceInCountry(reports, code) {
     .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || (b.importedAt || '').localeCompare(a.importedAt || ''));
   if (!usable.length) return null;
   const views = (r, c) => { const v = r.countries.find(row => row.country === c)?.metrics?.views; return typeof v === 'number' ? v : null; };
-  const total = r => r.countries.reduce((sum, row) => sum + (typeof row.metrics?.views === 'number' ? row.metrics.views : 0), 0);
+  const total = r => r.countries.reduce((sum, row) => sum + (typeof row.metrics?.views === 'number' && identified(row.country) ? row.metrics.views : 0), 0); // «ZZ» (not identified) is not a country
   const current = usable[0];
   const now = views(current, code), share = now !== null && total(current) ? now / total(current) : null;
   const candidates = usable.slice(1).filter(r => (r.channelLabel || '') === (current.channelLabel || ''));
@@ -294,4 +295,31 @@ export function audienceInCountry(reports, code) {
   else if (candidates.some(r => !(r.periodEnd < current.periodStart))) reason = 'Los otros informes se solapan con el más reciente: la comparación contaría días dos veces.';
   else reason = 'Los otros informes cubren un número de días distinto: sus totales no son comparables.';
   return { current, views: now, share, comparison, reason, days: periodDays(current) };
+}
+
+/**
+ * Summary of the latest authorized country report for the legend (0.40.0): period, identified views, the countries
+ * with most views (share of the identified ones) and, only with a comparable earlier report (same channel, same
+ * number of days, no overlap), the change per country. Nothing is estimated: countries missing from a report count as
+ * missing, not as zero. Returns null without a country report.
+ */
+export function audienceSummary(reports, { top = 5 } = {}) {
+  const usable = (reports || []).filter(r => r?.reportType === 'country' && r.periodStart && r.periodEnd && Array.isArray(r.countries));
+  if (!usable.length) return null;
+  const codes = [...new Set(usable.flatMap(r => r.countries.map(row => row.country)))].filter(identified);
+  const rows = codes.map(code => ({ code, ...audienceInCountry(usable, code) })).filter(r => r.views !== null);
+  const current = rows[0]?.current || audienceInCountry(usable, codes[0] || 'ZZ')?.current;
+  if (!current) return null;
+  const total = current.countries.reduce((s, row) => s + (typeof row.metrics?.views === 'number' && identified(row.country) ? row.metrics.views : 0), 0);
+  const byViews = rows.sort((a, b) => b.views - a.views);
+  const comparable = byViews.find(r => r.comparison)?.comparison?.previous || null;
+  const changes = comparable ? byViews.map(r => ({ code: r.code, change: r.comparison?.change ?? null, relative: r.comparison?.relative ?? null, before: r.comparison?.before ?? null })).filter(r => r.change !== null) : [];
+  return {
+    current, days: byViews[0]?.days || 0, total, countries: byViews.length,
+    top: byViews.slice(0, top).map(r => ({ code: r.code, views: r.views, share: r.share })),
+    previous: comparable, reason: comparable ? '' : (byViews[0]?.reason || ''),
+    rises: changes.filter(c => c.change > 0).sort((a, b) => b.change - a.change).slice(0, 3),
+    falls: changes.filter(c => c.change < 0).sort((a, b) => a.change - b.change).slice(0, 3),
+    changes
+  };
 }

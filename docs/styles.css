@@ -284,3 +284,4 @@ body[data-basemap=streets] #geo-canvas{visibility:hidden}
 .geo-gl-label,.geo-gl-division{color:#e8f1ff;font:12px system-ui,sans-serif;line-height:1;white-space:nowrap;pointer-events:none;text-shadow:0 0 3px #050b14,0 0 2px #050b14,0 0 1px #050b14}
 .geo-gl-city{font-size:11px;color:#dfe7f2}.geo-gl-capital{font-weight:700}.geo-gl-pin{font-weight:700;color:#fff}
 .geo-gl-found{color:#ffd166}
+.geo-scale{display:flex;align-items:center;gap:6px;font-size:12px;margin:4px 0}.geo-scale-bar{flex:1;height:10px;border-radius:5px;border:1px solid rgba(232,241,255,.3)}.geo-scale-audience .geo-scale-bar{background:linear-gradient(90deg,rgba(244,162,97,.25),rgba(244,162,97,1))}.geo-scale-change .geo-scale-bar{background:linear-gradient(90deg,rgba(231,111,81,1),rgba(231,111,81,.25) 49%,rgba(42,157,143,.25) 51%,rgba(42,157,143,1))}.geo-audience-top{margin:2px 0 6px 18px;padding:0;font-size:13px}

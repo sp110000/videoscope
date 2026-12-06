@@ -8,7 +8,7 @@
 import { listAllRecords } from './db.js';
 import { buildGraph, isPlaceKey } from './ontology.js';
 import { decodeCountries, GEO_DATA_URL, normalizeText, searchPlaces, subsolarPoint, REGIONS_ES } from './geo.js';
-import { aggregateByPlace, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
+import { aggregateByPlace, audienceSummary, buildGazetteer, CERTAINTY, collectRelations, connections, filterRelations, GEO_RELATIONS, PROVENANCE_GROUPS, subjectLabel } from './geo-model.js';
 import { geoObservations } from './geo-observations.js';
 import { currentSelection } from './selection.js';
 import { $, el, reduceMotion, LAYERS_EXTRA, COLORS, S, reliefOn, status, visible, countryOf, inRegion } from './geo-state.js';
@@ -164,6 +164,7 @@ export function renderLegend() {
   if (pinsOf(S.filtered).length) root.append(swatch(COLORS.pin, 'Tus pines: asociaciones con un país que fijaste en una ciudad, cada una con su justificación y su fuente.'));
   if (S.dayNight) root.append(swatch('rgba(2,6,20,0.9)', `Noche ahora, aproximada (Sol bajo el horizonte en el punto central de cada país, según la hora de este dispositivo; punto subsolar ${S.sun ? `${S.sun.lat.toFixed(1)}°, ${S.sun.lon.toFixed(1)}°` : ''}). Orienta, no mide nada.`));
   if (S.shade?.mode === 'audiencia') root.append(swatch('rgba(244,162,97,1)', `Más intenso: mayor porcentaje de las visualizaciones de tu canal (último informe de país; ${S.shade.map.size} país(es) con datos). Sin informe no se colorea nada.`));
+  if (['audiencia', 'cambio'].includes(S.shade?.mode)) root.append(audienceLegend(S.shade.mode));
   if (S.shade?.mode === 'oportunidades') root.append(swatch('rgba(233,196,106,1)', `Más intenso: más hipótesis abiertas que asociaste al país (${S.shade.map.size} país(es)). Es tu juicio con evidencia, no una medición.`));
   root.append(swatch(COLORS.dossier, 'País con objetos que asociaste tú (expediente)'), swatch(COLORS.signal, 'País sólo con señales (menciones, fuentes, datos de YouTube)'),
     swatch(COLORS.selected, 'País seleccionado'), swatch(COLORS.arcDossier, 'Conexión: un mismo objeto asociado a ambos lugares'), swatch(COLORS.arcChannel, 'Conexión: país declarado del canal → ubicación declarada de su video'),
@@ -295,4 +296,37 @@ function goCity(city) {
   const pop = popLabel(city.pop);
   status(`Ciudad: ${cityLabel(city)}${city.capital === 2 ? ' (capital)' : ''}${pop ? ` · ${pop} (estimación de Natural Earth)` : ''}. Natural Earth, dominio público.`);
   requestDraw();
+}
+
+// ---------- audience figures in the legend (0.40.0): only authorized reports, nothing estimated ----------
+const fmtN = n => n.toLocaleString('es-CO');
+const fmtPct = x => `${(x * 100).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`;
+const signed = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtN(Math.abs(n))}`;
+function audienceLegend(mode) {
+  const box = el('div', undefined, 'geo-audience-legend'); box.id = 'geo-audience-legend';
+  const sum = audienceSummary([...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])]);
+  if (!sum) { box.append(el('p', 'Sin informe de audiencia por país: no se colorea nada. Conéctalo en Analítica (YouTube Analytics, con tu autorización) y guarda el informe de país.', 'module-help')); return box; }
+  const name = code => countryOf(`geo:country:${code}`)?.name || code;
+  box.append(el('p', `Informe de tu canal${sum.current.channelLabel ? ` (${sum.current.channelLabel})` : ''}: del ${sum.current.periodStart} al ${sum.current.periodEnd} (${sum.days} días), ${fmtN(sum.total)} visualizaciones con país identificado en ${sum.countries} país(es). Fuente: ${sum.current.source === 'youtube-analytics-api' ? 'YouTube Analytics API' : 'informe importado'}.`, 'module-help'));
+  if (mode === 'audiencia') {
+    const scale = el('div', undefined, 'geo-scale geo-scale-audience');
+    const max = sum.top[0]?.share || 0;
+    scale.append(el('span', '0 %'), el('span', undefined, 'geo-scale-bar'), el('span', fmtPct(max)));
+    box.append(scale);
+    const list = el('ol', undefined, 'geo-audience-top');
+    for (const r of sum.top) list.append(el('li', `${name(r.code)}: ${fmtN(r.views)} (${fmtPct(r.share)})`));
+    box.append(el('p', 'Países con más visualizaciones:', 'module-help'), list);
+  } else if (!sum.previous) {
+    box.append(el('p', `Sin comparación: ${sum.reason || 'no hay un informe anterior comparable.'} No se colorea nada.`, 'module-help'));
+  } else {
+    const scale = el('div', undefined, 'geo-scale geo-scale-change');
+    const maxAbs = S.shade?.max || 0;
+    scale.append(el('span', signed(-maxAbs)), el('span', undefined, 'geo-scale-bar'), el('span', signed(maxAbs)));
+    box.append(el('p', `Frente al ${sum.previous.periodStart} – ${sum.previous.periodEnd} (mismo canal y número de días, sin solaparse). Verde: más visualizaciones; rojo: menos.`, 'module-help'), scale);
+    const list = (title, rows) => { if (!rows.length) return; const ul = el('ul', undefined, 'geo-audience-top'); for (const r of rows) ul.append(el('li', `${name(r.code)}: ${signed(r.change)}${r.relative !== null ? ` (${r.relative > 0 ? '+' : r.relative < 0 ? '−' : ''}${fmtPct(Math.abs(r.relative))})` : ''}`)); box.append(el('p', title, 'module-help'), ul); };
+    list('Más suben:', sum.rises); list('Más bajan:', sum.falls);
+    box.append(el('p', 'Un país que falta en uno de los dos informes no se compara (no se supone cero).', 'source-note'));
+  }
+  box.append(el('p', 'Es la audiencia de tu canal según YouTube, no la de YouTube en cada país.', 'source-note'));
+  return box;
 }

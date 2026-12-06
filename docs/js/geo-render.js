@@ -2,7 +2,7 @@
 // When the MapLibre engine is on (geo-gl.js sets S.gl), requestDraw, focusPlace and the colour rules here drive it instead.
 import { equirectangular, greatCircle, orthographic, projectRing, countryAt, isNightAt, paintOrthographic, subsolarPoint, labelFits, withoutOverlap, bubbleBox } from './geo.js';
 import { currentDivisions, divisionAt, wantDivisions } from './geo-divisions.js';
-import { audienceInCountry } from './geo-model.js';
+import { audienceInCountry, audienceSummary } from './geo-model.js';
 import { citiesShown, iso2OfKey } from './cities.js';
 import { pinsOf } from './globe-gl.js';
 import { geoObservations } from './geo-observations.js';
@@ -20,6 +20,10 @@ export function shading() {
       const a = audienceInCountry(reports, c.code);
       if (a?.share) map.set(c.key, a.share);
     }
+  } else if (mode === 'cambio') {
+    // Change in views against the comparable earlier report, per country; nothing without such a report.
+    const sum = audienceSummary([...S.records.filter(r => r.type === 'analytics-import'), ...(geoObservations().audience || [])]);
+    for (const ch of sum?.changes || []) if (ch.change) map.set(`geo:country:${ch.code}`, ch.change);
   } else if (mode === 'oportunidades') {
     for (const r of S.all.relations) {
       if (r.relation !== 'tema') continue;
@@ -27,14 +31,15 @@ export function shading() {
       if (rec?.type === 'hypothesis' && rec.status === 'abierta') map.set(r.place, (map.get(r.place) || 0) + 1);
     }
   }
-  const max = Math.max(0, ...map.values());
+  const max = Math.max(0, ...[...map.values()].map(Math.abs));
   return { mode, map, max };
 }
 
 export function shadeColor(c) {
   const v = S.shade?.map.get(c.key);
   if (!v || !S.shade.max) return COLORS.land;
-  const t = 0.25 + 0.75 * (v / S.shade.max);
+  const t = 0.25 + 0.75 * (Math.abs(v) / S.shade.max);
+  if (S.shade.mode === 'cambio') return v > 0 ? `rgba(42,157,143,${t.toFixed(2)})` : `rgba(231,111,81,${t.toFixed(2)})`;
   return S.shade.mode === 'audiencia' ? `rgba(244,162,97,${t.toFixed(2)})` : `rgba(233,196,106,${t.toFixed(2)})`;
 }
 

@@ -260,6 +260,10 @@ Técnicas aplicadas:
 - Orden en el buscador: nombre exacto de país → nombre exacto de ciudad → mejor país → mejor ciudad. La ciudad elegida selecciona su país y queda en `S.found` (círculo amarillo en el clásico, «◉ nombre» en MapLibre).
 - Los datos son los de la capa «Ciudades» (`data/cities.json`, en la caché del Service Worker): funciona sin conexión.
 
+## Audiencia: cifras y cambio (0.40.0)
+- `audienceSummary` (geo-model.js) resume el informe de país más reciente: periodo, total identificado (sin «ZZ»), los países con más visualizaciones y, sólo con un informe anterior comparable (mismo canal, mismos días, sin solaparse; regla de `audienceInCountry`), el cambio por país. Los países ausentes en un informe no se comparan.
+- Modo `cambio` de «Colorear por»: escala divergente (verde sube, rojo baja) por el cambio absoluto; sin informe comparable no se colorea nada.
+
 ## Accesibilidad y navegación sin mapa
 - **«Ver sin mapa»** oculta el lienzo. Toda la funcionalidad sigue disponible en la tabla «Lugares con relaciones» (botones con `aria-pressed`) y en el panel de contexto.
 - **Teclado en el lienzo:**

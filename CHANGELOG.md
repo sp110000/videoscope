@@ -2,6 +2,15 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.40.0] — 2026-12-06 — Publicada en `main` (caché v63)
+
+- **Vista de audiencia con cifras.** Con «Colorear por: Tu audiencia», la leyenda muestra ahora el informe que se usa (canal, periodo, días, fuente), el total de visualizaciones con país identificado, una escala de 0 % al máximo y los cinco países con más visualizaciones (cifra y porcentaje).
+- **Nuevo «Colorear por: Cambio de tu audiencia (frente al periodo anterior)».** Verde donde hubo más visualizaciones y rojo donde hubo menos, con escala y listas «Más suben» y «Más bajan».
+  - Sólo si existe un informe anterior comparable: mismo canal, mismo número de días y sin solaparse (la misma regla que ya usaba el panel del país). Si no, no se colorea nada y se dice por qué.
+  - Un país que falta en uno de los dos informes no se compara: no se supone cero.
+- **Corrección:** el porcentaje de un país se calcula sobre las visualizaciones con país identificado; antes las de «ZZ» (no identificado) también entraban en el total.
+- Todo sale de informes autorizados (YouTube Analytics con tu OAuth, o importados); nada se estima ni se inventa.
+
 ## [0.39.0] — 2026-12-06 — Publicada en `main` (caché v62)
 
 - **Buscar ciudades.** El buscador del globo («Buscar país o ciudad») encuentra también las 7342 ciudades y pueblos de Natural Earth, sin conexión una vez descargados (desde este mismo sitio, al escribir dos letras o al buscar).
