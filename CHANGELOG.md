@@ -11,11 +11,11 @@ Los cambios se documentan de forma cronológica. La fecha usa la zona horaria de
   - Sin el terreno, todo sigue como antes: sin inclinación ni giro y con el mismo cielo.
 - **Datos y privacidad:** las mismas teselas de Mapterhorn que el relieve detallado (el navegador reutiliza lo ya descargado), sin hosts nuevos ni cambios en la política de seguridad. Apagado por defecto, no se recuerda al recargar y necesita el relieve detallado: marcarlo lo activa y apagarlo apaga el terreno. Con el motor clásico aparece desactivado y explica por qué.
 - **Arreglo:** al activar el relieve detallado (o el terreno) con el relieve básico aún sin cargar, el aviso «Relieve cargado» tapaba el del relieve detallado. Ahora sólo aparece si no se dijo nada después.
-- **Accesibilidad:** el botón «3D» indica con `aria-pressed` si la vista está inclinada, con contraste suficiente (la auditoría detectó 3,3:1 en el primer color y se oscureció). El nombre accesible del mapa explica el teclado mientras el terreno está activo.
+- **Accesibilidad:** el botón «3D» indica con `aria-pressed` si la vista está inclinada, con contraste suficiente (la auditoría detectó 3,3:1 en el primer color y se oscureció). El nombre accesible del mapa explica el teclado mientras el terreno está activo. El botón cambia de estado en cuanto se pulsa, sin esperar a que acabe el movimiento (en equipos lentos puede tardar unos segundos), y se ajusta a la vista real al terminar.
 - **Pruebas:**
   - unitarias: fuente del terreno, exageración, límites de inclinación y el cielo con terreno y sin él;
   - de navegador, con alturas sintéticas (nunca el servicio real): nada se pide antes de activarlo, el botón y el teclado inclinan y giran, aparece el cielo al inclinar (color medido en pantalla), ⟲, Globo 3D, accesibilidad, apagado y estado en el clásico.
-  - Pasan 229 unitarias y 147 de navegador.
+  - Pasan 229 unitarias y 147 de navegador. Las tres pruebas WebGL más pesadas (relieve detallado y terreno) corren al final, una tras otra (proyecto «webgl-pesado»): en los dos núcleos de la CI fallaban por tiempo, ellas y las que corrían a la vez.
   - Comprobado a mano con Mapterhorn real en Chromium: Andes colombianos, y Bogotá y Monserrate con las calles de OpenFreeMap.
 - Ayuda, privacidad, GEO.md, SECURITY.md, README, PRUEBAS.md y CHANGELOG actualizados.
 

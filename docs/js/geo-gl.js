@@ -318,7 +318,11 @@ function tiltButton() {
     const map = G.map;
     if (!map?.getTerrain()) return;
     G.pausedUntil = performance.now() + 8000;
-    map.easeTo(isTilted() ? { pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 600 } : { pitch: TILT, duration: reduceMotion() ? 0 : 600 });
+    const tilt = !isTilted();
+    // Pressed (or not) at once, as asked; when the move ends, 'moveend' sets it from the view again. (On a slow
+    // machine, the animation can take a few seconds to finish.)
+    b.setAttribute('aria-pressed', String(tilt));
+    map.easeTo(tilt ? { pitch: TILT, duration: reduceMotion() ? 0 : 600 } : { pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 600 });
   });
   buttons.append(b);
   return b;
