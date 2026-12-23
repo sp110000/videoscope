@@ -1,5 +1,5 @@
-const CACHE = 'videoscope-shell-v63';
-const CORE = [
+const CACHE = 'videoscope-shell-v64';
+const CORE = [\n  './planos.html', './planos.js',
   './', './index.html', './styles.css', './manifest.webmanifest', './favicon.ico',
   './icons/logo-32.png', './icons/logo-180.png', './icons/logo-192.png', './icons/logo-512.png', './icons/logo-maskable-192.png', './icons/logo-maskable-512.png', './js/app.js', './js/youtube.js',
   './help.html', './privacy.html', './terms.html', './audit-youtube.html',
