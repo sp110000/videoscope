@@ -41,7 +41,12 @@ function detector(threshold) {
       light += 0.2126 * data[k] + 0.7152 * data[k + 1] + 0.0722 * data[k + 2];
     }
     const delta = (sum * 4) / (3 * data.length),
-      cut = !last || (delta >= threshold && t - prev >= 0.5);
+      cut =
+        !last ||
+        (delta >=
+          threshold *
+            Math.max(0.4, Math.min(1, (light * 4) / data.length / 64)) &&
+          t - prev >= 0.5);
     last = data.slice();
     if (cut) prev = t;
     return { cut, delta, brightness: (light * 4) / data.length };
