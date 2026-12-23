@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src blob:; img-src data:; connect-src https://www.googleapis.com"
+  /><title>VideoScope · Laboratorio de planos</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #101927;
+      color: #f5f7ff;
+      font: 16px/1.55 system-ui;
+      margin: auto;
+      max-width: 1140px;
+      padding: 4vw;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #355067;
+      padding-bottom: 18px;
+    }
+    strong,
+    h2,
+    a {
+      color: #65e1d0;
+    }
+    h1 {
+      font-size: clamp(30px, 6vw, 56px);
+      line-height: 1.08;
+      letter-spacing: -0.045em;
+      margin: 40px 0 15px;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 0 0 18px;
+    }
+    p,
+    small {
+      color: #bdd0e3;
+    }
+    section,
+    details {
+      background: #182639;
+      border: 1px solid #334760;
+      padding: clamp(14px, 3vw, 28px);
+      border-radius: 15px;
+      margin: 20px 0;
+    }
+    input,
+    button {
+      font: inherit;
+      max-width: 100%;
+      padding: 10px 13px;
+      border-radius: 8px;
+      border: 1px solid #4a647b;
+      background: #102037;
+      color: white;
+      margin: 6px 4px 6px 0;
+    }
+    button {
+      background: #74dfc8;
+      color: #07252b;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.52;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    video {
+      width: 100%;
+      max-height: 48vh;
+      background: #090e17;
+      border-radius: 9px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+      gap: 15px;
+    }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 6px;
+      max-height: 480px;
+      overflow: auto;
+    }
+    .shots button {
+      font-size: 13px;
+      background: #0d1a2a;
+      color: #fff;
+      border: 1px solid #39526c;
+      padding: 5px;
+    }
+    .shots img {
+      width: 100%;
+      height: 72px;
+      object-fit: contain;
+      display: block;
+    }
+    output {
+      display: block;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      margin: 10px 0;
+    }
+    progress {
+      width: 100%;
+      accent-color: #65e1d0;
+    }
+    label {
+      display: block;
+    }
+    a {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <header>
+    <strong>◉ &nbsp; VideoScope</strong
+    ><small>LABORATORIO &nbsp; / &nbsp; MONTAJE</small>
+  </header>
+  <h1>Ritmo y planos</h1>
+  <p>
+    Compara una referencia con tu montaje. El análisis de archivos ocurre en
+    este navegador y no envía fotogramas a ningún servicio.
+  </p>
+  <details>
+    <summary>Investigar un vídeo o canal en YouTube</summary>
+    <p>
+      Usa una URL de YouTube o un @canal y tu clave de YouTube Data API v3. Solo
+      esta consulta envía el identificador y la clave a Google. La clave no se
+      guarda. Para detectar cortes necesitas un archivo local autorizado.
+    </p>
+    <input
+      type="text"
+      id="ref"
+      aria-label="Referencia"
+      placeholder="@canal o enlace de YouTube"
+    /><input
+      id="key"
+      type="password"
+      autocomplete="off"
+      placeholder="Clave API"
+      aria-label="Clave API"
+    /><button id="lookup">Consultar</button>
+    <p>
+      También puedes cargar un JSON con vídeos que contenga los campos title,
+      videoId y viewCount.
+    </p>
+    <input
+      id="meta"
+      type="file"
+      accept=".json"
+      aria-label="Importar datos de vídeos"
+    /><output id="stats"></output>
+  </details>
+  <section>
+    <h2>01 &nbsp; · &nbsp; Detector de cortes</h2>
+    <div class="grid">
+      <label>Referencia<input id="a" type="file" accept="video/*" /></label
+      ><label
+        >Tu montaje, opcional<input id="b" type="file" accept="video/*"
+      /></label>
+    </div>
+    <label
+      >Umbral de cambio
+      <input id="threshold" type="number" min="4" max="100" step="1" value="26"
+    /></label>
+    <small
+      >Se comparan cuatro muestras por segundo en RGB, con un mínimo de medio
+      segundo entre cortes. Un umbral menor detecta más cambios. El movimiento
+      rápido o un destello pueden generar falsos cortes.</small
+    >
+    <p>
+      <button id="run">Analizar archivos</button
+      ><button id="stop" disabled>Detener</button>
+    </p>
+    <progress id="bar" max="1" value="0"></progress
+    ><output aria-live="polite" id="msg"></output>
+  </section>
+  <div class="grid" id="reports"></div>
+  <section>
+    <h2>02 &nbsp; · &nbsp; Comparación</h2>
+    <output id="diff">Selecciona dos archivos para comparar su ritmo.</output>
+    <button id="save" disabled>Exportar JSON</button
+    ><button id="csv" disabled>Exportar CSV</button>
+  </section>
+  <script src="planos.js"></script>
+</html>
