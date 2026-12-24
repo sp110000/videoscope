@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src blob: data:; img-src blob: data:; connect-src 'self' http://127.0.0.1:8188; base-uri 'none'; form-action 'none'"
+    />
+    <title>VideoScope · Estudio local</title>
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        background: #0d131c;
+        color: #f6f5ed;
+        max-width: 1510px;
+        padding: 18px 3vw;
+        font: 15px/1.47 system-ui;
+      }
+      header,
+      .row,
+      nav {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+        border-bottom: 1px solid #334052;
+        padding-bottom: 17px;
+      }
+      header b {
+        font-size: 22px;
+        letter-spacing: -0.8px;
+      }
+      i {
+        color: #7ce7cb;
+        font-style: normal;
+      }
+      small,
+      p {
+        color: #a9bacb;
+      }
+      h1 {
+        font-size: clamp(25px, 3vw, 42px);
+        letter-spacing: -0.045em;
+        margin: 23px 0 14px;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 0 0 13px;
+      }
+      button,
+      input,
+      select,
+      textarea,
+      .file {
+        font: inherit;
+        border: 1px solid #46566a;
+        border-radius: 9px;
+        padding: 9px 12px;
+        background: #1e2b3d;
+        color: #fff;
+        min-width: 0;
+        max-width: 100%;
+      }
+      button,
+      .file,
+      select {
+        cursor: pointer;
+      }
+      button:hover,
+      .file:hover,
+      button.on {
+        border-color: #77e0c7;
+        background: #193c39;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .main {
+        background: #84ebcd;
+        color: #0a2223;
+        border: 0;
+        font-weight: 700;
+      }
+      .main:hover {
+        background: #b3ffe7;
+      }
+      section,
+      aside,
+      details {
+        background: #151f2c;
+        border: 1px solid #2c3a4b;
+        padding: 16px;
+        border-radius: 15px;
+        margin-bottom: 16px;
+        min-width: 0;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(270px, 320px);
+        gap: 18px;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        background: #070a10;
+        border-radius: 9px;
+        aspect-ratio: 16/9;
+        cursor: crosshair;
+      }
+      #scrub {
+        flex: 1;
+        min-width: 90px;
+        accent-color: #78e6c9;
+        padding: 0;
+      }
+      #clock {
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+      }
+      .row {
+        margin-top: 10px;
+      }
+      aside label,
+      details label {
+        display: block;
+        margin-top: 10px;
+        color: #b9c8d6;
+        font-size: 14px;
+      }
+      aside input:not([type="checkbox"]),
+      textarea,
+      select {
+        width: 100%;
+        margin-top: 4px;
+      }
+      textarea {
+        resize: vertical;
+        display: block;
+      }
+      #strip {
+        display: flex;
+        overflow: auto;
+        gap: 8px;
+        padding-bottom: 8px;
+        scrollbar-color: #40546d transparent;
+      }
+      #strip button {
+        min-width: 130px;
+        max-width: 150px;
+        flex-shrink: 0;
+        padding: 8px;
+        display: grid;
+        gap: 5px;
+        text-align: left;
+        font-size: 13px;
+      }
+      #strip span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #strip img {
+        width: 120px;
+        height: 67px;
+        object-fit: cover;
+        border-radius: 4px;
+      }
+      summary {
+        cursor: pointer;
+        color: #8fe8d1;
+      }
+      #status {
+        display: block;
+        padding: 8px 0;
+        color: #a2ddcd;
+        overflow-wrap: anywhere;
+      }
+      #status.error {
+        color: #ffaf85;
+      }
+      progress {
+        width: 100%;
+        accent-color: #80e7cc;
+      }
+      .half {
+        flex: 1;
+      }
+      .dim {
+        font-size: 12px;
+        color: #acbed1;
+      }
+      a {
+        color: #9ce9d3;
+      }
+      #download {
+        display: block;
+        padding-top: 8px;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      select:focus-visible,
+      .file:focus-within {
+        outline: 2px solid #fec06d;
+      }
+      input[type="file"].pick {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+        width: 1px;
+        height: 1px;
+      }
+      #bridge input {
+        display: block;
+        margin-top: 5px;
+      }
+      #bridge p {
+        max-width: 83ch;
+      }
+      @media (max-width: 850px) {
+        main {
+          display: block;
+        }
+        body {
+          padding: 12px;
+        }
+        section,
+        aside {
+          padding: 12px;
+        }
+        nav {
+          gap: 6px;
+        }
+        button,
+        .file {
+          font-size: 14px;
+          padding: 10px;
+        }
+        #clock {
+          width: 100%;
+        }
+        header {
+          gap: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b><i>◉</i> VideoScope <small> / Estudio</small></b>
+      <nav>
+        <label class="file"
+          >Abrir proyecto<input
+            class="pick"
+            type="file"
+            id="project"
+            accept=".zip,.json" /></label
+        ><button id="new">Nuevo</button><button id="save">Guardar</button
+        ><button class="main" id="export">Exportar vídeo</button>
+      </nav>
+    </header>
+    <h1>Dirección de escenas</h1>
+    <main>
+      <div>
+        <section>
+          <canvas
+            id="screen"
+            width="1280"
+            height="720"
+            aria-label="Previsualización del plano"
+          ></canvas>
+          <div class="row">
+            <button id="play">▶ Ver</button
+            ><input
+              type="range"
+              id="scrub"
+              aria-label="Posición"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0"
+            /><span id="clock"></span
+            ><button id="cancel" hidden>Detener</button>
+          </div>
+          <output aria-live="polite" id="status"
+            >Abre un ZIP de La llave V8 o añade tus propias imágenes y
+            vídeos.</output
+          ><progress id="progress" hidden></progress
+          ><a id="download" hidden></a>
+        </section>
+        <section>
+          <h2>Montaje · <i id="total">0 planos</i></h2>
+          <div id="strip"></div>
+          <div class="row">
+            <label class="file"
+              >＋ Imagen o vídeo<input
+                class="pick"
+                id="media"
+                type="file"
+                multiple
+                accept="image/png,image/jpeg,image/webp,video/webm,video/mp4" /></label
+            ><button id="back">← Mover</button><button id="next">Mover →</button
+            ><button id="copy">Duplicar</button
+            ><button id="remove">Quitar</button>
+          </div>
+        </section>
+        <details id="bridge">
+          <summary>Generar vídeo desde texto con un modelo local</summary>
+          <p>
+            Por defecto usa Wan 2.1 T2V 1.3B con ComfyUI local. Opcionalmente
+            carga un flujo API con {{prompt}} en el texto positivo y salida MP4
+            o WebM. Solo usa flujos de confianza. El navegador envía el flujo y
+            la descripción a 127.0.0.1:8188 al pulsar Generar. Solo se envía una
+            imagen si activas la opción de referencia. Para usar el modelo,
+            sirve este HTML en localhost con python -m http.server 8080 --bind
+            127.0.0.1 y arranca ComfyUI con --enable-cors-header
+            http://127.0.0.1:8080. Abre el HTML desde esa dirección.
+          </p>
+          <label
+            ><input type="checkbox" id="reference" /> Usar imagen del plano
+            seleccionado (Wan I2V 480p 14B, sin flujo personalizado)</label
+          >
+          <p>El modelo y los pesos deben estar instalados en tu equipo.</p>
+          <label
+            >Flujo API local<input
+              id="workflow"
+              type="file"
+              accept=".json" /></label
+          ><label
+            >Describe la acción<textarea
+              rows="3"
+              id="prompt"
+              placeholder="Una mujer gira la llave lentamente y mira hacia la puerta. Cámara fija."
+            ></textarea>
+          </label>
+          <div class="row">
+            <button id="generate">Generar en mi equipo</button
+            ><button id="stopgen" hidden>Dejar de esperar</button>
+          </div>
+          <output id="job"></output>
+        </details>
+      </div>
+      <aside>
+        <h2 id="title">Ajustes del plano</h2>
+        <label
+          >Diálogo o subtítulo<textarea
+            rows="3"
+            id="line"
+            maxlength="480"
+          ></textarea>
+        </label>
+        <div class="row">
+          <label class="half"
+            >Duración en s<input
+              id="duration"
+              type="number"
+              min=".25"
+              max="300"
+              step=".01"
+              value="4" /></label
+          ><label class="half"
+            >Personaje<input id="name" maxlength="32"
+          /></label>
+        </div>
+        <label
+          >Interpretación<select id="gesture">
+            <option value="listen">Escuchar</option>
+            <option value="talk">Hablar</option>
+            <option value="nod">Asentir</option>
+            <option value="deny">Negar</option>
+            <option value="reach">Extender la mano</option>
+            <option value="still">Sin gesto</option>
+          </select></label
+        >
+        <label
+          >Cámara<select id="camera">
+            <option value="in">Acercamiento</option>
+            <option value="out">Retroceso</option>
+            <option value="pan">Desplazamiento</option>
+            <option value="fixed">Fija</option>
+          </select></label
+        >
+        <label
+          >Intensidad<input
+            id="strength"
+            type="range"
+            min="0"
+            max="1.5"
+            step=".05"
+            value=".85"
+        /></label>
+        <label
+          >Marcar en la imagen<select id="anchor">
+            <option value="mouth">Centro de la boca</option>
+            <option value="hand">Mano u objeto</option>
+          </select></label
+        >
+        <label
+          >Tamaño del rostro<input
+            id="size"
+            type="range"
+            min="40"
+            max="600"
+            value="240"
+        /></label>
+        <div class="row">
+          <label class="file"
+            >Añadir voz<input
+              id="voice"
+              class="pick"
+              type="file"
+              accept="audio/*" /></label
+          ><button id="mute">Quitar voz</button>
+        </div>
+        <p id="voiceInfo" class="dim">Sin pista de audio</p>
+        <hr />
+        <label
+          ><input id="subs" type="checkbox" checked /> Incluir subtítulos</label
+        >
+        <label
+          >Exportar<select id="scope">
+            <option value="all">Todo el montaje</option>
+            <option value="one">Solo el plano seleccionado</option>
+          </select></label
+        >
+        <p class="dim">
+          Edición y exportación locales. Los clips importados usan la pista de
+          voz que elijas. El archivo de proyecto guarda los recursos dentro del
+          JSON. Consérvalo en privado.
+        </p>
+      </aside>
+    </main>
+    <script src="estudio.js"></script>
+  </body>
+</html>
