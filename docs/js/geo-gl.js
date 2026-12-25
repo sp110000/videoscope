@@ -15,7 +15,7 @@ import { countryLook, hoverTip, selectPlace, GRATICULE, requestDraw, clampPan } 
 import { library, stylesheet, startError, setMapCredits } from './maplibre-loader.js';
 import { citiesShown, iso2OfKey } from './cities.js';
 import { STREET_PROVIDERS, STREET_STYLES, FIX_THE_MAP, readPrefs, styleUrl } from './streets.js';
-import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, citiesGeoJSON, pinsGeoJSON, pinsOf, polarCapsGeoJSON, polarCapsLayers, POLAR_CAP_LAYERS, averageColor, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, TILT, MAX_PITCH } from './globe-gl.js';
+import { ENGINES, readEngine, writeEngine, baseStyle, sameLook, mercatorSourceRow, MERCATOR_CORNERS, globeZoom, arcsGeoJSON, pointsGeoJSON, placesGeoJSON, placeLabels, divisionsGeoJSON, providerStyle, streetsPaint, bubbleRadius, DEM_CREDIT, demSource, demLayers, demBefore, reliefOpacity, citiesGeoJSON, pinsGeoJSON, pinsOf, polarCapsGeoJSON, polarCapsLayers, POLAR_CAP_LAYERS, averageColor, TERRAIN_SOURCE, terrainSource, terrainSpec, skyStyle, tiltFor, MAX_PITCH } from './globe-gl.js';
 
 const LOAD_TIMEOUT_MS = 20000;
 const MAX_ZOOM = 6;
@@ -335,7 +335,7 @@ function syncTerrain() {
     labelCanvas();
   }
   // Turning it on tilts the view once, so the change shows.
-  if (want && T3.tiltOnce) { T3.tiltOnce = false; if (!isTilted()) map.easeTo({ pitch: TILT, duration: reduceMotion() ? 0 : 900 }); }
+  if (want && T3.tiltOnce) { T3.tiltOnce = false; if (!isTilted()) map.easeTo({ pitch: tiltFor(map.getZoom(), S.mode === 'globe'), duration: reduceMotion() ? 0 : 900 }); }
   syncTiltButton();
 }
 function tilting(on) {
@@ -362,7 +362,7 @@ function tiltButton() {
     // Pressed (or not) at once, as asked; when the move ends, 'moveend' sets it from the view again. (On a slow
     // machine, the animation can take a few seconds to finish.)
     b.setAttribute('aria-pressed', String(tilt));
-    map.easeTo(tilt ? { pitch: TILT, duration: reduceMotion() ? 0 : 600 } : { pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 600 });
+    map.easeTo(tilt ? { pitch: tiltFor(map.getZoom(), S.mode === 'globe'), duration: reduceMotion() ? 0 : 600 } : { pitch: 0, bearing: 0, duration: reduceMotion() ? 0 : 600 });
   });
   buttons.append(b);
   return b;
@@ -563,6 +563,13 @@ function bind(map) {
   map.on('mouseout', () => { moved = null; cancelAnimationFrame(hoverFrame); hoverFrame = 0; hoverTip(null); if (S.hover) { S.hover = ''; refresh(); } });
   map.on('movestart', e => { if (e.originalEvent) G.pausedUntil = performance.now() + 8000; });
   map.on('zoom', () => { if (S.gl) { syncLabels(); syncDem(); } }); // numbers appear from 1.4× the home view, as on the classic globe
+  // Zooming out while tilted: back to the tilt that suits the whole globe, or it would sink under the bottom edge.
+  let zoomFrom = 0;
+  map.on('zoomstart', () => { zoomFrom = map.getZoom(); });
+  map.on('zoomend', () => {
+    const z = map.getZoom(), most = tiltFor(z);
+    if (S.gl && S.mode === 'globe' && map.getTerrain() && z < zoomFrom - 0.05 && map.getPitch() > most + 0.5) map.easeTo({ pitch: most, duration: reduceMotion() ? 0 : 300 });
+  });
   map.on('moveend', () => { if (S.gl) { syncTiltButton(); if (S.layers.has('ciudades')) syncLabels(); } }); // tilted or not, after any drag, key or button
   const canvas = map.getCanvas();
   // Announced like the classic canvas: an interactive globe or map that takes the arrow keys.

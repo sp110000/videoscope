@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, DEM_CREDIT, DEM_HOST, demBefore, demLayers, demSource, divisionsGeoJSON, RELIEF_COLORS, reliefOpacity, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, skyStyle, streetsPaint, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, terrainSource, terrainSpec, TILT, MAX_PITCH, unwrap, writeEngine } from '../docs/js/globe-gl.js';
+import { tiltFor, arcsGeoJSON, baseStyle, bubbleRadius, countriesGeoJSON, DEFAULT_ENGINE, DEM_CREDIT, DEM_HOST, demBefore, demLayers, demSource, divisionsGeoJSON, RELIEF_COLORS, reliefOpacity, globeZoom, linesGeoJSON, MERCATOR_MAX_LAT, mercatorSourceRow, placeLabels, placesGeoJSON, pointsGeoJSON, providerStyle, readEngine, sameLook, skyStyle, streetsPaint, TERRAIN_EXAGGERATION, TERRAIN_SOURCE, terrainSource, terrainSpec, TILT, MAX_PITCH, unwrap, writeEngine } from '../docs/js/globe-gl.js';
 import { decodeCountries, decodeDivisions, labelFits, pointInCountry, withoutOverlap } from '../docs/js/geo.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -281,8 +281,17 @@ test('relieve detallado: color por altura (el mar, a 0 m, transparente) y sombre
   const stops = ramp.slice(3).filter((_, i) => i % 2 === 0);
   assert.deepEqual(stops, [...stops].sort((a, b) => a - b), 'alturas en orden');
   assert.deepEqual(stops, RELIEF_COLORS.map(([h]) => h));
-  assert.equal(RELIEF_COLORS.find(([h]) => h === 0)[1], 'rgba(0,0,0,0)', 'Mapterhorn pone el mar a 0 m: se ve nuestro océano');
-  for (const h of [-0.5, 0.5]) assert.match(RELIEF_COLORS.find(([x]) => x === h)[1], /^#[0-9a-f]{6}$/, 'la tierra junto al mar es opaca');
+  // Mapterhorn puts the sea at 0 m: our ocean must show, also where the GPU reads the heights (and the stops of the
+  // ramp) as 16-bit floats, as many phones and tablets do: there 0 m reads as -0.5 m.
+  const half = v => { if (!v) return 0; const step = 2 ** (Math.floor(Math.log2(v)) - 10); return Math.round(v / step) * step; };
+  const read = m => { const v = Math.round((m + 32768) * 256); return [v >> 16, (v >> 8) & 255, v & 255].reduce((sum, b, i) => sum + half(b / 255) * 255 * [256, 1, 1 / 256][i], -32768); };
+  assert.equal(read(0), -0.5);
+  for (const [height, stop] of [[h => h, h => h], [read, h => h], [read, read]]) {
+    const sea = height(0), at = RELIEF_COLORS.map(([h]) => stop(h)), i = at.findLastIndex(h => h <= sea);
+    assert.ok(at.every((h, k) => !k || h > at[k - 1]), 'la escala sigue ordenada');
+    for (const k of [i, i + 1]) assert.equal(RELIEF_COLORS[k][1], 'rgba(0,0,0,0)', 'el mar es transparente');
+  }
+  for (const h of [-2.5, 1]) assert.match(RELIEF_COLORS.find(([x]) => x === h)[1], /^#[0-9a-f]{6}$/, 'la tierra junto al mar es opaca');
   assert.equal(RELIEF_COLORS.at(-1)[1], '#f4f4f2', 'nieve en lo más alto');
   const streets = demLayers({ streets: true });
   assert.deepEqual(streets.map(l => l.type), ['hillshade'], 'el mapa de calles ya tiene sus colores');
@@ -329,7 +338,8 @@ test('terreno en 3D: el cielo cambia sólo con el terreno y vuelve exactamente a
   assert.deepEqual(flat, { 'sky-color': '#88C6FC', 'horizon-color': '#ffffff', 'fog-color': '#ffffff', 'fog-ground-blend': 0.5, 'horizon-fog-blend': 0.8, 'sky-horizon-blend': 0.8,
     'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] });
   assert.deepEqual(baseStyle({ countries: [], graticule: [], colors: COLORS }).sky, flat);
-  assert.deepEqual(terrain['atmosphere-blend'], flat['atmosphere-blend']);
+  assert.deepEqual(terrain['atmosphere-blend'], ['interpolate', ['linear'], ['zoom'], 0, 0.25, 5, 0.25, 7, 0], 'más tenue: inclinada, quemaba el globo en blanco');
+  assert.ok(tiltFor(1.5) <= 25 && tiltFor(5) === TILT && tiltFor(1.5, false) === TILT, 'con el globo entero, inclinación suave');
   for (const k of ['sky-color', 'horizon-color', 'fog-color']) assert.match(terrain[k], /^#[0-9a-f]{6}$/);
   assert.notEqual(terrain['fog-color'], flat['fog-color'], 'la bruma lejana no es blanca');
 });

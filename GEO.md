@@ -182,7 +182,7 @@ Paso 3 del plan: las calles y las divisiones del país dejan de ser un mapa apar
   - un color según la altura (verde en las tierras bajas, ocre y marrón en las montañas, blanco por encima de 5000 m; `color-relief`);
   - el sombreado de las laderas (`hillshade`, método «igor»).
   
-  Por eso es nítido a cualquier zoom. Con él, el zoom del globo y del Mapa 2D llega a 12 (sin él, a 6), las fronteras 1:110m se desvanecen al acercar como con las calles, y la imagen de Natural Earth se desvanece entre los zooms 3 y 5. Mapterhorn pone el mar a 0 m: esa altura es transparente y se ve nuestro océano.
+  Por eso es nítido a cualquier zoom. Con él, el zoom del globo y del Mapa 2D llega a 12 (sin él, a 6), las fronteras 1:110m se desvanecen al acercar como con las calles, y la imagen de Natural Earth se desvanece entre los zooms 3 y 5. Mapterhorn pone el mar a 0 m: de −1,5 a 0,6 m es transparente (con margen, porque una GPU que lee las alturas con 16 bits obtiene −0,5 m) y se ve nuestro océano.
 - **Con la capa de calles:** sólo el sombreado, más suave, encima del suelo, la vegetación y el agua del proveedor, y debajo de sus carreteras, edificios, fronteras y nombres (`demBefore` en `globe-gl.js`, para los esquemas de OpenFreeMap y VersaTiles). El resultado parece un mapa topográfico.
 - **Datos:** [Mapterhorn](https://mapterhorn.com), proyecto de código abierto (BSD-3) de datos abiertos de elevación: 30 m en todo el mundo y más detalle en algunos países.
   - Teselas Terrarium en WebP de 512 px en `https://tiles.mapterhorn.com/{z}/{x}/{y}.webp`, hasta el zoom 12 en todo el mundo (por encima, MapLibre amplía el 12).
@@ -196,7 +196,7 @@ Paso 3 del plan: las calles y las divisiones del país dejan de ser un mapa apar
 
 ### Terreno en 3D (0.36.0, sólo motor MapLibre)
 - **Dónde:** «☰ Capas, vista y lugares» › Vista › «Terreno en 3D: inclinar y girar (Mapterhorn)», bajo el relieve detallado. Apagado por defecto y no se recuerda al recargar. Marcarlo enciende también el relieve detallado (y el básico), porque usa sus mismas alturas; apagar cualquiera de los dos lo apaga.
-- **Qué hace:** MapLibre levanta el suelo con esas alturas (`setTerrain`, exageración × 1,5) y todo lo nuestro se dibuja encima: países, fronteras, divisiones, conexiones, burbujas, nombres y, si está la capa, las calles con sus edificios. Al activarlo la vista se inclina una vez (60°) para que se note. Las montañas se ven a partir de la vista de un país; de lejos el planeta es casi liso, incluso exagerado.
+- **Qué hace:** MapLibre levanta el suelo con esas alturas (`setTerrain`, exageración × 1,5) y todo lo nuestro se dibuja encima: países, fronteras, divisiones, conexiones, burbujas, nombres y, si está la capa, las calles con sus edificios. Al activarlo la vista se inclina una vez (en el Mapa 2D, 60°; en el globo, de 20° con el globo entero a 60° desde el zoom 5, para que no se hunda bajo el borde) para que se note. Las montañas se ven a partir de la vista de un país; de lejos el planeta es casi liso, incluso exagerado.
 - **Inclinar y girar** (sólo con el terreno activo; sin él, el mapa sigue mirando desde arriba con el norte arriba, como siempre):
   - botón «3D» bajo + − ⟲: inclina la vista o vuelve a mirar desde arriba con el norte arriba (`aria-pressed` dice si está inclinada);
   - ratón: arrastrar con el botón derecho, o con Ctrl;

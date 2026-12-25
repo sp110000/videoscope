@@ -2,6 +2,12 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## [0.40.1] — 2026-12-25 — Sin publicar (caché v64)
+
+- **Corrección: océano verde con el relieve detallado en algunas tabletas y teléfonos.** El mar sólo era transparente a exactamente 0 m; una GPU que lee las alturas con 16 bits obtiene −0,5 m y lo pintaba como tierra. Ahora es transparente entre −1,5 y 0,6 m. Pendiente de confirmar en el dispositivo donde se vio.
+- **Corrección: al activar «Terreno en 3D», el globo se hundía bajo el borde inferior.** Con el globo entero a la vista la inclinación es suave (20°) y crece hasta 60° al acercar; al alejar, vuelve a la que corresponde.
+- **Corrección: la atmósfera quemaba en blanco la parte lejana del globo inclinado.** Con el terreno en 3D es más tenue.
+
 ## [0.40.0] — 2026-12-06 — Publicada en `main` (caché v63)
 
 - **Vista de audiencia con cifras.** Con «Colorear por: Tu audiencia», la leyenda muestra ahora el informe que se usa (canal, periodo, días, fuente), el total de visualizaciones con país identificado, una escala de 0 % al máximo y los cinco países con más visualizaciones (cifra y porcentaje).

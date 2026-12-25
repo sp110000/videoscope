@@ -120,9 +120,14 @@ export const DEM_HOST = 'https://tiles.mapterhorn.com';
 export const DEM_CREDIT = ['Relieve detallado: Mapterhorn (fuentes de las alturas)', 'https://mapterhorn.com/attribution'];
 export const demSource = () => ({ type: 'raster-dem', tiles: [`${DEM_HOST}/{z}/{x}/{y}.webp`], tileSize: 512, encoding: 'terrarium', maxzoom: 12 });
 
-/** Colour by height (m), lowlands green to snow; 0 m (the sea in Mapterhorn) is transparent, so our ocean shows. */
+/**
+ * Colour by height (m), lowlands green to snow; the sea (0 m in Mapterhorn) is transparent, so our ocean shows.
+ * Transparent from -1.5 to 0.6 m, not only at 0: a GPU that reads the height texture as 16-bit floats (usual in phones
+ * and tablets) gets -0.5 m for 0 m, and with a point-wide gap that paints the whole ocean green. Land from 1 m keeps its
+ * colour (the heights come in whole metres when seen from afar).
+ */
 export const RELIEF_COLORS = [
-  [-500, '#a9c98f'], [-0.5, '#a9c98f'], [0, 'rgba(0,0,0,0)'], [0.5, '#a9c98f'], [200, '#c3d697'], [500, '#dcd9a0'],
+  [-500, '#a9c98f'], [-2.5, '#a9c98f'], [-1.5, 'rgba(0,0,0,0)'], [0.6, 'rgba(0,0,0,0)'], [1, '#a9c98f'], [200, '#c3d697'], [500, '#dcd9a0'],
   [1000, '#d7bf8a'], [1800, '#bf9f73'], [2800, '#a58a72'], [3800, '#bdb3aa'], [5000, '#f4f4f2']
 ];
 const SHADE = { 'hillshade-method': 'igor', 'hillshade-shadow-color': '#3d3527', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5c4f3a' };
@@ -160,11 +165,18 @@ export const terrainSpec = () => ({ source: TERRAIN_SOURCE, exaggeration: TERRAI
 /** Tilt of the «3D» button (degrees from looking straight down) and the most one can tilt by hand. */
 export const TILT = 60;
 export const MAX_PITCH = 75;
+/**
+ * Tilt that suits a zoom. The camera turns around the ground at the centre of the view, so with the whole globe in view
+ * a 60° tilt drops it under the bottom edge: gentle from afar, the full tilt from zoom 5, where the mountains show.
+ * The flat map has no such problem.
+ */
+export const tiltFor = (zoom, globe = true) => (globe ? 20 + (TILT - 20) * Math.min(1, Math.max(0, (zoom - 2.5) / 2.5)) : TILT);
 
 /**
  * The sky. Without the terrain, MapLibre's own colours (none of them show while the view looks straight down) and the
  * soft atmosphere around the globe, like the classic halo, fading out when zooming in. With the terrain, a sky and a
- * haze in the blues of our ocean, so the far mountains fade into it instead of into white.
+ * haze in the blues of our ocean, so the far mountains fade into it instead of into white; and a fainter atmosphere, which
+ * seen at a slant would burn the far side of the globe to white.
  */
 export function skyStyle(terrain = false) {
   return {
@@ -174,7 +186,7 @@ export function skyStyle(terrain = false) {
     'fog-ground-blend': terrain ? 0.6 : 0.5,
     'horizon-fog-blend': 0.8,
     'sky-horizon-blend': 0.8,
-    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, terrain ? 0.25 : 1, 5, terrain ? 0.25 : 1, 7, 0]
   };
 }
 
