@@ -54,17 +54,11 @@ Pruebas de navegador (Playwright y Chromium; recorrido de aceptación, migració
 npm ci && npx playwright install chromium && npx playwright test
 ```
 
-Pruebas de la versión legacy en Python:
-
-```bash
-python -m pip install --require-hashes -r requirements.lock && python -m pytest -q
-```
-
 Los datos sintéticos existen sólo en `tests/`. El producto no incluye datos de ejemplo.
 
 En CI también se ejecutan auditorías de dependencias, revisión de patrones de secretos en el árbol e historial accesible y verificación de SHA de Actions. Consulta [SECURITY.md](SECURITY.md) para alcance, limitaciones y cómo reportar vulnerabilidades.
 
-La aplicación Python/Streamlit en `app.py` se conserva como legacy. La PWA es el producto activo.
+La PWA es el único producto. La aplicación anterior en Python/Streamlit se retiró el 2026-12-25 y sigue en el historial de Git (última revisión con ella: `0ab7c69`).
 
 La clave de YouTube se manda en `X-Goog-Api-Key`, nunca en URL; sólo se guarda en el navegador si el usuario marca «Recordar esta clave en este dispositivo» (desactivado por defecto). Sigue siendo visible en las herramientas de red del navegador: restringe la clave a YouTube Data API v3 y al referrer HTTPS exacto del sitio. Un preflight OPTIONS sin clave confirmó el 2026-12-04 que el endpoint de YouTube permite ese encabezado desde el dominio publicado; una búsqueda completa aún requiere prueba con la clave restringida del propietario. GitHub Pages no proporciona un backend para ocultar la clave ni cabeceras HTTP de servidor personalizadas en todas las configuraciones.
 

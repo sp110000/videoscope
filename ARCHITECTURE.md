@@ -110,12 +110,12 @@ Cada `init*` se protege contra doble registro.
   - explorador, analítica, OAuth y radar;
   - clave recordada (12 escenarios, almacenamiento lleno, bloqueado o inexistente, otra pestaña);
   - Descubrir: búsqueda → investigación → comparación en el canal → decisión, y móvil.
-- CI (`tests.yml`): pytest legacy, web más `node --check` de cada módulo, navegador y seguridad (secretos, pins, licencias, auditorías).
+- CI (`tests.yml`): web más `node --check` de cada módulo, navegador y seguridad (secretos, pins, licencias, auditorías).
 - `pages.yml` despliega al integrar en `main` y ejecuta las pruebas contra el dominio.
 
-## Python legacy
+## Python (retirado)
 
-`app.py` y `videoscope.py` conservan la versión Streamlit anterior por compatibilidad histórica. La PWA es el único producto activo; los archivos Python se mantienen en CI hasta que el propietario decida retirar la versión legacy.
+La versión Streamlit anterior (`app.py`, `videoscope.py`) se retiró el 2026-12-25 por decisión del propietario: exigía Pillow, con una vulnerabilidad sin versión corregida (GHSA-rr9w-vmjp-9cg9). Sigue en el historial de Git (`0ab7c69`). Los scripts de `scripts/*.py` sólo usan la biblioteca estándar.
 
 `docs/js/backup.js` define el formato portable JSON versión 1. Solo incluye registros locales mediante listas de campos permitidos: estudio, notas, canales de referencia (ID y notas propias) e importaciones de CSV de YouTube Studio guardadas por el usuario (`analytics-import`). Excluye por diseño las claves API y las respuestas de consultas a la API de YouTube. La restauración valida el archivo entero y referencias de proyecto antes de reemplazar el store en una transacción IndexedDB. Los documentos se codifican en Base64 (15 MB por archivo; 32 MB por respaldo). El archivo descargado deja de estar bajo el límite de privacidad local de la PWA y el usuario debe protegerlo. Desde la 0.8.0 el archivo puede cifrarse con una frase de contraseña: `encryptBackup` y `decryptBackup` (PBKDF2-HMAC-SHA256, 600 000 iteraciones; AES-256-GCM) y `readBackupFile`, que lee respaldos cifrados o no y pide la frase sólo si hace falta. Detalle en [SECURITY.md](SECURITY.md#datos-locales-y-cifrado). RSS y resultados de búsqueda no se conservan en respaldos.
 

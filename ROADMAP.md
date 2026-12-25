@@ -78,7 +78,7 @@
 ## Versiones
 | Versión | Estado | Alcance |
 | --- | --- | --- |
-| 0.2.0 Python | Legacy | Consulta de canales y videos con Data API v3 |
+| 0.2.0 Python | Retirada (2026-12-25) | Consulta de canales y videos con Data API v3 |
 | 0.3.0 | Vista previa publicada (2026-12-03) | PWA, búsqueda pública, consentimiento |
 | 0.4.0 | Publicada en `main` (bf25aa5, SW v6) | Estudio, RSS, respaldo, IA local experimental |
 | 0.5.0 | Publicada en `main` (f7fd3b5, SW v15) | Siete motores, ontología, acciones, analista, once vistas |

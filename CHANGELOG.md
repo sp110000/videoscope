@@ -2,6 +2,10 @@
 
 Los cambios se documentan de forma cronológica. La fecha usa la zona horaria del proyecto, America/Bogota.
 
+## Mantenimiento — 2026-12-25 (sin cambios en la web)
+
+- **Seguridad:** retirada la aplicación antigua en Python/Streamlit con sus pruebas y dependencias. Exigía Pillow, con una vulnerabilidad sin versión corregida (GHSA-rr9w-vmjp-9cg9). El control de seguridad sigue revisando secretos, Actions fijadas y dependencias de Node.
+
 ## [0.40.1] — 2026-12-25 — Publicada en `main` (caché v64)
 
 - **Corrección: océano verde con el relieve detallado en algunas tabletas y teléfonos.** El mar sólo era transparente a exactamente 0 m; una GPU que lee las alturas con 16 bits obtiene −0,5 m y lo pintaba como tierra. Ahora es transparente entre −1,5 y 0,6 m. Pendiente de confirmar en el dispositivo donde se vio.
